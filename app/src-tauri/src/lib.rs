@@ -241,6 +241,35 @@ mod tests {
         (folder, app, segment)
     }
 
+    fn required_argument_commands() -> Vec<&'static str> {
+        use seamone_core::ipc::{EmptyArgs, TypedCommand, command};
+        use std::any::TypeId;
+
+        fn required_name<C: TypedCommand>() -> Option<&'static str>
+        where
+            C::Args: 'static,
+        {
+            (TypeId::of::<C::Args>() != TypeId::of::<EmptyArgs>()).then_some(C::NAME)
+        }
+
+        macro_rules! argument_commands {
+            (shared { $($shared:ident => $_handler:ident: $args:ty, $reply:ty;)* }
+             desktop_capture { $($capture:ident => $_capture_handler:ident: $capture_args:ty, $capture_reply:ty;)* }) => {
+                [
+                    $(required_name::<command::$shared>(),)*
+                    $(#[cfg(native_capture)] required_name::<command::$capture>(),)*
+                ]
+            };
+        }
+
+        let mut commands: Vec<_> = seamone_core::with_ipc_commands!(argument_commands)
+            .into_iter()
+            .flatten()
+            .collect();
+        commands.sort_unstable();
+        commands
+    }
+
     #[test]
     fn registered_commands_reject_malformed_arguments() {
         use seamone_core::{
@@ -249,11 +278,7 @@ mod tests {
         };
         use serde_json::json;
 
-        let (_fixture, app) = app_fixture();
-        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-            .build()
-            .unwrap();
-        for (name, malformed) in [
+        let cases = [
             (
                 command::GetPlayback::NAME,
                 json!({"segment_id":"segment","revision":1}),
@@ -293,12 +318,26 @@ mod tests {
             ),
             (command::CopySavedText::NAME, json!(["recording"])),
             (command::SaveTextFile::NAME, json!({"recordingId":1})),
+            (command::SaveReview::NAME, json!({"proof":null})),
             #[cfg(native_capture)]
             (
                 command::FinishRecording::NAME,
                 json!({"sessionId":"session","save":"true"}),
             ),
-        ] {
+        ];
+        let mut tested = cases.each_ref().map(|(name, _)| *name);
+        tested.sort_unstable();
+        assert_eq!(
+            tested.as_slice(),
+            required_argument_commands(),
+            "each registered command with arguments needs one malformed request case"
+        );
+
+        let (_fixture, app) = app_fixture();
+        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        for (name, malformed) in cases {
             let error = invoke(&window, name, malformed).unwrap_err();
             let prefix = format!("invalid args for command `{name}`:");
             assert!(
@@ -879,11 +918,7 @@ mod tests {
             invoke(&window, "save_review", json!({"request":req})).unwrap_err(),
             no_proof
         );
-        for malformed in [
-            json!([req, null]),
-            json!({"proof":null}),
-            json!({"request":req,"proof":7}),
-        ] {
+        for malformed in [json!([req, null]), json!({"request":req,"proof":7})] {
             let error = invoke(&window, "save_review", malformed).unwrap_err();
             assert!(
                 error
