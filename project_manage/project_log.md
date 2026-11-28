@@ -431,3 +431,9 @@
 - 기존 검사를 통과하는 대체 HTML과 Cargo manifest를 제품 복제본에서 각각 확인했다. Trunk 설정 조회로 대체 HTML 선택을, Tauri 설정 조회로 다른 프로젝트 선택을 재현했다. 제품 빌드와 개발 Make 진입점, 모바일 CI가 검사한 Tauri 폴더를 쓰도록 연결했다
 - Claude Opus 5.5 xhigh가 이름의 대소문자가 다른 macOS 설정 파일과 HTML 파서 차이를 찾았다. macOS Tauri가 실제로 바꾼 UI 출력 경로를 읽었고, 새 검사는 해당 파일을 거절했다. 시작 HTML은 승인된 파일의 해시를 확인한다. 기존 Trunk 설정과 제품 JSON은 그대로다. 최종 재검토 세션 `5a5d9b7f-e567-43c8-b312-7a2677ab5f31`의 판정에는 차단 결함이 없었다
 - `71a6fff`의 GitHub 회귀 CI에서 구조 경계 사례 34건과 Chrome 시나리오 23건이 통과했고 패키지 6개를 빌드했다. 보호 파일 관문이 승인을 요구해 기존 위임에 따라 독립 검토와 재현 결과를 대조한 뒤 관리자 권한으로 `6ca4823`에 병합했다. GitHub 이슈의 체크박스와 게시한 본문을 대조했다. [Trunk 진입점 검사 PR (#31)](https://github.com/guny524/seamone/pull/31) · [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15) · [회귀 CI](https://github.com/guny524/seamone/actions/runs/46156479243) · [패키지 빌드](https://github.com/guny524/seamone/actions/runs/46156479222)
+
+## 2026-11-29 03:38 공용 IPC 오류 시험 누락 검사 병합
+- Tauri 모의 시험은 공용 목록에서 인자 타입이 있는 명령을 계산하고, 잘못된 요청 사례의 명령 이름을 대조한다. 기존 인자 명령 14개의 사례와 제품 JSON·검수 증거 조건을 확인했다
+- 기존 등록 명령의 모의 시험 9건이 통과했다. 임시 복제본에서 인자가 필요한 `export_text_probe`를 등록하고 거절 사례를 빼니 그 이름을 표시하며 실패했다. 사례를 추가하자 같은 시험이 통과했다
+- Claude Opus 5.5 xhigh 검토 세션 `051a3c2e-58f6-439a-95a2-db1a3dc742f8`에서 병합을 막을 결함이 없었다. 공용 목록을 빈 인자형으로 선언한 호스트가 Tauri 자체 인자를 직접 받는 경우는 다음 점검에 남겼다
+- 기본·Whisper 구성의 Tauri 시험과 Chrome 시나리오 23건, 패키지 6개와 필수 검사를 통과해 `ffd089b`에 병합했다. GitHub 이슈의 체크박스를 갱신하고 게시 내용과 대조했다. [공용 IPC 오류 시험 누락 검사 PR (#33)](https://github.com/guny524/seamone/pull/33) · [회귀 CI](https://github.com/guny524/seamone/actions/runs/46175962074) · [패키지 빌드](https://github.com/guny524/seamone/actions/runs/46175962220)
