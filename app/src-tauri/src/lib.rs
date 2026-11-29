@@ -1,23 +1,11 @@
 mod commands;
+mod ipc;
 
+use ipc::register_commands;
 use seamone_runtime::LibraryService;
 use tauri::Manager;
 
 const _: () = assert!(seamone_runtime::CAPTURE_SUPPORTED == cfg!(native_capture));
-
-/// 앱 껍데기가 화면에 내주는 command 를 등록한다, 실제 앱과 시험이 같은 등록을 쓴다.
-fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    macro_rules! handlers {
-        (shared { $($_variant:ident => $handler:ident: $args:ty, $reply:ty;)* }
-         desktop_capture { $($_capture_variant:ident => $capture_handler:ident: $capture_args:ty, $capture_reply:ty;)* }) => {
-            tauri::generate_handler![
-                $(commands::$handler,)*
-                $(#[cfg(native_capture)] commands::$capture_handler,)*
-            ]
-        };
-    }
-    builder.invoke_handler(seamone_core::with_ipc_commands!(handlers))
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// # Panics
@@ -163,6 +151,11 @@ mod tests {
             .deserialize()
             .expect("응답이 AppInfo 로 읽힌다");
         assert_eq!(info, seamone_core::app_info());
+        let missing_state = invoke(&webview, "get_library", serde_json::json!({})).unwrap_err();
+        assert_eq!(
+            missing_state,
+            "state not managed for field `state` on command `get_library`. You must call `.manage()` before using this command"
+        );
     }
 
     fn invoke(
@@ -242,14 +235,14 @@ mod tests {
     }
 
     fn required_argument_commands() -> Vec<&'static str> {
-        use seamone_core::ipc::{EmptyArgs, TypedCommand, command};
-        use std::any::TypeId;
+        use crate::ipc::requires_arguments;
+        use seamone_core::ipc::{TypedCommand, command};
 
         fn required_name<C: TypedCommand>() -> Option<&'static str>
         where
             C::Args: 'static,
         {
-            (TypeId::of::<C::Args>() != TypeId::of::<EmptyArgs>()).then_some(C::NAME)
+            requires_arguments::<C>().then_some(C::NAME)
         }
 
         macro_rules! argument_commands {
