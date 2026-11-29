@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-11-29 03:38 KST
+- 마지막 갱신: 2026-11-29 11:42 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -112,7 +112,8 @@
 - 화면의 개별 Tauri 연결을 구조 검사에서 거절한다. 실제 제품 소스에서 복제 연결과 Rust 모듈 경로·매크로를 이용한 경우의 실패를 확인했다. [화면의 Tauri 직접 연결 검사 PR (#29)](https://github.com/guny524/seamone/pull/29)
 - Trunk가 여는 HTML, Cargo manifest와 Tauri가 가져가는 UI 출력을 구조 검사에 연결했다. 대체 HTML·manifest와 빌드 설정을 바꾸는 macOS overlay가 거절됐고 기존 패키지 여섯 작업은 통과했다. [Trunk 진입점 검사 PR (#31)](https://github.com/guny524/seamone/pull/31)
 - 인자가 필요한 명령 14개의 잘못된 요청 시험을 공용 목록과 대조한다. 새 명령이 사례 없이 추가되면 CI가 실패한다. [공용 IPC 오류 시험 누락 검사 PR (#33)](https://github.com/guny524/seamone/pull/33)
-- 다음 점검에서는 호스트가 공용 타입 밖에서 Tauri 자체 인자나 JSON을 읽는 경로를 확인한다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
+- 호스트의 Tauri 진입 함수는 공용 IPC 목록에서 생성한다. 구현 함수에 자체 인자를 더하거나 원본 요청 타입으로 바꾸면 컴파일에서 거절한다. [호스트 IPC 타입 경계 PR (#35)](https://github.com/guny524/seamone/pull/35)
+- 다음 점검에서는 생성된 진입 함수와 별개로 Tauri 명령을 등록할 때 검사에서 걸러지는지 확인한다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
