@@ -437,3 +437,9 @@
 - 기존 등록 명령의 모의 시험 9건이 통과했다. 임시 복제본에서 인자가 필요한 `export_text_probe`를 등록하고 거절 사례를 빼니 그 이름을 표시하며 실패했다. 사례를 추가하자 같은 시험이 통과했다
 - Claude Opus 5.5 xhigh 검토 세션 `051a3c2e-58f6-439a-95a2-db1a3dc742f8`에서 병합을 막을 결함이 없었다. 공용 목록을 빈 인자형으로 선언한 호스트가 Tauri 자체 인자를 직접 받는 경우는 다음 점검에 남겼다
 - 기본·Whisper 구성의 Tauri 시험과 Chrome 시나리오 23건, 패키지 6개와 필수 검사를 통과해 `ffd089b`에 병합했다. GitHub 이슈의 체크박스를 갱신하고 게시 내용과 대조했다. [공용 IPC 오류 시험 누락 검사 PR (#33)](https://github.com/guny524/seamone/pull/33) · [회귀 CI](https://github.com/guny524/seamone/actions/runs/46175962074) · [패키지 빌드](https://github.com/guny524/seamone/actions/runs/46175962220)
+
+## 2026-11-29 11:42 Tauri 호스트 IPC 타입 경계 병합
+- 공용 목록으로 Tauri 진입 함수를 생성한다. 진입 함수에서 JSON을 공용 타입으로 읽고 창을 확인한 뒤 구현 함수에 넘긴다. 명령 이름, 플랫폼 조건, 제품 JSON과 검수 증거 규칙을 유지했다
+- 공용 목록에 없는 선택 인자를 기존 호스트에 추가해도 모의 IPC 시험 9건이 통과했다. 새 구조에서는 선택 인자 추가가 E0061, 원본 Tauri 요청 타입으로의 교체가 E0308로 거절됐다. 정상 구조의 모의 IPC 시험 9건은 통과했다
+- Claude Opus 5.5 xhigh 검토 세션 `1f818970-b117-4d1f-a81e-238fb9d652fd`에서 차단 결함이 없었다. async Clippy 우려는 로컬과 CI에서 통과했다. 서비스를 등록하지 않은 모의 호스트는 이제 입력·창 오류를 먼저 반환한다. 제품은 시작할 때 서비스를 등록한다
+- 기본·Whisper IPC 시험, 브라우저 시나리오 23건과 패키지 6개를 확인하고 `e10565c`에 일반 병합했다. GitHub 이슈의 본문을 갱신하고 대조했다. 다음 점검은 생성된 진입 함수와 별개의 등록 경로를 확인한다. [호스트 IPC 타입 경계 PR (#35)](https://github.com/guny524/seamone/pull/35) · [회귀 CI](https://github.com/guny524/seamone/actions/runs/46216058511) · [패키지 빌드](https://github.com/guny524/seamone/actions/runs/46216058554)
