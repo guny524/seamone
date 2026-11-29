@@ -3,13 +3,12 @@ use seamone_core::{
     review::RecordingInfo,
 };
 use seamone_runtime::LibraryService;
-use serde::Deserialize;
-use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow, ipc};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, FileAccessMode, FilePath, PickerMode};
 
 /// Capabilities restrict these commands to bundled content; this also rejects other windows and navigation.
-fn trusted<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
+pub(super) fn trusted<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
     let url = window.url().map_err(|e| e.to_string())?;
     let local = (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
         || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
@@ -23,40 +22,45 @@ fn trusted<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn get_app_info<R: Runtime>(
-    window: WebviewWindow<R>,
+fn managed_library<C: TypedCommand, R: Runtime>(
+    window: &WebviewWindow<R>,
+) -> Result<State<'_, LibraryService>, String> {
+    window.try_state().ok_or_else(|| {
+        format!(
+            "state not managed for field `state` on command `{}`. You must call `.manage()` before using this command",
+            C::NAME
+        )
+    })
+}
+
+pub(super) async fn get_app_info<R: Runtime>(
+    _window: WebviewWindow<R>,
+    _args: <command::GetAppInfo as TypedCommand>::Args,
 ) -> Result<<command::GetAppInfo as TypedCommand>::Reply, String> {
-    trusted(&window)?;
     Ok(seamone_core::app_info())
 }
 
-#[tauri::command]
-pub async fn get_library<R: Runtime>(
+pub(super) async fn get_library<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
+    _args: <command::GetLibrary as TypedCommand>::Args,
 ) -> Result<<command::GetLibrary as TypedCommand>::Reply, String> {
-    trusted(&window)?;
+    let state = managed_library::<command::GetLibrary, _>(&window)?;
     state.library()
 }
 
-#[tauri::command]
-pub async fn get_segments<R: Runtime>(
+pub(super) async fn get_segments<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::GetSegments as TypedCommand>::Args,
 ) -> Result<<command::GetSegments as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::GetSegments>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::GetSegments, _>(&window)?;
     state.segments(&args.recording_id, args.offset)
 }
 
-#[tauri::command]
-pub async fn import_audio<R: Runtime>(
-    app: AppHandle<R>,
+pub(super) async fn import_audio<R: Runtime>(
     window: WebviewWindow<R>,
+    _args: <command::ImportAudio as TypedCommand>::Args,
 ) -> Result<<command::ImportAudio as TypedCommand>::Reply, String> {
-    trusted(&window)?;
+    let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let Some(path) = pick_audio(&window) else {
             return Ok(None);
@@ -132,31 +136,26 @@ fn import_selected<R: Runtime>(
     service.import_path(&path, || trusted(window).is_ok())
 }
 
-#[tauri::command]
-pub async fn get_capture_status<R: Runtime>(
+pub(super) async fn get_capture_status<R: Runtime>(
     window: WebviewWindow<R>,
+    _args: <command::GetCaptureStatus as TypedCommand>::Args,
 ) -> Result<<command::GetCaptureStatus as TypedCommand>::Reply, String> {
-    trusted(&window)?;
     Ok(window.state::<LibraryService>().capture_status())
 }
 
 #[cfg(native_capture)]
-#[tauri::command]
-pub async fn start_recording<R: Runtime>(
+pub(super) async fn start_recording<R: Runtime>(
     window: WebviewWindow<R>,
+    _args: <command::StartRecording as TypedCommand>::Args,
 ) -> Result<<command::StartRecording as TypedCommand>::Reply, String> {
-    trusted(&window)?;
     window.state::<LibraryService>().start_recording()
 }
 
 #[cfg(native_capture)]
-#[tauri::command]
-pub async fn finish_recording<R: Runtime>(
+pub(super) async fn finish_recording<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::FinishRecording as TypedCommand>::Args,
 ) -> Result<<command::FinishRecording as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::FinishRecording>(message.body())?;
-    trusted(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         window
             .state::<LibraryService>()
@@ -166,14 +165,11 @@ pub async fn finish_recording<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn transcribe_recording<R: Runtime>(
-    app: AppHandle<R>,
+pub(super) async fn transcribe_recording<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::TranscribeRecording as TypedCommand>::Args,
 ) -> Result<<command::TranscribeRecording as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::TranscribeRecording>(message.body())?;
-    trusted(&window)?;
+    let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<LibraryService>().transcribe(&args.recording_id)
     })
@@ -181,12 +177,11 @@ pub async fn transcribe_recording<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn select_model<R: Runtime>(
-    app: AppHandle<R>,
+pub(super) async fn select_model<R: Runtime>(
     window: WebviewWindow<R>,
+    _args: <command::SelectModel as TypedCommand>::Args,
 ) -> Result<<command::SelectModel as TypedCommand>::Reply, String> {
-    trusted(&window)?;
+    let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if !LibraryService::inference_available() { return Err("이 설치본에는 Whisper 엔진이 없습니다. desktop-whisper feature로 만든 데스크톱 설치본을 사용하세요.".into()); }
         let Some(path) = app.dialog().file().add_filter("Whisper small GGML", &["bin"]).blocking_pick_file() else { return Ok(false); };
@@ -195,13 +190,10 @@ pub async fn select_model<R: Runtime>(
     }).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn get_playback<R: Runtime>(
+pub(super) async fn get_playback<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::GetPlayback as TypedCommand>::Args,
 ) -> Result<<command::GetPlayback as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::GetPlayback>(message.body())?;
-    trusted(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         window
             .state::<LibraryService>()
@@ -211,57 +203,42 @@ pub async fn get_playback<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn get_recording_playback<R: Runtime>(
+pub(super) async fn get_recording_playback<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::GetRecordingPlayback as TypedCommand>::Args,
 ) -> Result<<command::GetRecordingPlayback as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::GetRecordingPlayback>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::GetRecordingPlayback, _>(&window)?;
     state.recording_playback(&args.recording_id, args.revision, args.range)
 }
 
-#[tauri::command]
-pub async fn get_error_marks<R: Runtime>(
+pub(super) async fn get_error_marks<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::GetErrorMarks as TypedCommand>::Args,
 ) -> Result<<command::GetErrorMarks as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::GetErrorMarks>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::GetErrorMarks, _>(&window)?;
     state.error_marks(&args.recording_id, args.offset)
 }
 
-#[tauri::command]
-pub async fn save_error_mark<R: Runtime>(
+pub(super) async fn save_error_mark<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::SaveErrorMark as TypedCommand>::Args,
 ) -> Result<<command::SaveErrorMark as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::SaveErrorMark>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::SaveErrorMark, _>(&window)?;
     state.save_error_mark(&args.mark)
 }
 
-#[tauri::command]
-pub async fn save_error_marks<R: Runtime>(
+pub(super) async fn save_error_marks<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::SaveErrorMarks as TypedCommand>::Args,
 ) -> Result<<command::SaveErrorMarks as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::SaveErrorMarks>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::SaveErrorMarks, _>(&window)?;
     state.save_error_marks(&args.batch)
 }
 
-#[tauri::command]
-pub async fn control_playback<R: Runtime>(
+pub(super) async fn control_playback<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::ControlPlayback as TypedCommand>::Args,
 ) -> Result<<command::ControlPlayback as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::ControlPlayback>(message.body())?;
-    trusted(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         window
             .state::<LibraryService>()
@@ -271,23 +248,19 @@ pub async fn control_playback<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn get_playback_status<R: Runtime>(
+pub(super) async fn get_playback_status<R: Runtime>(
     window: WebviewWindow<R>,
+    _args: <command::GetPlaybackStatus as TypedCommand>::Args,
 ) -> Result<<command::GetPlaybackStatus as TypedCommand>::Reply, String> {
-    trusted(&window)?;
     tauri::async_runtime::spawn_blocking(move || window.state::<LibraryService>().playback_status())
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn play_recording<R: Runtime>(
+pub(super) async fn play_recording<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::PlayRecording as TypedCommand>::Args,
 ) -> Result<<command::PlayRecording as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::PlayRecording>(message.body())?;
-    trusted(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         window.state::<LibraryService>().play_recording(
             &args.recording_id,
@@ -299,56 +272,35 @@ pub async fn play_recording<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn save_review<R: Runtime>(
+pub(super) async fn save_review<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::SaveReview as TypedCommand>::Args,
 ) -> Result<<command::SaveReview as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::SaveReview>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::SaveReview, _>(&window)?;
     state.review(&args.request, args.proof.as_deref())
 }
 
-fn ipc_args<C: TypedCommand>(body: &ipc::InvokeBody) -> Result<C::Args, String> {
-    let ipc::InvokeBody::Json(body @ serde_json::Value::Object(_)) = body else {
-        return Err(format!(
-            "invalid args for command `{}`: expected a JSON object",
-            C::NAME
-        ));
-    };
-    C::Args::deserialize(body)
-        .map_err(|error| format!("invalid args for command `{}`: {error}", C::NAME))
-}
-
-#[tauri::command]
-pub async fn dismiss_info<R: Runtime>(
+pub(super) async fn dismiss_info<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
+    _args: <command::DismissInfo as TypedCommand>::Args,
 ) -> Result<<command::DismissInfo as TypedCommand>::Reply, String> {
-    trusted(&window)?;
+    let state = managed_library::<command::DismissInfo, _>(&window)?;
     state.dismiss_info()
 }
 
-#[tauri::command]
-pub async fn export_text<R: Runtime>(
+pub(super) async fn export_text<R: Runtime>(
     window: WebviewWindow<R>,
-    state: State<'_, LibraryService>,
-    message: ipc::Request<'_>,
+    args: <command::ExportText as TypedCommand>::Args,
 ) -> Result<<command::ExportText as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::ExportText>(message.body())?;
-    trusted(&window)?;
+    let state = managed_library::<command::ExportText, _>(&window)?;
     state.export_text(&args.recording_id)
 }
 
-#[tauri::command]
-pub async fn save_text_file<R: Runtime>(
-    app: AppHandle<R>,
+pub(super) async fn save_text_file<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::SaveTextFile as TypedCommand>::Args,
 ) -> Result<<command::SaveTextFile as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::SaveTextFile>(message.body())?;
-    trusted(&window)?;
+    let app = window.app_handle().clone();
     let text = app
         .state::<LibraryService>()
         .export_text(&args.recording_id)?;
@@ -389,14 +341,11 @@ pub async fn save_text_file<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn copy_saved_text<R: Runtime>(
-    app: AppHandle<R>,
+pub(super) async fn copy_saved_text<R: Runtime>(
     window: WebviewWindow<R>,
-    message: ipc::Request<'_>,
+    args: <command::CopySavedText as TypedCommand>::Args,
 ) -> Result<<command::CopySavedText as TypedCommand>::Reply, String> {
-    let args = ipc_args::<command::CopySavedText>(message.body())?;
-    trusted(&window)?;
+    let app = window.app_handle().clone();
     let text = app
         .state::<LibraryService>()
         .export_text(&args.recording_id)?;
