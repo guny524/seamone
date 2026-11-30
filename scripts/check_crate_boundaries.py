@@ -54,7 +54,8 @@ TAURI_IPC_GLOBAL = re.compile(r'\b(?:__TAURI__|__TAURI_INTERNALS__)\b')
 UI_IPC_ERROR = 'direct Tauri access is forbidden; use crate::api::call_typed and seamone_core::ipc::command'
 HOST_IPC_ADAPTER = Path('src/ipc.rs')
 HOST_IPC_SHA256 = 'dc22bad889d1669a6f07a85028135ab5ed5a849ec2fd6cbea439bc470cbee175'
-HOST_REGISTRATION_NAMES = {'invoke_handler', 'generate_handler'}
+HOST_BUILD_SHA256 = '1505501b65e326516facb2b8b76e86906a2385ec20994957b4a16979a2e95283'
+HOST_REGISTRATION_NAMES = {'invoke_handler', 'generate_handler', 'extend_api'}
 HOST_IPC_ERROR = 'Tauri command registration belongs in src/ipc.rs; add commands to the shared IPC catalog'
 
 
@@ -157,28 +158,40 @@ def host_ipc_errors(source):
             yield f'{line}: {error}'
 
 
+def host_checked_file_errors(path, digest, description, guidance):
+    if path.is_symlink() or not path.is_file():
+        yield f'{path}: the checked host {description} must be a regular file'
+    elif sha256(path.read_text(encoding='utf-8').encode('utf-8')).hexdigest() != digest:
+        yield f'{path}: the checked host {description} changed; {guidance}'
+
+
 def host_source_errors(root, targets):
     source_dir = root / 'src'
     if source_dir.is_symlink() or not source_dir.is_dir():
         yield f'{source_dir}: host source must be stored under src without symlinks'
         return
     adapter = root / HOST_IPC_ADAPTER
-    if adapter.is_symlink() or not adapter.is_file():
-        yield f'{adapter}: the checked host IPC adapter must be a regular file'
-    elif sha256(adapter.read_text(encoding='utf-8').encode('utf-8')).hexdigest() != HOST_IPC_SHA256:
-        yield f'{adapter}: the checked host IPC adapter changed; preserve registration through the shared IPC catalog'
+    yield from host_checked_file_errors(
+        adapter, HOST_IPC_SHA256, 'IPC adapter', 'preserve registration through the shared IPC catalog',
+    )
+    build_script = root / 'build.rs'
+    yield from host_checked_file_errors(
+        build_script, HOST_BUILD_SHA256, 'build script', 'review its Cargo and command permission setup',
+    )
+    if not any('custom-build' in target['kind'] for target in targets):
+        yield f'{build_script}: Cargo must run the checked host build script'
     for target in targets:
         kind = set(target['kind'])
         path = Path(target['src_path'])
         if 'custom-build' in kind:
-            if path != root / 'build.rs' or path.is_symlink():
+            if path != build_script:
                 yield f'{path}: the host build script must be the regular build.rs file'
         elif not kind & {'test', 'bench', 'example'} and not path.resolve().is_relative_to(source_dir.resolve()):
             yield f'{path}: host product Rust targets must start under src'
     for path in sorted(source_dir.rglob('*')):
         if path.is_symlink():
             yield f'{path}: host source must be stored under src without symlinks'
-        elif path != adapter and path.is_file() and path.suffix == '.rs':
+        elif path != adapter and path.is_file() and path.suffix.lower() == '.rs':
             for error in host_ipc_errors(path.read_text(encoding='utf-8')):
                 yield f'{path}: {error}'
 

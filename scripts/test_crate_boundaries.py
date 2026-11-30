@@ -27,6 +27,8 @@ class DependencyBoundaries(unittest.TestCase):
         self.host_adapter = self.host / 'src/ipc.rs'
         self.approved_host_adapter = (CHECK.parent.parent / HOST / 'src/ipc.rs').read_text(encoding='utf-8')
         self.host_adapter.write_text(self.approved_host_adapter, encoding='utf-8')
+        self.host_build = self.host / 'build.rs'
+        self.host_build.write_text((CHECK.parent.parent / HOST / 'build.rs').read_text(encoding='utf-8'), encoding='utf-8')
         self.add("runtime-layer", '[features]\ntest-support = []\n')
         self.ui = self.root / 'ui-layer'
         self.trunk = self.ui / 'Trunk.toml'
@@ -83,6 +85,37 @@ class DependencyBoundaries(unittest.TestCase):
         )
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_host_reports_separate_plugin_registration_in_uppercase_rust_source(self):
+        (self.host / 'src/plugin.RS').write_text(
+            'impl<R: tauri::Runtime> tauri::plugin::Plugin<R> for Probe {\n'
+            '    fn extend_api(&mut self, _: tauri::ipc::Invoke<R>) -> bool { false }\n'
+            '}\n',
+            encoding='utf-8',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/plugin.RS: 2: Tauri command registration belongs in src/ipc.rs', result.stderr)
+
+    def test_host_build_script_content_and_cargo_target_are_checked(self):
+        self.assertEqual(self.check().returncode, 0)
+        original = self.host_build.read_text(encoding='utf-8')
+        self.host_build.write_text(original + '\nfn write_generated_source() {}\n', encoding='utf-8')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('build.rs: the checked host build script changed', result.stderr)
+        self.host_build.write_text(original, encoding='utf-8')
+        manifest = self.host / 'Cargo.toml'
+        old = manifest.read_text(encoding='utf-8')
+        manifest.write_text(old.replace('[package]\n', '[package]\nbuild = "other.rs"\n'), encoding='utf-8')
+        (self.host / 'other.rs').touch()
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('other.rs: the host build script must be the regular build.rs file', result.stderr)
+        manifest.write_text(old.replace('[package]\n', '[package]\nbuild = false\n'), encoding='utf-8')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('build.rs: Cargo must run the checked host build script', result.stderr)
 
     def test_host_adapter_must_match_the_checked_source(self):
         self.host_adapter.write_text(self.approved_host_adapter.replace('commands::trusted(&window)?;', ''), encoding='utf-8')
