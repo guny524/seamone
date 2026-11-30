@@ -23,6 +23,10 @@ class DependencyBoundaries(unittest.TestCase):
         for layer in ("core", "asr", "ui", "runtime"):
             self.crate(f"{layer}-layer", f"seamone-{layer}")
         self.crate(HOST, "seamone")
+        self.host = self.root / HOST
+        self.host_adapter = self.host / 'src/ipc.rs'
+        self.approved_host_adapter = (CHECK.parent.parent / HOST / 'src/ipc.rs').read_text(encoding='utf-8')
+        self.host_adapter.write_text(self.approved_host_adapter, encoding='utf-8')
         self.add("runtime-layer", '[features]\ntest-support = []\n')
         self.ui = self.root / 'ui-layer'
         self.trunk = self.ui / 'Trunk.toml'
@@ -59,6 +63,59 @@ class DependencyBoundaries(unittest.TestCase):
         self.add("ui-layer", '[dependencies]\ndomain = {package="seamone-core", path="../core-layer"}\n')
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_host_reports_registration_outside_the_catalog_adapter(self):
+        (self.host / 'src/lib.rs').write_text(
+            '#[cfg_attr(unix, tauri::r#command)]\n'
+            'fn alternate() {}\n'
+            'fn change() { builder.r#invoke_handler(tauri::generate_handler![alternate]); }\n',
+            encoding='utf-8',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/lib.rs: 1: Tauri command registration belongs in src/ipc.rs', result.stderr)
+        self.assertEqual(result.stderr.count('src/lib.rs: 3: Tauri command registration belongs in src/ipc.rs'), 2)
+
+    def test_host_shared_command_reference_and_string_do_not_register_handlers(self):
+        (self.host / 'src/lib.rs').write_text(
+            'use seamone_core::ipc::command;\nconst LABEL: &str = "invoke_handler";\n',
+            encoding='utf-8',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_host_adapter_must_match_the_checked_source(self):
+        self.host_adapter.write_text(self.approved_host_adapter.replace('commands::trusted(&window)?;', ''), encoding='utf-8')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/ipc.rs: the checked host IPC adapter changed', result.stderr)
+
+    def test_host_adapter_cannot_be_missing_or_linked(self):
+        self.host_adapter.unlink()
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/ipc.rs: the checked host IPC adapter must be a regular file', result.stderr)
+        external = self.root / 'external.rs'
+        external.write_text(self.approved_host_adapter, encoding='utf-8')
+        self.host_adapter.symlink_to(external)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/ipc.rs: host source must be stored under src without symlinks', result.stderr)
+
+    def test_host_cannot_load_rust_outside_the_checked_sources(self):
+        (self.host / 'src/lib.rs').write_text(
+            '#[path = "../external.rs"] mod alternate;\ninclude!("../external.rs");\n',
+            encoding='utf-8',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/lib.rs: 1: host source cannot override a module path', result.stderr)
+        self.assertIn('src/lib.rs: 2: host source cannot use include!', result.stderr)
+        self.add(HOST, '[lib]\npath = "external.rs"\n')
+        (self.host / 'external.rs').touch()
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('external.rs: host product Rust targets must start under src', result.stderr)
 
     def test_ui_cannot_alias_engine_on_another_platform(self):
         self.add("ui-layer", """[target.'cfg(target_os = "ios")'.dependencies]

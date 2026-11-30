@@ -1,4 +1,4 @@
-"""Check Cargo dependencies and the UI's host and audio boundaries."""
+"""Check Cargo dependencies and the host and UI boundaries."""
 
 import json
 import re
@@ -52,6 +52,10 @@ UI_IPC_BRIDGE_SHA256 = 'f484204e2d81966ce4401b410eff59e275b7645ecd0b883a53724d8d
 UI_INDEX_SHA256 = 'cb87df0a7f29b8076b44d0fe6401f89c36b56781847eaa2777928c7f16753e12'
 TAURI_IPC_GLOBAL = re.compile(r'\b(?:__TAURI__|__TAURI_INTERNALS__)\b')
 UI_IPC_ERROR = 'direct Tauri access is forbidden; use crate::api::call_typed and seamone_core::ipc::command'
+HOST_IPC_ADAPTER = Path('src/ipc.rs')
+HOST_IPC_SHA256 = 'dc22bad889d1669a6f07a85028135ab5ed5a849ec2fd6cbea439bc470cbee175'
+HOST_REGISTRATION_NAMES = {'invoke_handler', 'generate_handler'}
+HOST_IPC_ERROR = 'Tauri command registration belongs in src/ipc.rs; add commands to the shared IPC catalog'
 
 
 def media_literal(value):
@@ -110,6 +114,19 @@ def macro_invocation_at(code, index):
     )
 
 
+def source_loading_error(code, index, layer):
+    token = code[index].text
+    following = code[index + 1].text if index + 1 < len(code) else None
+    include_alias = following == 'as' and index > 0 and code[index - 1].text in {':', '{', ','}
+    if token == 'include' and (include_alias or macro_invocation_at(code, index + 1)):
+        return f'{layer} source cannot use include!; declare a module under src'
+    if token == 'path' and following == '=' and module_path_attribute(code, index):
+        return f'{layer} source cannot override a module path; declare a module under src'
+    if token == '$' and (enclosing_attribute(code, index) is not None or macro_invocation_at(code, index + 2)):
+        return f'{layer} macro variables cannot choose a Rust attribute or invoke a macro; declare a module under src'
+    return None
+
+
 def ui_ipc_errors(path, source):
     if path == UI_IPC_BRIDGE:
         if sha256(source.encode('utf-8')).hexdigest() != UI_IPC_BRIDGE_SHA256:
@@ -117,24 +134,53 @@ def ui_ipc_errors(path, source):
         return
     code = list(tokens(source, normalize_raw_identifiers=True))
     for index, token in enumerate(code):
-        following = code[index + 1].text if index + 1 < len(code) else None
-        include_alias = following == 'as' and index > 0 and code[index - 1].text in {':', '{', ','}
-        if token.text == 'include' and (include_alias or macro_invocation_at(code, index + 1)):
-            error = 'UI source cannot use include!; declare a module under src'
-        elif token.text == 'path' and following == '=' and module_path_attribute(code, index):
-            error = 'UI source cannot override a module path; declare a module under src'
-        elif token.text == '$' and (
-            enclosing_attribute(code, index) is not None
-            or macro_invocation_at(code, index + 2)
-        ):
-            error = 'UI macro variables cannot choose a Rust attribute or invoke a macro; declare a module under src'
-        else:
+        error = source_loading_error(code, index, 'UI')
+        if error is None:
             value = string_value(token)
             if not TAURI_IPC_GLOBAL.search(token.text if value is None else value):
                 continue
             error = UI_IPC_ERROR
         line = source.count('\n', 0, token.start) + 1
         yield f'{line}: {error}'
+
+
+def host_ipc_errors(source):
+    code = list(tokens(source, normalize_raw_identifiers=True))
+    for index, token in enumerate(code):
+        error = source_loading_error(code, index, 'host')
+        if token.text in HOST_REGISTRATION_NAMES or (
+            token.text == 'command' and enclosing_attribute(code, index) is not None
+        ):
+            error = HOST_IPC_ERROR
+        if error is not None:
+            line = source.count('\n', 0, token.start) + 1
+            yield f'{line}: {error}'
+
+
+def host_source_errors(root, targets):
+    source_dir = root / 'src'
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        yield f'{source_dir}: host source must be stored under src without symlinks'
+        return
+    adapter = root / HOST_IPC_ADAPTER
+    if adapter.is_symlink() or not adapter.is_file():
+        yield f'{adapter}: the checked host IPC adapter must be a regular file'
+    elif sha256(adapter.read_text(encoding='utf-8').encode('utf-8')).hexdigest() != HOST_IPC_SHA256:
+        yield f'{adapter}: the checked host IPC adapter changed; preserve registration through the shared IPC catalog'
+    for target in targets:
+        kind = set(target['kind'])
+        path = Path(target['src_path'])
+        if 'custom-build' in kind:
+            if path != root / 'build.rs' or path.is_symlink():
+                yield f'{path}: the host build script must be the regular build.rs file'
+        elif not kind & {'test', 'bench', 'example'} and not path.resolve().is_relative_to(source_dir.resolve()):
+            yield f'{path}: host product Rust targets must start under src'
+    for path in sorted(source_dir.rglob('*')):
+        if path.is_symlink():
+            yield f'{path}: host source must be stored under src without symlinks'
+        elif path != adapter and path.is_file() and path.suffix == '.rs':
+            for error in host_ipc_errors(path.read_text(encoding='utf-8')):
+                yield f'{path}: {error}'
 
 
 def ui_source_errors(root, targets):
@@ -193,6 +239,8 @@ def violations(packages, workspace):
                     if owner.rstrip('?') in aliases and forwarded in WEB_OUTPUT_FEATURES:
                         yield f"{manifest}: {feature}: UI web-sys output feature {forwarded} is forbidden; use runtime output"
             yield from ui_source_errors(Path(manifest).parent, package['targets'])
+        elif name == "seamone":
+            yield from host_source_errors(Path(manifest).parent, package['targets'])
         for feature, enabled in package.get("features", {}).items():
             if any(item == "test-support" or item.endswith("/test-support") for item in enabled):
                 yield f"{manifest}: {feature}: test-support belongs only to the host's dev-dependency"
