@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-11-29 11:42 KST
+- 마지막 갱신: 2026-11-30 12:48 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -26,6 +26,11 @@
 - 2026-11-19 "어쨌든 모르겠고 이제 나한테 물어보지 말고 지금 너 /conversation-rag 보면은 예전에 너 스스로 모델 바꿔서 한 거 있거든. 그러니까 지금은 페이블 5.2로 플랜 세울 때 동안 페이블 5.2 엑스트라 하이로 가고, 그 이후부터는 소넷 맥스로 너가 스스로 바꿔서 계속 진행을 해."
 
 ## 3. 운영 방침
+- 2026-11-30 지시 “$overnight-autopilot 2시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 오늘 저녁 19시까지 돌아”
+  - 현재 Codex 세션 하나가 작업한다. 독립 검토는 Claude Opus 5.5 xhigh 한 세션씩 받고, 한도 소진 시 기존 기본값 Sonnet high를 쓴다. 기존 작업자가 검토 지적을 고친다
+  - KST 14:29, 16:29, 18:29에 현재 세션을 점검한다. 19:00에 종료하고 범위 안의 작업이 먼저 끝나면 예약을 먼저 멈춘다. 다른 작업 세션은 유지한다
+  - 구조 검사 이슈의 공용 IPC와 pstack 범위를 이어 간다. 제품 JSON·검수 정책과 노트북 앱 설치·실행 보류를 지킨다. 사람이 정할 항목은 현재 없다
+  - 같은 날 확인 “laren tab 의 pstack 을 이 레포에서만 적용하고 있는거 맞지? (user space 전체에 적용해 버리면 안 됨)”. pstack 원칙은 Seamone의 파일과 CI에만 적용하며 `~/llms`와 사용자 전역 하네스 설정을 수정하지 않는다
 - 2026-11-28 주말 실행 지시 “$overnight-autopilot 4시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 일요일 지나서 월요일 아침 7시까지 돌아”
   - 4시간마다 현재 Codex 세션을 깨운다. 2026-11-30 월요일 07:00 KST에 끝낸다. 맡긴 작업이 모두 끝나면 타이머를 먼저 멈춘다
   - 작업자는 현재 Codex Sol 세션 한 명이다. 검토는 Claude Opus 5.5 xhigh가 맡고, 한도를 다 쓰면 Sonnet high로 바꾼다. 검토 지적은 현재 작업자가 고친다. 현재 작업자가 한도에 걸리면 같은 자리에 작업자를 추가하지 않고 점검 상태에 남긴다
@@ -113,7 +118,8 @@
 - Trunk가 여는 HTML, Cargo manifest와 Tauri가 가져가는 UI 출력을 구조 검사에 연결했다. 대체 HTML·manifest와 빌드 설정을 바꾸는 macOS overlay가 거절됐고 기존 패키지 여섯 작업은 통과했다. [Trunk 진입점 검사 PR (#31)](https://github.com/guny524/seamone/pull/31)
 - 인자가 필요한 명령 14개의 잘못된 요청 시험을 공용 목록과 대조한다. 새 명령이 사례 없이 추가되면 CI가 실패한다. [공용 IPC 오류 시험 누락 검사 PR (#33)](https://github.com/guny524/seamone/pull/33)
 - 호스트의 Tauri 진입 함수는 공용 IPC 목록에서 생성한다. 구현 함수에 자체 인자를 더하거나 원본 요청 타입으로 바꾸면 컴파일에서 거절한다. [호스트 IPC 타입 경계 PR (#35)](https://github.com/guny524/seamone/pull/35)
-- 다음 점검에서는 생성된 진입 함수와 별개로 Tauri 명령을 등록할 때 검사에서 걸러지는지 확인한다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
+- 구조 검사에서 호스트의 직접 등록과 별도 플러그인 명령 훅을 거절한다. 승인된 IPC 진입 함수와 빌드 스크립트는 해시와 경로를 확인한다. [Tauri 별도 등록 검사 PR (#37)](https://github.com/guny524/seamone/pull/37)
+- 다음 점검에서는 제품 시작 코드가 공용 등록을 호출하는지 확인한다. 그 호출을 뺀 복제본도 기존 모의 IPC 시험을 통과했다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
