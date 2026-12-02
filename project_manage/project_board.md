@@ -130,10 +130,10 @@
 - 다음 행동: 새 라운드 계약을 앱·런타임과 연결할 때 기존 `LocalTrainer` 호출 경로와 학습 적격 조건을 유지한다. 실제 로컬 학습, 전송과 집계는 후속 범위다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
-- 상태: 데스크톱이 제목·전사 범위·단어 타이밍을 검사한 뒤에만 WAV를 읽고 해시를 대조한다. 같은 묶음을 되받으면 기존 녹음과 교정 초안을 보존한다. [휴대폰 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44) · [설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46882455464)
+- 상태: 데스크톱에서 전달 묶음을 읽는 중 창이 닫히면 다음 읽기 경계에서 중단한다. 보관함 WAV의 순차 전송은 시험 빌드에서 확인했고 휴대폰 앱의 송신 호출은 runtime 공개 목록의 읽기 전용 경계 승인을 기다린다. [휴대폰 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44)
 - 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`
 - 작업: `guny524/40-mobile-lan-handoff`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/40-mobile-lan-handoff`
-- 다음 행동: 휴대폰 앱의 보내기 조작을 송신 묶음 생성과 연결하고, 같은 네트워크에서 수락한 데스크톱으로 전송한다. 기기 내 전사와 별도 휴대폰의 실제 출력·시간축 확인도 남았다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
+- 다음 행동: 마지막 WAV 바이트를 읽은 직후 창이 닫혔으면 초과 길이 확인을 위한 별도 읽기도 생략한다. 휴대폰의 보내기 조작과 송신 묶음 생성 연결, 장치 발견·수락, 기기 내 전사 및 별도 휴대폰에서의 출력·시간축 확인은 이 이슈에서 이어 간다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
 - 상태: [레포 전용 Cargo 구조 검사 (초안 PR #43)](https://github.com/guny524/seamone/pull/43)를 앱 패키징과 연합학습 라운드 경계 브랜치와 로컬에서 통합했고 구조 검사 176개가 통과했다
