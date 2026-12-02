@@ -61,6 +61,32 @@ class DependencyBoundaries(unittest.TestCase):
     def check(self):
         return subprocess.run([sys.executable, CHECK], cwd=self.root, capture_output=True, text=True)
 
+    def fl_round_crates(self, *, server="server"):
+        manifest = self.root / "Cargo.toml"
+        text = manifest.read_text()
+        manifest.write_text(text.replace('"app/src-tauri"]',
+            f'"app/src-tauri", "client", "crates/seamone-fl-contract", "{server}"]'))
+        self.crate("client", "seamone-client")
+        self.crate("crates/seamone-fl-contract", "seamone-fl-contract")
+        self.crate(server, "seamone-server")
+
+    def test_fl_client_and_server_accept_the_shared_round_key_only(self):
+        self.fl_round_crates()
+        for role in ("client", "server"):
+            self.add(role, '[dependencies]\nseamone-fl-contract = {path="../crates/seamone-fl-contract"}\n')
+        positive = self.check()
+        self.assertEqual(positive.returncode, 0, positive.stderr)
+        self.add("server", 'data = {package="seamone-core", path="../core-layer"}\n')
+        negative = self.check()
+        self.assertEqual(negative.returncode, 1, negative.stderr)
+        self.assertIn("seamone-server -> seamone-core", negative.stderr)
+
+    def test_fl_server_cannot_live_in_the_phone_app(self):
+        self.fl_round_crates(server="phone")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("place seamone-server at server/Cargo.toml", result.stderr)
+
     def test_ui_can_use_domain(self):
         self.add("ui-layer", '[dependencies]\ndomain = {package="seamone-core", path="../core-layer"}\n')
         result = self.check()

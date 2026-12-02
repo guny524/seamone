@@ -57,6 +57,8 @@ graph LR
 - `app/src-tauri`: 신뢰할 창과 command 권한, 파일 dialog, mobile 문서 URI 접근과 해제, clipboard와 Tauri 이벤트를 맡고 `LibraryService`를 호출한다, Android의 seek할 수 없는 문서 스트림은 runtime이 크기를 제한해 임시 파일로 옮긴 뒤 디코딩한다
 - 호스트는 공용 IPC 목록에서 Tauri 진입 함수를 생성한다. 진입 함수가 명령별 요청 타입으로 JSON을 읽고 창을 확인한 뒤 구현 함수를 호출한다. 구현 함수에 공용 타입 밖의 인자를 추가하거나 원본 Tauri 요청을 받도록 바꾸면 컴파일에서 거절된다
 - `app/ui`: 빠른 검수, 조각별 검증, 교정, 일반 편집 화면, 빠른 검수와 검증·교정은 runtime의 재생 상태를 조회한다, 빠른 검수는 preview session으로 원본을 최대 30초씩 이어 재생하며 확인 전사를 만드는 증거는 발급받지 않는다
+- `client/`는 설치된 기본 모델과 LoRA 텐서 구조가 공통 라운드와 일치하는지 확인한다. `server/`는 다른 기본 모델, LoRA 구조, 이미 지난 라운드의 업데이트를 집계에서 구분하는 범위 검사를 맡는다
+- `crates/seamone-fl-contract/`는 양쪽이 사용하는 기본 모델·LoRA 구조의 식별자와 라운드 키만 정의한다. 이 패키지에는 음성·전사·사용자 확인 상태가 들어가지 않는다. 제품 앱과의 연결, 학습 엔진, 통신과 보안 집계는 아직 없다
 - `research`: 앱과 별도인 PyTorch 연구 코드, 앱은 Python을 포함하지 않고 연구 adapter를 활성화하지 않는다
 - research의 직접 삭제 API는 `seamone_research/cache.py`의 `remove_inside`에 모은다. 이 함수는 HF_HOME 아래 전용 eval-raw/seamone_eval cache 안에서 root의 자식만 삭제하고 공유 HF_HOME/hub와 root 밖의 symlink를 거절한다. manifest 파일 삭제는 기존 missing_ok 동작을 유지한다
 - UI는 HTML audio·video node와 media API로 소리를 내지 않는다, UI Cargo의 HtmlAudioElement·HtmlMediaElement feature를 제거했으며 Cargo 경계 검사가 별칭·platform·optional feature 전달의 재도입을 거절한다, Leptos의 tachys가 media binding을 간접 활성화하므로 타입 자체가 compiler에서 사라지지는 않는다, 구조 검사는 제품 UI Rust와 index.html의 media 타입·tag, audio/video literal, data:audio/data:video URL과 명시적인 media JavaScript도 거절하며 iframe·embed·object도 허용하지 않는다, 임의의 동적 JavaScript를 격리하는 sandbox는 아니다

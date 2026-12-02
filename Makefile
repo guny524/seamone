@@ -118,6 +118,13 @@ test:
 	cargo test --workspace $(WORKSPACE_FEATURE_ARGS) $(TEST_PATTERN)
 	$(MAKE) test-ui-fixture
 
+.PHONY: lint-fl-round test-fl-round
+lint-fl-round:
+	cargo clippy --locked -p seamone-fl-contract -p seamone-client -p seamone-server --all-targets -- -D warnings
+
+test-fl-round:
+	cargo test --locked -p seamone-fl-contract -p seamone-client -p seamone-server
+
 .PHONY: test-runtime-doc
 test-runtime-doc:
 	cargo test --locked -p seamone-runtime --doc
