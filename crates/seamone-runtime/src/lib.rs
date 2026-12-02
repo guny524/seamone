@@ -63,6 +63,8 @@ mod capture;
 ))]
 mod handoff;
 mod inference;
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+mod mobile_playback;
 mod normalize;
 mod playback_evidence;
 mod store;
@@ -156,6 +158,8 @@ pub struct LibraryService {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     recorder: crate::capture::Recorder,
     listening: playback_evidence::Playbacks,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    mobile_preview: Option<mobile_playback::Preview>,
 }
 
 impl LibraryService {
@@ -171,6 +175,12 @@ impl LibraryService {
             listening: playback_evidence::Playbacks::fake(),
             #[cfg(not(test))]
             listening: playback_evidence::Playbacks::new(),
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            mobile_preview: if cfg!(test) {
+                None
+            } else {
+                Some(mobile_playback::Preview::default())
+            },
         }
     }
     fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
@@ -193,12 +203,20 @@ impl LibraryService {
         session: &str,
         action: seamone_core::playback::Action,
     ) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.control(session, action);
+        }
         self.listening.control(session, action)
     }
 
     /// # Errors
     /// 재생 상태 lock을 얻지 못하면 오류를 돌려준다
     pub fn playback_status(&self) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.status();
+        }
         self.listening.status()
     }
 
@@ -211,6 +229,16 @@ impl LibraryService {
         range: SampleRange,
     ) -> Result<seamone_core::playback::Status, String> {
         let store = self.store()?;
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            let recording = store.recording(id)?;
+            if recording.revision != revision {
+                return Err(Error::StaleRevision.to_string());
+            }
+            let wav = store.audio.range_wav(id, range, recording.samples)?;
+            drop(store);
+            return preview.start(&wav, range);
+        }
         self.listening.play_recording(store, id, revision, range)
     }
 
@@ -419,6 +447,10 @@ impl LibraryService {
     }
     pub fn close(&self) {
         self.listening.close();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            preview.close();
+        }
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         self.recorder.close();
     }
