@@ -130,10 +130,10 @@
 - 다음 행동: 새 라운드 계약을 앱·런타임과 연결할 때 기존 `LocalTrainer` 호출 경로와 학습 적격 조건을 유지한다. 실제 로컬 학습, 전송과 집계는 후속 범위다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
-- 상태: 데스크톱의 전달 묶음 검증은 짧게 나뉘어 도착하는 데이터도 처리하며 중간에 끊기거나 선언보다 긴 음성을 거절한다. 전달 묶음 변경의 [Whisper 포함 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46864173940) 6개 작업이 통과했다. [휴대폰 원본 음성 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44)
+- 상태: 선택한 녹음과 전사 판본을 대조하고, 실제 WAV가 보관함에 기록된 해시·샘플 수와 맞을 때만 송신 목록을 만든다. 데스크톱에서 다시 여는 시험과 설치 파일 작업 6개가 통과했다. [휴대폰 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44) · [설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46869349204)
 - 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`
 - 작업: `guny524/40-mobile-lan-handoff`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/40-mobile-lan-handoff`
-- 다음 행동: 휴대폰에서 선택한 녹음과 해당 판본의 전사를 묶고, 수락한 데스크톱으로 전송하는 경로를 연결한다. 기기 내 전사와 별도 휴대폰의 실제 출력·시간축 확인도 남았다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
+- 다음 행동: 휴대폰 앱의 보내기 조작을 송신 묶음 생성과 연결하고, 같은 네트워크에서 수락한 데스크톱으로 전송한다. 기기 내 전사와 별도 휴대폰의 실제 출력·시간축 확인도 남았다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
 - 상태: [레포 전용 Cargo 구조 검사 (초안 PR #43)](https://github.com/guny524/seamone/pull/43)를 앱 패키징과 연합학습 라운드 경계 브랜치와 로컬에서 통합했고 구조 검사 176개가 통과했다
