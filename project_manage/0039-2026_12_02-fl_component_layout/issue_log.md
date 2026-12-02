@@ -3,3 +3,9 @@
 ## 2026-12-02 이슈 생성
 - GitHub 이슈 본문을 다시 조회해 게시 문안과 일치함을 확인했다
 - 폴더와 빌드 진입점 이동은 구현 전
+
+## 2026-12-02 패키징 진입점 분리
+- 데스크톱 `build`·`dev`를 `desktop/Makefile`에, Android와 iOS 패키징을 `phone/Makefile`에 두고 GitHub Actions를 연결했다. 공용 Tauri 호스트와 Leptos 화면은 재사용한다
+- `make check-architecture` 166개가 통과했다. 데스크톱 Whisper·번들 옵션과 모바일 대상·서명 옵션을 `make -n`으로 확인했다. 플랫폼 설치본 CI는 남았다
+- `ef9efd7`을 [패키징 진입점 분리 (초안 PR #46)](https://github.com/guny524/seamone/pull/46)에 올렸다. 연합학습 client·server 제품 경계는 이어서 작업한다
+- `ccfe605`에서 독립 Make 시험의 사본에도 앱별 Makefile을 포함하고, 별도 pstack 브랜치와 보호 검사 변경을 합칠 때 생기는 충돌을 없앴다. `make test-architecture`와 `make check-architecture`를 다시 통과했고 `git merge-tree`로 두 브랜치의 충돌이 없음을 확인했다. [플랫폼별 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46849166027)를 시작했다

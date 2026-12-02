@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-12-02 17:31 KST
+- 마지막 갱신: 2026-12-02 18:15 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -26,6 +26,7 @@
 - 2026-11-19 "어쨌든 모르겠고 이제 나한테 물어보지 말고 지금 너 /conversation-rag 보면은 예전에 너 스스로 모델 바꿔서 한 거 있거든. 그러니까 지금은 페이블 5.2로 플랜 세울 때 동안 페이블 5.2 엑스트라 하이로 가고, 그 이후부터는 소넷 맥스로 너가 스스로 바꿔서 계속 진행을 해."
 
 ## 3. 운영 방침
+- 2026-12-02 사용자 지시. 현재 Codex 세션이 conductor와 작업자를 함께 맡아 30분마다 이어 간다. 2026-12-03 목요일 09:05 KST에 Claude 구독 한도를 확인한 뒤 별도 Claude Opus max 검토를 한 번 실행한다
 - 2026-12-02 배포 지시 “아니 github artifact 말고 완성되면 release 등록을 해야지”. 완성된 설치본은 GitHub Releases에 올린다. GitHub Actions Artifacts는 빌드와 시험에 쓴다
 - 2026-11-30 지시 “$overnight-autopilot 2시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 오늘 저녁 19시까지 돌아”
   - 현재 Codex 세션 하나가 작업한다. 독립 검토는 Claude Opus 5.5 xhigh 한 세션씩 받고, 한도 소진 시 기존 기본값 Sonnet high를 쓴다. 기존 작업자가 검토 지적을 고친다
@@ -123,9 +124,10 @@
 - 다음 점검에서는 제품 시작 코드가 공용 등록을 호출하는지 확인한다. 그 호출을 뺀 복제본도 기존 모의 IPC 시험을 통과했다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
 ### #39 데스크톱·휴대폰 앱과 연합학습 client·server의 폴더와 진입점을 나눈다
-- 상태: 이슈 생성과 범위 확정, 기존 앱은 `app/`의 호스트와 화면을 공유하며 제품 연합학습 client·server는 구현 전이다
+- 상태: 데스크톱과 휴대폰 패키징 진입점을 분리하고 구조 검사 166개를 통과했다. [패키징 진입점 분리 (초안 PR #46)](https://github.com/guny524/seamone/pull/46)
 - 폴더: `project_manage/0039-2026_12_02-fl_component_layout`
-- 다음 행동: desktop·phone 앱 진입점과 client·server 경계를 실제 패키지에 반영한다. [데스크톱·휴대폰 앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
+- 작업: `guny524/39-fl-layout`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/39-fl-layout`
+- 다음 행동: 기기에서 확인된 전사를 받는 `client/` 학습 경계와 `server/` 업데이트 경계를 정하고 런타임·기존 검사와 연결한다. 패키징 변경은 [플랫폼별 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46849166027)에서 대조 중이다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
 - 상태: 휴대폰 읽기 전용 화면과 데스크톱 전달 묶음 가져오기를 [휴대폰과 데스크톱의 전달 준비 (초안 PR #44)](https://github.com/guny524/seamone/pull/44)에 올렸다
@@ -141,6 +143,7 @@
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
+- 2026-12-02. 앱·연합학습 폴더 분리를 먼저 진행한다. 실제 폴더의 소유권이 정해져야 레포 전용 pstack 검사를 제품 패키지에 적용할 수 있다
 - 2026-11-27 밤: [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15), 사용자 지시로 이 밤의 유일한 일이다
 - 앱은 [녹음·받아쓰기·수정 화면 이슈 (#5)](https://github.com/guny524/seamone/issues/5)의 첫 녹음·파일 가져오기에서 첫 전사까지를 이어 간다. `develop`에서 새 작업 브랜치를 만들어 모델 선택, 처리 중 표시, 결과 화면, 실패 후 복구와 실제 설치 파일 시험을 순서대로 확인한다
 - [앱 뼈대 이슈 #1](https://github.com/guny524/seamone/issues/1)은 설치 실행 확인이 남았다. [받아쓰기 엔진 속도 이슈 #3](https://github.com/guny524/seamone/issues/3)은 초안 검토와 실측이 남았다. [연합학습 모의실험 이슈 #4](https://github.com/guny524/seamone/issues/4)는 소규모 실행의 검토와 사람 확인 전사를 쓰는 다음 실험 계획이 남았다
