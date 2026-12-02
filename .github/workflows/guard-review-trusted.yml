@@ -57,6 +57,7 @@ jobs:
                   protected.append(name + ' [lints]')
               if old.get('workspace', {}).get('lints') != new.get('workspace', {}).get('lints'):
                   protected.append(name + ' [workspace.lints]')
+          protected.extend(sorted(names & {"desktop/Makefile", "phone/Makefile"}))
           for name in protected:
               print(name + ': 검사와 규칙 파일이 바뀌었다, 사람이 확인한 뒤 merge 한다')
           raise SystemExit(int(bool(protected)))
