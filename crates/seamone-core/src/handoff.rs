@@ -165,6 +165,29 @@ pub enum PrepareError {
     InvalidManifest(Error),
 }
 
+/// Metadata checked against the declared audio length, before receiving the WAV.
+#[derive(Debug, Clone, Copy)]
+pub struct CheckedMetadata<'a>(&'a TransferManifest);
+
+impl<'a> CheckedMetadata<'a> {
+    #[must_use]
+    pub const fn audio(self) -> AudioIdentity {
+        self.0.audio
+    }
+
+    /// Binds the checked metadata to the identity computed from the received WAV.
+    ///
+    /// # Errors
+    /// Returns an error for an out-of-range sample count or a different audio identity.
+    pub fn verify_audio(self, received: AudioIdentity) -> Result<ValidatedManifest<'a>, Error> {
+        received.wav_bytes()?;
+        if self.audio() != received {
+            return Err(Error::AudioMismatch);
+        }
+        Ok(ValidatedManifest(self.0))
+    }
+}
+
 /// A manifest checked against the identity computed from the received WAV.
 #[derive(Debug, Clone, Copy)]
 pub struct ValidatedManifest<'a>(&'a TransferManifest);
@@ -215,7 +238,7 @@ impl TransferManifest {
             transcript,
         };
         manifest
-            .validate_received_audio(audio)
+            .check_metadata()
             .map_err(PrepareError::InvalidManifest)?;
         Ok(manifest)
     }
@@ -228,16 +251,21 @@ impl TransferManifest {
         &self,
         received: AudioIdentity,
     ) -> Result<ValidatedManifest<'_>, Error> {
+        self.check_metadata()?.verify_audio(received)
+    }
+
+    /// Checks the declared audio length, title, and transcript before reading the audio.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid title, sample count, transcript size, or timing.
+    pub fn check_metadata(&self) -> Result<CheckedMetadata<'_>, Error> {
         if self.title.trim().is_empty()
             || self.title.len() > MAX_TITLE_BYTES
             || self.title.chars().any(char::is_control)
         {
             return Err(Error::InvalidTitle);
         }
-        received.wav_bytes()?;
-        if self.audio != received {
-            return Err(Error::AudioMismatch);
-        }
+        self.audio.wav_bytes()?;
         if self.transcript.len() > MAX_TRANSCRIPT_LINES {
             return Err(Error::TranscriptTooLarge);
         }
@@ -253,7 +281,7 @@ impl TransferManifest {
             }
             if line.range.start < previous_start
                 || line.range.start > line.range.end
-                || line.range.end > received.samples
+                || line.range.end > self.audio.samples
             {
                 return Err(Error::InvalidTranscriptRange);
             }
@@ -266,7 +294,7 @@ impl TransferManifest {
             }
             previous_start = line.range.start;
         }
-        Ok(ValidatedManifest(self))
+        Ok(CheckedMetadata(self))
     }
 }
 

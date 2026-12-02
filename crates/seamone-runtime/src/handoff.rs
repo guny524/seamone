@@ -2,7 +2,8 @@
 
 use crate::audio::{AudioLibrary, AudioWriter, StagedAudio, canonical_spec};
 use seamone_core::handoff::{
-    AudioIdentity, BUNDLE_HEADER_BYTES, BundleHeader, HeaderError, TransferManifest,
+    AudioIdentity, BUNDLE_HEADER_BYTES, BundleHeader, CheckedMetadata, HeaderError,
+    TransferManifest,
 };
 use sha2::{Digest, Sha256};
 use std::io::{BufReader, ErrorKind, Read, Seek, Write};
@@ -52,17 +53,20 @@ pub(super) fn decode(
     let layout = header
         .with_audio(manifest.audio)
         .map_err(|_| "전송한 음성의 샘플 수가 허용 범위를 벗어났습니다.")?;
-    let audio = read_audio(library, input, &manifest, layout.wav_bytes())?;
+    let metadata = manifest
+        .check_metadata()
+        .map_err(|error| format!("전송한 전사 목록을 확인하지 못했습니다. {error:?}"))?;
+    let audio = read_audio(library, input, metadata, layout.wav_bytes())?;
     Ok(ReceivedBundle { audio, manifest })
 }
 
 fn read_audio(
     library: &AudioLibrary,
     mut input: impl Read,
-    manifest: &TransferManifest,
+    metadata: CheckedMetadata<'_>,
     wav_bytes: u64,
 ) -> Result<StagedAudio, String> {
-    let announced_samples = manifest.audio.samples;
+    let announced_samples = metadata.audio().samples;
     let mut file = library.scratch_file()?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 65_536];
@@ -93,8 +97,8 @@ fn read_audio(
         sha256: hash.finalize().into(),
         samples,
     };
-    manifest
-        .validate_received_audio(identity)
+    metadata
+        .verify_audio(identity)
         .map_err(|error| format!("전송한 음성과 전사를 확인하지 못했습니다. {error:?}"))?;
     let mut writer = AudioWriter::new(library)?;
     for sample in wav.samples::<i16>() {
@@ -249,6 +253,31 @@ mod tests {
             let mut input = bytes.as_slice();
             let error = decode(&library, &mut input).err().unwrap();
             assert!(error.contains("샘플 수가 허용 범위"));
+            assert_eq!(input, wav.as_slice());
+        }
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn handoff_rejects_invalid_transcript_metadata_before_reading_audio() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(32);
+        let mut invalid_title = manifest.clone();
+        invalid_title.title.clear();
+        let mut invalid_range = manifest.clone();
+        invalid_range.transcript[0].range.end = 33;
+        let mut invalid_alignment = manifest;
+        invalid_alignment.transcript[0].timing.as_mut().unwrap()[0].text = "다름".into();
+        for (invalid, reason) in [
+            (invalid_title, "InvalidTitle"),
+            (invalid_range, "InvalidTranscriptRange"),
+            (invalid_alignment, "InvalidAlignment"),
+        ] {
+            let bytes = bundle_bytes(&invalid, &wav);
+            let mut input = bytes.as_slice();
+            let error = decode(&library, &mut input).err().unwrap();
+            assert!(error.contains(reason), "{error}");
             assert_eq!(input, wav.as_slice());
         }
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
