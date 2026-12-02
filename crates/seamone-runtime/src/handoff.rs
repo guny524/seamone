@@ -6,7 +6,11 @@ use seamone_core::handoff::{
     TransferManifest,
 };
 use sha2::{Digest, Sha256};
-use std::io::{BufReader, ErrorKind, Read, Seek, Write};
+use std::io::{self, BufReader, ErrorKind, Read, Seek, Write};
+
+const CHUNK_BYTES: usize = 65_536;
+const CHUNK_SAMPLES: usize = CHUNK_BYTES / 2;
+const WINDOW_CLOSED: &str = "창이 닫혀 전달 묶음 읽기를 멈췄습니다.";
 
 pub(super) struct ReceivedBundle {
     audio: StagedAudio,
@@ -32,22 +36,25 @@ impl ReceivedBundle {
 }
 
 /// Reads one complete bundle from the version header through the end of its body.
+/// `can_commit` is asked before every read of up to 64 KiB and every 32,768 rewritten samples,
+/// so a closed window stops the transfer at the next boundary without keeping audio.
 pub(super) fn decode(
     library: &AudioLibrary,
     mut input: impl Read,
+    can_commit: impl Fn() -> bool,
 ) -> Result<ReceivedBundle, String> {
     let mut bytes = [0; BUNDLE_HEADER_BYTES];
-    input
-        .read_exact(&mut bytes)
-        .map_err(|error| error.to_string())?;
+    read_while_open(&mut input, &mut bytes, &can_commit, |error| {
+        error.to_string()
+    })?;
     let header = BundleHeader::from_bytes(bytes).map_err(|error| match error {
         HeaderError::UnsupportedFormat => "지원하지 않는 Seamone 전송 묶음입니다.",
         HeaderError::InvalidManifestLength => "전송한 전사 목록의 크기가 잘못됐습니다.",
     })?;
     let mut json = vec![0; header.manifest_bytes() as usize];
-    input
-        .read_exact(&mut json)
-        .map_err(|error| error.to_string())?;
+    read_while_open(&mut input, &mut json, &can_commit, |error| {
+        error.to_string()
+    })?;
     let manifest: TransferManifest =
         serde_json::from_slice(&json).map_err(|error| error.to_string())?;
     let layout = header
@@ -56,8 +63,23 @@ pub(super) fn decode(
     let metadata = manifest
         .check_metadata()
         .map_err(|error| format!("전송한 전사 목록을 확인하지 못했습니다. {error:?}"))?;
-    let audio = read_audio(library, input, metadata, layout.wav_bytes())?;
+    let audio = read_audio(library, input, metadata, layout.wav_bytes(), &can_commit)?;
     Ok(ReceivedBundle { audio, manifest })
+}
+
+fn read_while_open(
+    input: &mut impl Read,
+    output: &mut [u8],
+    can_commit: &impl Fn() -> bool,
+    describe: fn(io::Error) -> String,
+) -> Result<(), String> {
+    for chunk in output.chunks_mut(CHUNK_BYTES) {
+        if !can_commit() {
+            return Err(WINDOW_CLOSED.into());
+        }
+        input.read_exact(chunk).map_err(describe)?;
+    }
+    Ok(())
 }
 
 fn read_audio(
@@ -65,22 +87,22 @@ fn read_audio(
     mut input: impl Read,
     metadata: CheckedMetadata<'_>,
     wav_bytes: u64,
+    can_commit: &impl Fn() -> bool,
 ) -> Result<StagedAudio, String> {
     let announced_samples = metadata.audio().samples;
     let mut file = library.scratch_file()?;
     let mut hash = Sha256::new();
-    let mut buffer = vec![0; 65_536];
+    let mut buffer = vec![0; CHUNK_BYTES];
     let mut remaining =
         usize::try_from(wav_bytes).map_err(|_| "전송한 음성의 크기가 허용 범위를 넘었습니다.")?;
     while remaining > 0 {
-        let count = remaining.min(buffer.len());
-        input
-            .read_exact(&mut buffer[..count])
-            .map_err(|error| format!("전송한 음성을 끝까지 읽지 못했습니다. {error}"))?;
-        let chunk = &buffer[..count];
-        hash.update(chunk);
+        let chunk = &mut buffer[..remaining.min(CHUNK_BYTES)];
+        read_while_open(&mut input, chunk, can_commit, |error| {
+            format!("전송한 음성을 끝까지 읽지 못했습니다. {error}")
+        })?;
+        hash.update(&*chunk);
         file.write_all(chunk).map_err(|error| error.to_string())?;
-        remaining -= count;
+        remaining -= chunk.len();
     }
     match input.read_exact(&mut [0]) {
         Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
@@ -101,7 +123,10 @@ fn read_audio(
         .verify_audio(identity)
         .map_err(|error| format!("전송한 음성과 전사를 확인하지 못했습니다. {error:?}"))?;
     let mut writer = AudioWriter::new(library)?;
-    for sample in wav.samples::<i16>() {
+    for (index, sample) in wav.samples::<i16>().enumerate() {
+        if index.is_multiple_of(CHUNK_SAMPLES) && !can_commit() {
+            return Err(WINDOW_CLOSED.into());
+        }
         writer.write(sample.map_err(|error| error.to_string())?)?;
     }
     writer.finish()
@@ -118,6 +143,7 @@ mod tests {
         review::{Action, RecordingInfo, Request, SampleRange},
     };
     use std::{
+        cell::Cell,
         fs,
         io::{self, Cursor},
         net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
@@ -209,6 +235,7 @@ mod tests {
                 bytes: &bytes,
                 disconnected: false,
             },
+            || true,
         )
         .unwrap()
         .into_parts();
@@ -222,7 +249,7 @@ mod tests {
                 disconnected,
             };
             assert!(
-                decode(&library, short)
+                decode(&library, short, || true)
                     .err()
                     .unwrap()
                     .contains("끝까지 읽지")
@@ -232,7 +259,7 @@ mod tests {
         extra.extend_from_slice(&[1, 2]);
         let mut input = extra.as_slice();
         assert!(
-            decode(&library, &mut input)
+            decode(&library, &mut input, || true)
                 .err()
                 .unwrap()
                 .contains("알린 길이보다 깁니다")
@@ -250,7 +277,7 @@ mod tests {
             manifest.audio.samples = samples;
             let bytes = bundle_bytes(&manifest, &wav);
             let mut input = bytes.as_slice();
-            let error = decode(&library, &mut input).err().unwrap();
+            let error = decode(&library, &mut input, || true).err().unwrap();
             assert!(error.contains("샘플 수가 허용 범위"));
             assert_eq!(input, wav.as_slice());
         }
@@ -275,7 +302,7 @@ mod tests {
         ] {
             let bytes = bundle_bytes(&invalid, &wav);
             let mut input = bytes.as_slice();
-            let error = decode(&library, &mut input).err().unwrap();
+            let error = decode(&library, &mut input, || true).err().unwrap();
             assert!(error.contains(reason), "{error}");
             assert_eq!(input, wav.as_slice());
         }
@@ -366,7 +393,7 @@ mod tests {
                 assert_eq!(io::copy(&mut outgoing, &mut sender).unwrap(), length);
                 sender.write_all(b"next body").unwrap();
             });
-            let payload = decode(&library, (&mut receiver).take(length)).unwrap();
+            let payload = decode(&library, (&mut receiver).take(length), || true).unwrap();
             let mut next = [0; 9];
             receiver.read_exact(&mut next).unwrap();
             assert_eq!(&next, b"next body");
@@ -431,7 +458,7 @@ mod tests {
         let mut changed = original.clone();
         changed[44] ^= 1;
         fs::write(&path, &changed).unwrap();
-        let error = decode(&library, altered).err().unwrap();
+        let error = decode(&library, altered, || true).err().unwrap();
         assert!(error.contains("AudioMismatch"), "{error}");
 
         fs::write(&path, &original).unwrap();
@@ -449,7 +476,7 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
         assert_eq!(sent.len() as u64, shortened.content_length() - 1);
         assert!(
-            decode(&library, sent.as_slice())
+            decode(&library, sent.as_slice(), || true)
                 .err()
                 .unwrap()
                 .contains("끝까지 읽지")
@@ -485,7 +512,12 @@ mod tests {
                 );
                 sender.write_all(b"next body").unwrap();
             });
-            let payload = decode(&library, (&mut receiver).take(layout.content_length())).unwrap();
+            let payload = decode(
+                &library,
+                (&mut receiver).take(layout.content_length()),
+                || true,
+            )
+            .unwrap();
             let mut next = [0; 9];
             receiver.read_exact(&mut next).unwrap();
             assert_eq!(&next, b"next body");
@@ -519,7 +551,7 @@ mod tests {
         let desktop_path = folder.path().join("desktop");
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let library = desktop.store().unwrap().audio.clone();
-        let error = decode(&library, receiver.take(full.len() as u64))
+        let error = decode(&library, receiver.take(full.len() as u64), || true)
             .err()
             .unwrap();
         assert!(error.contains("끝까지 읽지"));
@@ -611,7 +643,7 @@ mod tests {
         bundle(&wire, &manifest, &wav);
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let audio = desktop.store().unwrap().audio.clone();
-        let id = decode(&audio, fs::File::open(&wire).unwrap())
+        let id = decode(&audio, fs::File::open(&wire).unwrap(), || true)
             .unwrap()
             .recording_id()
             .unwrap();
@@ -676,5 +708,113 @@ mod tests {
         );
         assert_eq!(service.library().unwrap().recordings, []);
         assert_eq!(fs::read_dir(library_path.join("audio")).unwrap().count(), 0);
+    }
+
+    struct Ending<'a> {
+        bytes: &'a [u8],
+        closed: &'a Cell<bool>,
+    }
+
+    impl Read for Ending<'_> {
+        fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+            if self.bytes.is_empty() {
+                self.closed.set(true);
+            }
+            self.bytes.read(output)
+        }
+    }
+
+    #[test]
+    fn closing_the_window_mid_bundle_stops_at_the_next_chunk_and_saves_nothing() {
+        let folder = workspace();
+        let (manifest, wav) = source(100_000);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let total = fs::metadata(&wire).unwrap().len();
+        let wav_start = total - wav.len() as u64;
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        for limit in [BUNDLE_HEADER_BYTES as u64, wav_start + CHUNK_BYTES as u64] {
+            assert!(limit < total);
+            let input = fs::File::open(&wire).unwrap();
+            let probe = input.try_clone().unwrap();
+            let error = desktop
+                .import_file(&wire, input, || (&probe).stream_position().unwrap() < limit)
+                .unwrap_err();
+            assert_eq!(error, WINDOW_CLOSED);
+            assert_eq!((&probe).stream_position().unwrap(), limit);
+            assert_eq!(desktop.library().unwrap().recordings, []);
+            assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+        }
+
+        let saved = desktop
+            .import_file(&wire, fs::File::open(&wire).unwrap(), || true)
+            .unwrap();
+        assert_eq!(saved.samples, manifest.audio.samples);
+        let lines = desktop.segments(&saved.id, 0).unwrap().segments;
+        assert_eq!(lines[0].text, manifest.transcript[0].text);
+        assert_eq!(
+            lines[0].display_timing(),
+            manifest.transcript[0].timing.as_deref()
+        );
+        assert_eq!(
+            fs::read(desktop.store().unwrap().audio.path(&saved.id).unwrap()).unwrap(),
+            wav
+        );
+    }
+
+    #[test]
+    fn closing_the_window_after_the_last_byte_stops_the_canonical_rewrite() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(100_000);
+        let bytes = bundle_bytes(&manifest, &wav);
+        let closed = Cell::new(false);
+        let input = Ending {
+            bytes: &bytes,
+            closed: &closed,
+        };
+        let error = decode(&library, input, || !closed.get()).err().unwrap();
+        assert_eq!(error, WINDOW_CLOSED);
+        assert!(closed.get());
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+
+        let (audio, decoded) = decode(&library, bytes.as_slice(), || true)
+            .unwrap()
+            .into_parts();
+        assert_eq!(audio.samples, manifest.audio.samples);
+        assert_eq!(decoded, manifest);
+    }
+
+    #[test]
+    fn final_commit_check_still_discards_a_completely_read_bundle() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let audio = desktop.store().unwrap().audio.clone();
+        let commit = |open: bool| {
+            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), || true).unwrap();
+            desktop.store().unwrap().save_handoff(bundle, || open)
+        };
+
+        assert_eq!(
+            commit(false).err().unwrap(),
+            "창이 닫혀 음성과 전사를 저장하지 않았습니다."
+        );
+        assert_eq!(desktop.library().unwrap().recordings, []);
+        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+
+        let saved = commit(true).unwrap();
+        let audio_path = audio.path(&saved.id).unwrap();
+        fs::remove_file(&audio_path).unwrap();
+        assert_eq!(
+            commit(false).err().unwrap(),
+            "창이 닫혀 전달받은 녹음을 열지 않았습니다."
+        );
+        assert!(!audio_path.exists());
+        assert_eq!(desktop.library().unwrap().recordings, vec![saved]);
     }
 }

@@ -376,7 +376,7 @@ impl LibraryService {
                 }
                 let mut input = input;
                 input.rewind().map_err(|error| error.to_string())?;
-                let bundle = handoff::decode(&library, input)?;
+                let bundle = handoff::decode(&library, input, &can_commit)?;
                 return self.store()?.save_handoff(bundle, can_commit);
             }
             #[cfg(not(any(
