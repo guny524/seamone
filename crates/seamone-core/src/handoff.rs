@@ -11,6 +11,56 @@ use serde::{Deserialize, Serialize};
 
 const MAX_TITLE_BYTES: usize = 256;
 const MAX_TRANSCRIPT_LINES: usize = 10_000;
+const MAGIC: [u8; 8] = *b"SEAMONE1";
+const MAX_MANIFEST_BYTES: u32 = 8 * 1024 * 1024;
+
+/// Number of bytes in the fixed version-one transfer header.
+pub const BUNDLE_HEADER_BYTES: usize = MAGIC.len() + size_of::<u32>();
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderError {
+    UnsupportedFormat,
+    InvalidManifestLength,
+}
+
+/// The version marker and little-endian length of a transfer manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BundleHeader(u32);
+
+impl BundleHeader {
+    /// # Errors
+    /// Rejects empty and oversized manifests.
+    pub fn new(manifest_bytes: u32) -> Result<Self, HeaderError> {
+        if !(1..=MAX_MANIFEST_BYTES).contains(&manifest_bytes) {
+            return Err(HeaderError::InvalidManifestLength);
+        }
+        Ok(Self(manifest_bytes))
+    }
+
+    /// # Errors
+    /// Rejects unsupported versions and invalid manifest lengths.
+    pub fn from_bytes(bytes: [u8; BUNDLE_HEADER_BYTES]) -> Result<Self, HeaderError> {
+        let (magic, size) = bytes.split_at(MAGIC.len());
+        if magic != MAGIC {
+            return Err(HeaderError::UnsupportedFormat);
+        }
+        let size = <[u8; 4]>::try_from(size).map_err(|_| HeaderError::InvalidManifestLength)?;
+        Self::new(u32::from_le_bytes(size))
+    }
+
+    #[must_use]
+    pub fn to_bytes(self) -> [u8; BUNDLE_HEADER_BYTES] {
+        let mut bytes = [0; BUNDLE_HEADER_BYTES];
+        bytes[..MAGIC.len()].copy_from_slice(&MAGIC);
+        bytes[MAGIC.len()..].copy_from_slice(&self.0.to_le_bytes());
+        bytes
+    }
+
+    #[must_use]
+    pub const fn manifest_bytes(self) -> u32 {
+        self.0
+    }
+}
 
 /// Identifies the complete normalized mono PCM16 WAV by its byte digest and 16 kHz sample count.
 /// A receiver calculates these values from the actual WAV before validation.
@@ -119,6 +169,23 @@ impl<'a> ValidatedManifest<'a> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn version_one_header_round_trips_and_rejects_invalid_lengths() {
+        let header = BundleHeader::new(257).unwrap();
+        assert_eq!(header.to_bytes(), *b"SEAMONE1\x01\x01\x00\x00");
+        assert_eq!(BundleHeader::from_bytes(header.to_bytes()), Ok(header));
+        assert_eq!(
+            BundleHeader::from_bytes(*b"SEAMONE2\x01\x00\x00\x00"),
+            Err(HeaderError::UnsupportedFormat)
+        );
+        assert_eq!(
+            BundleHeader::from_bytes(*b"SEAMONE1\x00\x00\x00\x00"),
+            Err(HeaderError::InvalidManifestLength)
+        );
+        assert!(BundleHeader::new(MAX_MANIFEST_BYTES).is_ok());
+        assert!(BundleHeader::new(MAX_MANIFEST_BYTES + 1).is_err());
+    }
 
     fn manifest() -> TransferManifest {
         TransferManifest {

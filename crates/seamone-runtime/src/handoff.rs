@@ -1,17 +1,13 @@
 //! An explicitly selected transfer bundle becomes canonical audio and an unreviewed transcript.
 
 use crate::audio::{AudioLibrary, AudioWriter, MAX_RECORDING_SAMPLES, StagedAudio, canonical_spec};
-use seamone_core::handoff::{AudioIdentity, TransferManifest};
-use sha2::{Digest, Sha256};
-use std::{
-    fs::File,
-    io::{BufReader, Read, Seek, Write},
+use seamone_core::handoff::{
+    AudioIdentity, BUNDLE_HEADER_BYTES, BundleHeader, HeaderError, TransferManifest,
 };
+use sha2::{Digest, Sha256};
+use std::io::{BufReader, ErrorKind, Read, Seek, Write};
 
-const MAGIC: &[u8; 8] = b"SEAMONE1";
-const MAX_MANIFEST_BYTES: u32 = 8 * 1024 * 1024;
 const WAV_HEADER_BYTES: u64 = 44;
-const MAX_WAV_BYTES: u64 = WAV_HEADER_BYTES + MAX_RECORDING_SAMPLES * 2;
 
 pub(super) struct ReceivedBundle {
     audio: StagedAudio,
@@ -24,77 +20,76 @@ impl ReceivedBundle {
     }
 }
 
-pub(super) fn decode(library: &AudioLibrary, mut input: File) -> Result<ReceivedBundle, String> {
-    input.rewind().map_err(|error| error.to_string())?;
-    let mut input = BufReader::new(input);
-    let mut magic = [0; MAGIC.len()];
+/// Reads one complete bundle from the version header through the end of its body.
+pub(super) fn decode(
+    library: &AudioLibrary,
+    mut input: impl Read,
+) -> Result<ReceivedBundle, String> {
+    let mut bytes = [0; BUNDLE_HEADER_BYTES];
     input
-        .read_exact(&mut magic)
+        .read_exact(&mut bytes)
         .map_err(|error| error.to_string())?;
-    if &magic != MAGIC {
-        return Err("지원하지 않는 Seamone 전송 묶음입니다.".into());
-    }
-    let mut size = [0; 4];
-    input
-        .read_exact(&mut size)
-        .map_err(|error| error.to_string())?;
-    let size = u32::from_le_bytes(size);
-    if size == 0 || size > MAX_MANIFEST_BYTES {
-        return Err("전송한 전사 목록의 크기가 잘못됐습니다.".into());
-    }
-    let mut json = vec![0; size as usize];
+    let header = BundleHeader::from_bytes(bytes).map_err(|error| match error {
+        HeaderError::UnsupportedFormat => "지원하지 않는 Seamone 전송 묶음입니다.",
+        HeaderError::InvalidManifestLength => "전송한 전사 목록의 크기가 잘못됐습니다.",
+    })?;
+    let mut json = vec![0; header.manifest_bytes() as usize];
     input
         .read_exact(&mut json)
         .map_err(|error| error.to_string())?;
     let manifest: TransferManifest =
         serde_json::from_slice(&json).map_err(|error| error.to_string())?;
-    let (audio, identity) = read_audio(library, input)?;
-    manifest
-        .validate_received_audio(identity)
-        .map_err(|error| format!("전송한 음성과 전사를 확인하지 못했습니다. {error:?}"))?;
+    let audio = read_audio(library, input, &manifest)?;
     Ok(ReceivedBundle { audio, manifest })
 }
 
 fn read_audio(
     library: &AudioLibrary,
-    input: impl Read,
-) -> Result<(StagedAudio, AudioIdentity), String> {
-    let mut input = input.take(MAX_WAV_BYTES + 1);
+    mut input: impl Read,
+    manifest: &TransferManifest,
+) -> Result<StagedAudio, String> {
+    let announced_samples = manifest.audio.samples;
+    if !(1..=MAX_RECORDING_SAMPLES).contains(&announced_samples) {
+        return Err("전송한 음성의 샘플 수가 허용 범위를 벗어났습니다.".into());
+    }
     let mut file = library.scratch_file()?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 65_536];
-    let mut total = 0;
-    loop {
-        let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
-        if count == 0 {
-            break;
-        }
-        total += count as u64;
-        if total > MAX_WAV_BYTES {
-            return Err("전송한 음성의 크기가 허용 범위를 넘었습니다.".into());
-        }
+    let mut remaining = usize::try_from(WAV_HEADER_BYTES + announced_samples * 2)
+        .map_err(|_| "전송한 음성의 크기가 허용 범위를 넘었습니다.")?;
+    while remaining > 0 {
+        let count = remaining.min(buffer.len());
+        input
+            .read_exact(&mut buffer[..count])
+            .map_err(|error| format!("전송한 음성을 끝까지 읽지 못했습니다. {error}"))?;
         let chunk = &buffer[..count];
         hash.update(chunk);
         file.write_all(chunk).map_err(|error| error.to_string())?;
+        remaining -= count;
+    }
+    match input.read_exact(&mut [0]) {
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
+        Ok(()) => return Err("전송한 음성이 알린 길이보다 깁니다.".into()),
+        Err(error) => return Err(error.to_string()),
     }
     file.rewind().map_err(|error| error.to_string())?;
     let mut wav = hound::WavReader::new(BufReader::new(file)).map_err(|error| error.to_string())?;
     let samples = u64::from(wav.duration());
-    if wav.spec() != canonical_spec() || total != WAV_HEADER_BYTES + samples * 2 {
+    if wav.spec() != canonical_spec() || samples != announced_samples {
         return Err("전송한 음성이 16kHz mono PCM16 WAV 형식과 맞지 않습니다.".into());
     }
+    let identity = AudioIdentity {
+        sha256: hash.finalize().into(),
+        samples,
+    };
+    manifest
+        .validate_received_audio(identity)
+        .map_err(|error| format!("전송한 음성과 전사를 확인하지 못했습니다. {error:?}"))?;
     let mut writer = AudioWriter::new(library)?;
     for sample in wav.samples::<i16>() {
         writer.write(sample.map_err(|error| error.to_string())?)?;
     }
-    let audio = writer.finish()?;
-    Ok((
-        audio,
-        AudioIdentity {
-            sha256: hash.finalize().into(),
-            samples,
-        },
-    ))
+    writer.finish()
 }
 
 #[cfg(test)]
@@ -102,7 +97,11 @@ mod tests {
     use super::*;
     use crate::LibraryService;
     use seamone_core::{TimedText, handoff::TranscriptLine, review::SampleRange};
-    use std::{fs, io::Cursor, path::Path};
+    use std::{
+        fs,
+        io::{self, Cursor},
+        path::Path,
+    };
 
     fn workspace() -> tempfile::TempDir {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/native-tests");
@@ -110,10 +109,10 @@ mod tests {
         tempfile::tempdir_in(root).unwrap()
     }
 
-    fn source() -> (TransferManifest, Vec<u8>) {
+    fn source(samples: usize) -> (TransferManifest, Vec<u8>) {
         let mut bytes = Cursor::new(Vec::new());
         let mut wav = hound::WavWriter::new(&mut bytes, canonical_spec()).unwrap();
-        for sample in 1..=32_i16 {
+        for sample in (1..=32_i16).cycle().take(samples) {
             wav.write_sample(sample).unwrap();
         }
         wav.finalize().unwrap();
@@ -124,7 +123,7 @@ mod tests {
                 title: "회의 녹음".into(),
                 audio: AudioIdentity {
                     sha256: Sha256::digest(&bytes).into(),
-                    samples: 32,
+                    samples: samples as u64,
                 },
                 transcript: vec![TranscriptLine {
                     range,
@@ -139,20 +138,95 @@ mod tests {
         )
     }
 
-    fn bundle(path: &Path, manifest: &TransferManifest, wav: &[u8]) {
-        let mut file = File::create(path).unwrap();
+    fn bundle_bytes(manifest: &TransferManifest, wav: &[u8]) -> Vec<u8> {
         let json = serde_json::to_vec(manifest).unwrap();
-        file.write_all(MAGIC).unwrap();
-        file.write_all(&u32::try_from(json.len()).unwrap().to_le_bytes())
-            .unwrap();
-        file.write_all(&json).unwrap();
-        file.write_all(wav).unwrap();
+        let header = BundleHeader::new(u32::try_from(json.len()).unwrap()).unwrap();
+        [header.to_bytes().as_slice(), &json, wav].concat()
+    }
+
+    fn bundle(path: &Path, manifest: &TransferManifest, wav: &[u8]) {
+        fs::write(path, bundle_bytes(manifest, wav)).unwrap();
+    }
+
+    struct Chunks<'a> {
+        bytes: &'a [u8],
+        disconnected: bool,
+    }
+
+    impl Read for Chunks<'_> {
+        fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+            if self.bytes.is_empty() && self.disconnected {
+                return Err(io::Error::from(ErrorKind::ConnectionReset));
+            }
+            let size = output.len().min(7);
+            self.bytes.read(&mut output[..size])
+        }
+    }
+
+    #[test]
+    fn handoff_accepts_short_reads_without_seek_and_rejects_interruption_or_extra_bytes() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(40_000);
+        let bytes = bundle_bytes(&manifest, &wav);
+        let (audio, decoded) = decode(
+            &library,
+            Chunks {
+                bytes: &bytes,
+                disconnected: false,
+            },
+        )
+        .unwrap()
+        .into_parts();
+        assert_eq!(audio.samples, manifest.audio.samples);
+        assert_eq!(decoded, manifest);
+        drop(audio);
+
+        for disconnected in [false, true] {
+            let short = Chunks {
+                bytes: &bytes[..bytes.len() - 1],
+                disconnected,
+            };
+            assert!(
+                decode(&library, short)
+                    .err()
+                    .unwrap()
+                    .contains("끝까지 읽지")
+            );
+        }
+        let mut extra = bytes.clone();
+        extra.extend_from_slice(&[1, 2]);
+        let mut input = extra.as_slice();
+        assert!(
+            decode(&library, &mut input)
+                .err()
+                .unwrap()
+                .contains("알린 길이보다 깁니다")
+        );
+        assert_eq!(input, &[2]);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn handoff_rejects_out_of_range_sample_counts_before_reading_any_audio() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (mut manifest, wav) = source(32);
+        for samples in [0, MAX_RECORDING_SAMPLES + 1] {
+            manifest.audio.samples = samples;
+            let bytes = bundle_bytes(&manifest, &wav);
+            let mut input = bytes.as_slice();
+            let error = decode(&library, &mut input).err().unwrap();
+            assert!(error.contains("샘플 수가 허용 범위"));
+            assert_eq!(input, wav.as_slice());
+        }
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 
     #[test]
     fn picked_bundle_imports_audio_and_timing_without_any_training_eligibility() {
         let folder = workspace();
-        let (manifest, wav) = source();
+        let (manifest, wav) = source(32);
         let path = folder.path().join("회의.seamone");
         bundle(&path, &manifest, &wav);
         let library_path = folder.path().join("library");
@@ -183,7 +257,7 @@ mod tests {
     #[test]
     fn cancelled_or_corrupt_pick_keeps_recordings_and_audio_empty() {
         let folder = workspace();
-        let (manifest, mut wav) = source();
+        let (manifest, mut wav) = source(32);
         let path = folder.path().join("회의.seamone");
         let library_path = folder.path().join("library");
         let service = LibraryService::open(&library_path).unwrap();

@@ -359,9 +359,12 @@ impl LibraryService {
                 )
             ))]
             {
+                use std::io::Seek;
                 if !CAPTURE_SUPPORTED {
                     return Err("Seamone 전송 묶음은 데스크톱에서 열 수 있습니다.".into());
                 }
+                let mut input = input;
+                input.rewind().map_err(|error| error.to_string())?;
                 let bundle = handoff::decode(&library, input)?;
                 return self.store()?.save_handoff(bundle, can_commit);
             }
