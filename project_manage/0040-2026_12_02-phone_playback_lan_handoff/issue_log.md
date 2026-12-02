@@ -22,4 +22,4 @@
 - Whisper 포함 전달 묶음 시험 9개, 구조 시험 164개, 데스크톱 lint, OS 비의존 도메인 컴파일이 통과했다. 로컬 Whisper 검증 명령에만 기존 macOS SDK의 C++ 헤더 경로를 지정했다
 - 레포 전용 pstack 통합 커밋 `53eb697`에 이 코드를 임시로 합쳤다. 파일 충돌 없이 합쳐졌으며 그 사본에서 구조 시험 176개가 통과했다
 - 기본 구성의 전체 `make test`에서 Rust 테스트 198개와 UI 모의 시험 5개가 통과했다. 물리 출력 장치 시험 1개는 실행하지 않았다
-- [Whisper 포함 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46864173940)에서 변경한 코드의 패키징을 시작했다. 휴대폰 송신 묶음 생성과 네트워크 수락·송수신은 남았다
+- `553aa90`의 [Whisper 포함 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46864173940)에서 Android, iOS, Linux, Windows와 macOS 두 대상의 작업 6개가 통과했다. 휴대폰 송신 묶음 생성과 네트워크 수락·송수신은 남았다
