@@ -171,6 +171,11 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         cargo.parent.mkdir()
         cargo.write_text('[build]\nrustflags=["--cap-lints=allow"]\n')
         (self.root / 'rust-toolchain.toml').write_text('[toolchain]\nchannel="stable"\n')
+        component_makefiles = ('desktop/Makefile', 'phone/Makefile')
+        for name in component_makefiles:
+            path = self.root / name
+            path.parent.mkdir()
+            path.write_text('build:\n')
         crate = self.root / 'crates/demo/Cargo.toml'
         crate.parent.mkdir(parents=True)
         crate.write_text('[lints.rust]\nunsafe_code="allow"\n')
@@ -178,7 +183,7 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         self.commit()
         result = self.run_program('.github/workflows/guard-review-trusted.yml', 'Require human review of guard changes', LINT_BASE_REF=self.base)
         self.assertEqual(result.returncode, 1)
-        for name in ('.cargo/config.toml', 'rust-toolchain.toml', 'crates/demo/Cargo.toml [lints]'):
+        for name in (*component_makefiles, '.cargo/config.toml', 'rust-toolchain.toml', 'crates/demo/Cargo.toml [lints]'):
             self.assertIn(name, result.stdout)
 
 
