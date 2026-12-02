@@ -567,19 +567,20 @@ impl Store {
         decode(&text)
     }
 
+    pub(super) fn recording_sha256(&self, id: &str) -> Result<String, String> {
+        self.db
+            .query_row("SELECT sha256 FROM recordings WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())
+    }
+
     fn review_source_matches(&self, request: &Request) -> Result<bool, String> {
         if request.action.required_evidence() != Evidence::PlaybackAndMatchingSource {
             return Ok(true);
         }
         let segment = self.segment(&request.segment_id)?;
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&segment.recording_id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&segment.recording_id)?;
         Ok(self.audio.matches(&segment.recording_id, &hash))
     }
 
@@ -677,14 +678,7 @@ impl Store {
         if segment.revision != revision || info.revision != segment.recording_revision {
             return Err(seamone_core::review::Error::StaleRevision.to_string());
         }
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&info.id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&info.id)?;
         EligibleExample::check(&segment, info.samples, self.audio.matches(&info.id, &hash))
             .map_err(|e| e.to_string())
     }

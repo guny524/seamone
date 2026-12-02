@@ -3,7 +3,9 @@
 use crate::{
     TimedText,
     capture::MAX_RECORDING_SECONDS,
-    review::{MAX_RECORDING_TEXT_BYTES, MAX_TEXT_BYTES, SAMPLE_RATE, SampleRange},
+    review::{
+        MAX_RECORDING_TEXT_BYTES, MAX_TEXT_BYTES, RecordingInfo, SAMPLE_RATE, SampleRange, Segment,
+    },
     valid_alignment,
 };
 use alloc::{string::String, vec::Vec};
@@ -71,6 +73,18 @@ pub struct AudioIdentity {
     pub samples: u64,
 }
 
+impl AudioIdentity {
+    fn matches_sha256(&self, expected: &str) -> bool {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let (pairs, tail) = expected.as_bytes().as_chunks::<2>();
+        pairs.len() == self.sha256.len()
+            && tail.is_empty()
+            && self.sha256.iter().zip(pairs).all(|(&byte, pair)| {
+                *pair == [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]]
+            })
+    }
+}
+
 /// An unreviewed transcript on the recording's 16 kHz sample axis.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -101,11 +115,69 @@ pub enum Error {
     InvalidAlignment,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrepareError {
+    StaleRecording,
+    DifferentRecordingTranscript,
+    AudioIdentityMismatch,
+    InvalidManifest(Error),
+}
+
 /// A manifest checked against the identity computed from the received WAV.
 #[derive(Debug, Clone, Copy)]
 pub struct ValidatedManifest<'a>(&'a TransferManifest);
 
 impl TransferManifest {
+    /// Projects the selected recording and its current transcript into a transfer manifest.
+    ///
+    /// `stored_sha256` is the selected recording's saved lowercase hex digest.
+    /// `audio` identifies the exact normalized WAV to send with the manifest.
+    ///
+    /// # Errors
+    /// Rejects stale selections, a mismatched audio identity, transcript lines from another
+    /// recording or revision, and metadata outside the transfer format's limits.
+    pub fn for_recording(
+        recording: &RecordingInfo,
+        selected_revision: u64,
+        stored_sha256: &str,
+        audio: AudioIdentity,
+        segments: &[Segment],
+    ) -> Result<Self, PrepareError> {
+        if recording.revision != selected_revision {
+            return Err(PrepareError::StaleRecording);
+        }
+        if audio.samples != recording.samples || !audio.matches_sha256(stored_sha256) {
+            return Err(PrepareError::AudioIdentityMismatch);
+        }
+        if segments.len() > MAX_TRANSCRIPT_LINES {
+            return Err(PrepareError::InvalidManifest(Error::TranscriptTooLarge));
+        }
+        let transcript = segments
+            .iter()
+            .map(|segment| {
+                if segment.recording_id != recording.id
+                    || segment.recording_revision != selected_revision
+                {
+                    return Err(PrepareError::DifferentRecordingTranscript);
+                }
+                Ok(TranscriptLine {
+                    range: segment.range,
+                    text: segment.text.clone(),
+                    timing: segment.display_timing().map(<[TimedText]>::to_vec),
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        let manifest = Self {
+            title: recording.name.clone(),
+            audio,
+            transcript,
+        };
+        manifest
+            .validate_received_audio(audio)
+            .map_err(PrepareError::InvalidManifest)?;
+        Ok(manifest)
+    }
+
     /// Binds the transcript to the received audio and checks its time axis and size.
     ///
     /// # Errors
@@ -168,7 +240,10 @@ impl<'a> ValidatedManifest<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::review::{Action, Request, Verdict};
     use serde_json::json;
+
+    const STORED_SHA: &str = "2323232323232323232323232323232323232323232323232323232323232323";
 
     #[test]
     fn version_one_header_round_trips_and_rejects_invalid_lengths() {
@@ -209,6 +284,123 @@ mod tests {
                 }]),
             }],
         }
+    }
+
+    fn selection(expected: &TransferManifest) -> (RecordingInfo, Segment) {
+        let line = &expected.transcript[0];
+        let recording = RecordingInfo {
+            id: "local-recording".into(),
+            name: expected.title.clone(),
+            samples: expected.audio.samples,
+            revision: 7,
+            engine: "engine".into(),
+            model: "model".into(),
+        };
+        let segment = Segment {
+            id: "local-segment".into(),
+            recording_id: recording.id.clone(),
+            recording_revision: recording.revision,
+            revision: 1,
+            range: line.range,
+            machine_text: line.text.clone(),
+            machine_timing: line.timing.clone(),
+            text: line.text.clone(),
+            verdict: None,
+            needs_correction: false,
+            error_marked_text: None,
+            verified: None,
+        };
+        (recording, segment)
+    }
+
+    #[test]
+    fn sender_keeps_current_timed_text_and_omits_local_review_and_recording_fields() {
+        let expected = manifest();
+        let (recording, segment) = selection(&expected);
+        let verified = segment
+            .apply(
+                &Request {
+                    event_id: "local-review".into(),
+                    segment_id: segment.id.clone(),
+                    expected_revision: segment.revision,
+                    action: Action::Judge {
+                        verdict: Verdict::Yes,
+                    },
+                },
+                recording.samples,
+            )
+            .unwrap();
+        assert!(verified.verified.is_some());
+        let manifest = TransferManifest::for_recording(
+            &recording,
+            recording.revision,
+            STORED_SHA,
+            expected.audio,
+            &[verified],
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(manifest).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+    }
+
+    #[test]
+    fn sender_rejects_stale_selection_and_audio_or_transcript_from_another_snapshot() {
+        let expected = manifest();
+        let (recording, segment) = selection(&expected);
+        assert_eq!(
+            TransferManifest::for_recording(&recording, 6, STORED_SHA, expected.audio, &[]),
+            Err(PrepareError::StaleRecording)
+        );
+        let wrong_length = AudioIdentity {
+            samples: 15_999,
+            ..expected.audio
+        };
+        let wrong_digest = AudioIdentity {
+            sha256: [42; 32],
+            ..expected.audio
+        };
+        for audio in [wrong_length, wrong_digest] {
+            assert_eq!(
+                TransferManifest::for_recording(&recording, 7, STORED_SHA, audio, &[]),
+                Err(PrepareError::AudioIdentityMismatch)
+            );
+        }
+        for different in [
+            Segment {
+                recording_revision: 6,
+                ..segment.clone()
+            },
+            Segment {
+                recording_id: "another-recording".into(),
+                ..segment
+            },
+        ] {
+            assert_eq!(
+                TransferManifest::for_recording(
+                    &recording,
+                    7,
+                    STORED_SHA,
+                    expected.audio,
+                    &[different]
+                ),
+                Err(PrepareError::DifferentRecordingTranscript)
+            );
+        }
+    }
+
+    #[test]
+    fn sender_drops_old_word_timing_when_the_saved_text_changes() {
+        let expected = manifest();
+        let (recording, mut segment) = selection(&expected);
+        segment.text = "현재 저장된 전사".into();
+        let sent =
+            TransferManifest::for_recording(&recording, 7, STORED_SHA, expected.audio, &[segment])
+                .unwrap();
+        assert_eq!(sent.transcript[0].range, expected.transcript[0].range);
+        assert_eq!(sent.transcript[0].text, "현재 저장된 전사");
+        assert_eq!(sent.transcript[0].timing, None);
     }
 
     #[test]

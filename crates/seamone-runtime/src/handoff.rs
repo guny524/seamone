@@ -96,7 +96,10 @@ fn read_audio(
 mod tests {
     use super::*;
     use crate::LibraryService;
-    use seamone_core::{TimedText, handoff::TranscriptLine, review::SampleRange};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use seamone_core::{
+        TimedText, TranscriptSegment, handoff::TranscriptLine, review::SampleRange,
+    };
     use std::{
         fs,
         io::{self, Cursor},
@@ -252,6 +255,82 @@ mod tests {
         assert_eq!(line.machine_text, manifest.transcript[0].text);
         assert!(line.verdict.is_none() && line.verified.is_none());
         assert_eq!(service.library().unwrap().pending_training, 0);
+    }
+
+    #[test]
+    fn selected_recording_round_trips_from_library_into_a_desktop_handoff() {
+        let folder = workspace();
+        let phone = LibraryService::open(&folder.path().join("phone")).unwrap();
+        let (_, input_wave) = source(16_000);
+        let path = folder.path().join("선택한 녹음.wav");
+        fs::write(&path, &input_wave).unwrap();
+        let selected = phone.import_path(&path, || true).unwrap();
+        let range = SampleRange {
+            start: 0,
+            end: 16_000,
+        };
+        let spans = vec![TimedText {
+            range,
+            text: "선택한 전사".into(),
+        }];
+        phone
+            .store()
+            .unwrap()
+            .commit_transcription(
+                &selected,
+                vec![TranscriptSegment {
+                    start_ms: 0,
+                    end_ms: 1_000,
+                    text: "선택한 전사".into(),
+                    speaker: None,
+                    timing: Some(spans.clone()),
+                }],
+                "test",
+                "test-model",
+            )
+            .unwrap();
+        let recordings = phone.library().unwrap().recordings;
+        let source = recordings
+            .iter()
+            .find(|recording| recording.id == selected.id)
+            .unwrap();
+        let segments = phone.segments(&source.id, 0).unwrap();
+        let wav = STANDARD
+            .decode(
+                phone
+                    .recording_playback(&source.id, selected.revision, range)
+                    .unwrap(),
+            )
+            .unwrap();
+        let outgoing = TransferManifest::for_recording(
+            source,
+            selected.revision,
+            &phone.store().unwrap().recording_sha256(&source.id).unwrap(),
+            AudioIdentity {
+                sha256: Sha256::digest(&wav).into(),
+                samples: source.samples,
+            },
+            &segments.segments,
+        )
+        .unwrap();
+        let wire = folder.path().join("선택한 녹음.seamone");
+        bundle(&wire, &outgoing, &wav);
+
+        let desktop = LibraryService::open(&folder.path().join("desktop")).unwrap();
+        let received = desktop.import_path(&wire, || true).unwrap();
+        let opened = desktop.segments(&received.id, 0).unwrap();
+        assert_ne!(received.id, source.id);
+        assert_eq!(received.name, source.name);
+        assert_eq!(opened.segments.len(), 1);
+        assert_eq!(opened.segments[0].text, "선택한 전사");
+        assert_eq!(opened.segments[0].display_timing(), Some(spans.as_slice()));
+        assert_eq!(
+            desktop
+                .recording_playback(&received.id, received.revision, range)
+                .unwrap(),
+            STANDARD.encode(&input_wave)
+        );
+        assert_eq!(desktop.library().unwrap().pending_training, 0);
     }
 
     #[test]
