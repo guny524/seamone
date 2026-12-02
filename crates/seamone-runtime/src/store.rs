@@ -169,9 +169,40 @@ impl Store {
         bundle: crate::handoff::ReceivedBundle,
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
+        let id = bundle.recording_id()?;
         let (mut audio, manifest) = bundle.into_parts();
+        let path = self.audio.path(&id)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let previous: Option<(String, String)> = tx
+            .query_row(
+                "SELECT info,sha256 FROM recordings WHERE id=?1",
+                [&id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some((previous, expected_hash)) = previous {
+            if !can_commit() {
+                return Err("창이 닫혀 전달받은 녹음을 열지 않았습니다.".into());
+            }
+            let info = decode(&previous)?;
+            if path.try_exists().map_err(|error| error.to_string())? {
+                if !self.audio.matches(&id, &expected_hash) {
+                    return Err("보관함의 음성 파일이 원본과 다릅니다.".into());
+                }
+            } else {
+                if audio.sha256()? != expected_hash {
+                    return Err("전송한 음성이 보관함의 원본과 다릅니다.".into());
+                }
+                self.audio.publish(&id, &mut audio)?;
+            }
+            return Ok(info);
+        }
         let info = RecordingInfo {
-            id: Uuid::new_v4().to_string(),
+            id,
             name: manifest.title,
             samples: audio.samples,
             revision: 1,
@@ -197,27 +228,31 @@ impl Store {
             })
             .collect::<Vec<_>>();
         let encoded = encode(&info)?;
-        let hash = self.audio.publish(&info.id, &mut audio)?;
-        let mut save = || {
+        let hash = if path.try_exists().map_err(|error| error.to_string())? {
+            let hash = audio.sha256()?;
+            if !self.audio.matches(&info.id, &hash) {
+                return Err("이전 전송의 음성 파일이 현재 묶음과 다릅니다.".into());
+            }
+            hash
+        } else {
+            self.audio.publish(&info.id, &mut audio)?
+        };
+        let save = || {
             if !can_commit() {
                 return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
             }
-            let tx = self
-                .db
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(|error| error.to_string())?;
             tx.execute(
                 "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,'complete')",
                 params![info.id, info.revision, info.samples, hash, encoded],
             ).map_err(|error| error.to_string())?;
             self.writes.insert_unverified(&tx, &segments)?;
-            tx.commit().map_err(|error| error.to_string())?;
             Ok(())
         };
         if let Err(error) = save() {
-            let _ = fs::remove_file(self.audio.path(&info.id)?);
+            let _ = fs::remove_file(&path);
             return Err(error);
         }
+        tx.commit().map_err(|error| error.to_string())?;
         Ok(info)
     }
 

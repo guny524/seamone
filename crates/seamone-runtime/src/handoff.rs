@@ -13,6 +13,18 @@ pub(super) struct ReceivedBundle {
 }
 
 impl ReceivedBundle {
+    pub(super) fn recording_id(&self) -> Result<String, String> {
+        let manifest = serde_json::to_vec(&self.manifest).map_err(|error| error.to_string())?;
+        let mut hasher = Sha256::new();
+        hasher.update(b"seamone.handoff.recording.v1\0");
+        hasher.update(manifest);
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&hasher.finalize()[..16]);
+        Ok(uuid::Builder::from_custom_bytes(bytes)
+            .into_uuid()
+            .to_string())
+    }
+
     pub(super) fn into_parts(self) -> (StagedAudio, TransferManifest) {
         (self.audio, self.manifest)
     }
@@ -98,13 +110,16 @@ mod tests {
     use crate::audio::MAX_RECORDING_SAMPLES;
     use base64::{Engine, engine::general_purpose::STANDARD};
     use seamone_core::{
-        TimedText, TranscriptSegment, handoff::TranscriptLine, review::SampleRange,
+        TimedText, TranscriptSegment,
+        handoff::TranscriptLine,
+        review::{Action, Request, SampleRange},
     };
     use std::{
         fs,
         io::{self, Cursor},
         net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
         path::Path,
+        sync::Barrier,
         thread,
         time::Duration,
     };
@@ -413,6 +428,136 @@ mod tests {
         assert!(error.contains("끝까지 읽지"));
         assert_eq!(desktop.library().unwrap().recordings, []);
         assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn reopening_a_bundle_reuses_the_recording_and_keeps_different_transcripts_separate() {
+        let folder = workspace();
+        let (mut manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let desktop_path = folder.path().join("desktop");
+        let first = LibraryService::open(&desktop_path)
+            .unwrap()
+            .import_path(&wire, || true)
+            .unwrap();
+
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let segments = desktop.segments(&first.id, 0).unwrap();
+        let segment = &segments.segments[0];
+        let draft = desktop
+            .review(
+                &Request {
+                    event_id: "draft".into(),
+                    segment_id: segment.id.clone(),
+                    expected_revision: segment.revision,
+                    action: Action::SaveDraft {
+                        text: "네, 맞아요".into(),
+                    },
+                },
+                None,
+            )
+            .unwrap();
+        assert!(desktop.import_path(&wire, || false).is_err());
+        let reopened = desktop.import_path(&wire, || true).unwrap();
+        assert_eq!(reopened.id, first.id);
+        assert_eq!(desktop.library().unwrap().recordings.len(), 1);
+        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 1);
+
+        manifest.transcript[0].text = "아니요".into();
+        manifest.transcript[0].timing = None;
+        bundle(&wire, &manifest, &wav);
+        let changed = desktop.import_path(&wire, || true).unwrap();
+        assert_ne!(changed.id, first.id);
+        assert_eq!(
+            desktop.segments(&first.id, 0).unwrap().segments,
+            vec![draft]
+        );
+        assert_eq!(
+            desktop.segments(&changed.id, 0).unwrap().segments[0].text,
+            "아니요"
+        );
+        let library = desktop.library().unwrap();
+        assert_eq!(library.recordings.len(), 2);
+        assert_eq!(library.pending_training, 0);
+    }
+
+    #[test]
+    fn simultaneous_bundle_imports_share_one_recording_and_one_audio_file() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let desktop_path = folder.path().join("desktop");
+        let first = LibraryService::open(&desktop_path).unwrap();
+        let second = LibraryService::open(&desktop_path).unwrap();
+        let start = Barrier::new(2);
+        thread::scope(|scope| {
+            let importing = scope.spawn(|| {
+                start.wait();
+                first.import_path(&wire, || true).unwrap()
+            });
+            start.wait();
+            let duplicate = second.import_path(&wire, || true).unwrap();
+            assert_eq!(importing.join().unwrap().id, duplicate.id);
+        });
+        assert_eq!(first.library().unwrap().recordings.len(), 1);
+        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn retry_reuses_audio_left_before_database_commit_only_if_the_content_matches() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        let desktop_path = folder.path().join("desktop");
+        bundle(&wire, &manifest, &wav);
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let audio = desktop.store().unwrap().audio.clone();
+        let id = decode(&audio, fs::File::open(&wire).unwrap())
+            .unwrap()
+            .recording_id()
+            .unwrap();
+        let audio_path = audio.path(&id).unwrap();
+        let mut other = wav.clone();
+        other[44] ^= 1;
+        fs::write(&audio_path, &other).unwrap();
+
+        let error = desktop.import_path(&wire, || true).unwrap_err();
+        assert!(error.contains("현재 묶음과 다릅니다"));
+        assert_eq!(fs::read(&audio_path).unwrap(), other);
+        assert_eq!(desktop.library().unwrap().recordings, []);
+
+        fs::write(&audio_path, &wav).unwrap();
+        assert_eq!(desktop.import_path(&wire, || true).unwrap().id, id);
+        assert_eq!(fs::read(&audio_path).unwrap(), wav);
+        assert_eq!(desktop.library().unwrap().recordings.len(), 1);
+    }
+
+    #[test]
+    fn reopening_restores_missing_audio_without_replacing_an_altered_file() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let desktop = LibraryService::open(&folder.path().join("desktop")).unwrap();
+        let recording = desktop.import_path(&wire, || true).unwrap();
+        let audio_path = desktop.store().unwrap().audio.path(&recording.id).unwrap();
+        fs::remove_file(&audio_path).unwrap();
+        assert!(desktop.import_path(&wire, || false).is_err());
+        assert!(!audio_path.exists());
+        assert_eq!(
+            desktop.import_path(&wire, || true).unwrap().id,
+            recording.id
+        );
+        assert_eq!(fs::read(&audio_path).unwrap(), wav);
+
+        let mut changed = wav;
+        changed[44] ^= 1;
+        fs::write(&audio_path, &changed).unwrap();
+        assert!(desktop.import_path(&wire, || true).is_err());
+        assert_eq!(fs::read(&audio_path).unwrap(), changed);
+        assert_eq!(desktop.library().unwrap().recordings.len(), 1);
     }
 
     #[test]
