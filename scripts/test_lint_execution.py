@@ -180,7 +180,10 @@ class LintExecution(unittest.TestCase):
                                 ('lint-ios', 'policy')):
             with self.subTest(target=target, failure=failure), tempfile.TemporaryDirectory(dir=scratch) as directory:
                 root = Path(directory)
-                (root / 'Makefile').write_text((ROOT / 'Makefile').read_text())
+                for name in ('Makefile', 'desktop/Makefile', 'phone/Makefile'):
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text((ROOT / name).read_text())
                 for name, body in {
                     'python3': 'exit 1',
                     'node': 'exit 0',
