@@ -36,8 +36,10 @@ impl ReceivedBundle {
 }
 
 /// Reads one complete bundle from the version header through the end of its body.
-/// `can_commit` is asked before every read of up to 64 KiB and every 32,768 rewritten samples,
-/// so a closed window stops the transfer at the next boundary without keeping audio.
+/// `can_commit` is asked before every read of up to 64 KiB, before the read that looks for bytes
+/// after the WAV, and every 32,768 rewritten samples, so a closed window stops the transfer at the
+/// next boundary without keeping audio. The short reads `read_exact` repeats within one chunk are
+/// not asked one by one.
 pub(super) fn decode(
     library: &AudioLibrary,
     mut input: impl Read,
@@ -74,12 +76,18 @@ fn read_while_open(
     describe: fn(io::Error) -> String,
 ) -> Result<(), String> {
     for chunk in output.chunks_mut(CHUNK_BYTES) {
-        if !can_commit() {
-            return Err(WINDOW_CLOSED.into());
-        }
+        ensure_open(can_commit)?;
         input.read_exact(chunk).map_err(describe)?;
     }
     Ok(())
+}
+
+fn ensure_open(can_commit: &impl Fn() -> bool) -> Result<(), String> {
+    if can_commit() {
+        Ok(())
+    } else {
+        Err(WINDOW_CLOSED.into())
+    }
 }
 
 fn read_audio(
@@ -104,6 +112,7 @@ fn read_audio(
         file.write_all(chunk).map_err(|error| error.to_string())?;
         remaining -= chunk.len();
     }
+    ensure_open(can_commit)?;
     match input.read_exact(&mut [0]) {
         Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
         Ok(()) => return Err("전송한 음성이 알린 길이보다 깁니다.".into()),
@@ -124,8 +133,8 @@ fn read_audio(
         .map_err(|error| format!("전송한 음성과 전사를 확인하지 못했습니다. {error:?}"))?;
     let mut writer = AudioWriter::new(library)?;
     for (index, sample) in wav.samples::<i16>().enumerate() {
-        if index.is_multiple_of(CHUNK_SAMPLES) && !can_commit() {
-            return Err(WINDOW_CLOSED.into());
+        if index.is_multiple_of(CHUNK_SAMPLES) {
+            ensure_open(can_commit)?;
         }
         writer.write(sample.map_err(|error| error.to_string())?)?;
     }
@@ -710,17 +719,20 @@ mod tests {
         assert_eq!(fs::read_dir(library_path.join("audio")).unwrap().count(), 0);
     }
 
-    struct Ending<'a> {
+    struct Observed<'a> {
         bytes: &'a [u8],
-        closed: &'a Cell<bool>,
+        delivered: &'a Cell<usize>,
+        reads_past_end: &'a Cell<usize>,
     }
 
-    impl Read for Ending<'_> {
+    impl Read for Observed<'_> {
         fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
             if self.bytes.is_empty() {
-                self.closed.set(true);
+                self.reads_past_end.set(self.reads_past_end.get() + 1);
             }
-            self.bytes.read(output)
+            let count = self.bytes.read(output)?;
+            self.delivered.set(self.delivered.get() + count);
+            Ok(count)
         }
     }
 
@@ -769,14 +781,19 @@ mod tests {
         let library = AudioLibrary::new(folder.path()).unwrap();
         let (manifest, wav) = source(100_000);
         let bytes = bundle_bytes(&manifest, &wav);
-        let closed = Cell::new(false);
-        let input = Ending {
+        let delivered = Cell::new(0);
+        let reads_past_end = Cell::new(0);
+        let input = Observed {
             bytes: &bytes,
-            closed: &closed,
+            delivered: &delivered,
+            reads_past_end: &reads_past_end,
         };
-        let error = decode(&library, input, || !closed.get()).err().unwrap();
+        let error = decode(&library, input, || reads_past_end.get() == 0)
+            .err()
+            .unwrap();
         assert_eq!(error, WINDOW_CLOSED);
-        assert!(closed.get());
+        assert_eq!(delivered.get(), bytes.len());
+        assert_eq!(reads_past_end.get(), 1);
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
 
         let (audio, decoded) = decode(&library, bytes.as_slice(), || true)
@@ -784,6 +801,43 @@ mod tests {
             .into_parts();
         assert_eq!(audio.samples, manifest.audio.samples);
         assert_eq!(decoded, manifest);
+    }
+
+    #[test]
+    fn closing_the_window_on_the_last_wav_byte_skips_the_trailing_read() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(100_000);
+        let bytes = bundle_bytes(&manifest, &wav);
+        let delivered = Cell::new(0);
+        let reads_past_end = Cell::new(0);
+        let input = Observed {
+            bytes: &bytes,
+            delivered: &delivered,
+            reads_past_end: &reads_past_end,
+        };
+        let error = decode(&library, input, || delivered.get() < bytes.len())
+            .err()
+            .unwrap();
+        assert_eq!(error, WINDOW_CLOSED);
+        assert_eq!(delivered.get(), bytes.len());
+        assert_eq!(reads_past_end.get(), 0);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+
+        let input = Observed {
+            bytes: &bytes,
+            delivered: &Cell::new(0),
+            reads_past_end: &reads_past_end,
+        };
+        let (audio, _) = decode(&library, input, || true).unwrap().into_parts();
+        assert_eq!(audio.samples, manifest.audio.samples);
+        assert_eq!(reads_past_end.get(), 1);
+
+        let longer = [bytes.as_slice(), &[0]].concat();
+        let mut input = longer.as_slice();
+        let error = decode(&library, &mut input, || true).err().unwrap();
+        assert!(error.contains("알린 길이보다 깁니다"), "{error}");
+        assert_eq!(input, b"");
     }
 
     #[test]
