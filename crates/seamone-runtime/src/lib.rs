@@ -53,8 +53,21 @@ mod audio_ingest;
 mod audio_input_tests;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod capture;
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
+mod handoff;
 mod inference;
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+mod mobile_playback;
 mod normalize;
+#[cfg(test)]
+mod outgoing_handoff;
 mod playback_evidence;
 mod store;
 #[cfg(test)]
@@ -108,6 +121,9 @@ macro_rules! evidence_example {
             "/src/audio_ingest.rs\"#] mod audio_ingest;\n",
             "# #[path = r#\"",
             env!("CARGO_MANIFEST_DIR"),
+            "/src/handoff.rs\"#] mod handoff;\n",
+            "# #[path = r#\"",
+            env!("CARGO_MANIFEST_DIR"),
             "/src/playback_evidence/mod.rs\"#] mod playback_evidence;\n",
             "# #[path = r#\"",
             env!("CARGO_MANIFEST_DIR"),
@@ -144,6 +160,8 @@ pub struct LibraryService {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     recorder: crate::capture::Recorder,
     listening: playback_evidence::Playbacks,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    mobile_preview: Option<mobile_playback::Preview>,
 }
 
 impl LibraryService {
@@ -159,6 +177,12 @@ impl LibraryService {
             listening: playback_evidence::Playbacks::fake(),
             #[cfg(not(test))]
             listening: playback_evidence::Playbacks::new(),
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            mobile_preview: if cfg!(test) {
+                None
+            } else {
+                Some(mobile_playback::Preview::default())
+            },
         }
     }
     fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
@@ -181,12 +205,20 @@ impl LibraryService {
         session: &str,
         action: seamone_core::playback::Action,
     ) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.control(session, action);
+        }
         self.listening.control(session, action)
     }
 
     /// # Errors
     /// 재생 상태 lock을 얻지 못하면 오류를 돌려준다
     pub fn playback_status(&self) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.status();
+        }
         self.listening.status()
     }
 
@@ -199,6 +231,16 @@ impl LibraryService {
         range: SampleRange,
     ) -> Result<seamone_core::playback::Status, String> {
         let store = self.store()?;
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            let recording = store.recording(id)?;
+            if recording.revision != revision {
+                return Err(Error::StaleRevision.to_string());
+            }
+            let wav = store.audio.range_wav(id, range, recording.samples)?;
+            drop(store);
+            return preview.start(&wav, range);
+        }
         self.listening.play_recording(store, id, revision, range)
     }
 
@@ -285,6 +327,15 @@ impl LibraryService {
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         Ok(STANDARD.encode(wav))
     }
+    /// 선택한 판본의 목록과 음성 파일은 보관함 lock 안에서 읽고, 해시와 송신은 lock 밖에서 한다
+    #[cfg(test)]
+    fn handoff_bundle(&self, id: &str, revision: u64) -> Result<outgoing_handoff::Bundle, String> {
+        let selection = {
+            let store = self.store()?;
+            outgoing_handoff::Selection::read(&store, id)?
+        };
+        selection.into_bundle(revision)
+    }
     /// # Errors
     /// 파일 접근, 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
     pub fn import_path(
@@ -292,11 +343,8 @@ impl LibraryService {
         path: &Path,
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
-        let _foreground = self.background.foreground.enter();
-        let library = self.store()?.audio.clone();
-        let mut audio = audio_ingest::decode(&library, library.open_source(path)?)?;
-        self.store()?
-            .save_audio(audio_ingest::display_name(path), &mut audio, can_commit)
+        let input = self.store()?.audio.open_source(path)?;
+        self.import_file(path, input, can_commit)
     }
     /// # Errors
     /// 파일 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
@@ -307,13 +355,45 @@ impl LibraryService {
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
         let _foreground = self.background.foreground.enter();
+        let source = source.as_ref();
         let library = self.store()?.audio.clone();
+        if source
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("seamone"))
+        {
+            #[cfg(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            ))]
+            {
+                use std::io::Seek;
+                if !CAPTURE_SUPPORTED {
+                    return Err("Seamone 전송 묶음은 데스크톱에서 열 수 있습니다.".into());
+                }
+                let mut input = input;
+                input.rewind().map_err(|error| error.to_string())?;
+                let bundle = handoff::decode(&library, input, &can_commit)?;
+                return self.store()?.save_handoff(bundle, can_commit);
+            }
+            #[cfg(not(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            )))]
+            return Err(
+                "Seamone 전송 묶음은 Whisper가 포함된 데스크톱 설치본에서 열 수 있습니다.".into(),
+            );
+        }
         let mut audio = audio_ingest::decode(&library, input)?;
-        self.store()?.save_audio(
-            audio_ingest::display_name(source.as_ref()),
-            &mut audio,
-            can_commit,
-        )
+        self.store()?
+            .save_audio(audio_ingest::display_name(source), &mut audio, can_commit)
     }
     /// Copies a document-provider stream to a bounded, seekable file owned by the library.
     /// # Errors
@@ -381,6 +461,10 @@ impl LibraryService {
     }
     pub fn close(&self) {
         self.listening.close();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            preview.close();
+        }
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         self.recorder.close();
     }
