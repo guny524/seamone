@@ -66,6 +66,8 @@ mod inference;
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod mobile_playback;
 mod normalize;
+#[cfg(test)]
+mod outgoing_handoff;
 mod playback_evidence;
 mod store;
 #[cfg(test)]
@@ -324,6 +326,15 @@ impl LibraryService {
         }
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         Ok(STANDARD.encode(wav))
+    }
+    /// 선택한 판본의 목록과 음성 파일은 보관함 lock 안에서 읽고, 해시와 송신은 lock 밖에서 한다
+    #[cfg(test)]
+    fn handoff_bundle(&self, id: &str, revision: u64) -> Result<outgoing_handoff::Bundle, String> {
+        let selection = {
+            let store = self.store()?;
+            outgoing_handoff::Selection::read(&store, id)?
+        };
+        selection.into_bundle(revision)
     }
     /// # Errors
     /// 파일 접근, 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
