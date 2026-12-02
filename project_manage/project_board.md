@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-12-02 18:15 KST
+- 마지막 갱신: 2026-12-02 18:43 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -124,10 +124,10 @@
 - 다음 점검에서는 제품 시작 코드가 공용 등록을 호출하는지 확인한다. 그 호출을 뺀 복제본도 기존 모의 IPC 시험을 통과했다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
 ### #39 데스크톱·휴대폰 앱과 연합학습 client·server의 폴더와 진입점을 나눈다
-- 상태: 데스크톱과 휴대폰 패키징 진입점을 분리하고 구조 검사 166개를 통과했다. [패키징 진입점 분리 (초안 PR #46)](https://github.com/guny524/seamone/pull/46)
+- 상태: 플랫폼별 패키징 작업 6개가 통과했다. 기기와 서버에 기본 모델·LoRA 구조·라운드가 맞는지 확인하는 Rust 패키지를 두었다. [앱 패키징과 연합학습 라운드 경계 (초안 PR #46)](https://github.com/guny524/seamone/pull/46)
 - 폴더: `project_manage/0039-2026_12_02-fl_component_layout`
 - 작업: `guny524/39-fl-layout`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/39-fl-layout`
-- 다음 행동: 기기에서 확인된 전사를 받는 `client/` 학습 경계와 `server/` 업데이트 경계를 정하고 런타임·기존 검사와 연결한다. 패키징 변경은 [플랫폼별 설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46849166027)에서 대조 중이다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
+- 다음 행동: 새 라운드 계약을 앱·런타임과 연결할 때 기존 `LocalTrainer` 호출 경로와 학습 적격 조건을 유지한다. 실제 로컬 학습, 전송과 집계는 후속 범위다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
 - 상태: 휴대폰 읽기 전용 화면과 데스크톱 전달 묶음 가져오기를 [휴대폰과 데스크톱의 전달 준비 (초안 PR #44)](https://github.com/guny524/seamone/pull/44)에 올렸다
@@ -136,10 +136,10 @@
 - 다음 행동: 휴대폰 실제 음성 출력·기기 내 전사·묶음 생성과 로컬 네트워크 발견·수락·송수신을 연결한 뒤 실기기에서 확인한다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
-- 상태: 정상 경로와 금지 import를 검증한 검사 코드를 [레포 전용 Cargo 구조 검사 (초안 PR #43)](https://github.com/guny524/seamone/pull/43)에 올렸다
+- 상태: [레포 전용 Cargo 구조 검사 (초안 PR #43)](https://github.com/guny524/seamone/pull/43)를 앱 패키징과 연합학습 라운드 경계 브랜치와 로컬에서 통합했고 구조 검사 176개가 통과했다
 - 폴더: `project_manage/0041-2026_12_02-repo_pstack_component_guards`
 - 작업: `guny524/41-repo-pstack`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/41-repo-pstack`
-- 다음 행동: 폴더 분리 결과에 적용하고, 보호 규칙 변경의 사람 검토를 거친다. [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
+- 다음 행동: 로컬 통합 커밋 `53eb697`의 충돌 해결 diff를 목요일 09:05 예약 검토에 넘긴 뒤, GitHub의 보호 규칙 검토 절차를 따른다. [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
