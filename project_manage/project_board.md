@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-12-02 17:09 KST
+- 마지막 갱신: 2026-12-02 17:31 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -128,16 +128,16 @@
 - 다음 행동: desktop·phone 앱 진입점과 client·server 경계를 실제 패키지에 반영한다. [데스크톱·휴대폰 앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
-- 상태: 휴대폰의 검수 권한과 앱 간 전송 구현을 착수했다. 오류 표시·교정은 데스크톱에서만 한다
+- 상태: 휴대폰 읽기 전용 화면과 데스크톱 전달 묶음 가져오기를 [휴대폰과 데스크톱의 전달 준비 (초안 PR #44)](https://github.com/guny524/seamone/pull/44)에 올렸다
 - 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`
 - 작업: `guny524/40-mobile-lan-handoff`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/40-mobile-lan-handoff`
-- 다음 행동: 모바일 재생·시간축·전사를 연결하고, 같은 로컬 네트워크의 데스크톱으로 보내 기존 보관함과 교정에서 열 수 있게 한다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
+- 다음 행동: 휴대폰 실제 음성 출력·기기 내 전사·묶음 생성과 로컬 네트워크 발견·수락·송수신을 연결한 뒤 실기기에서 확인한다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
-- 상태: 별도 브랜치에서 Cargo 의존 및 폴더 검사를 착수했다
+- 상태: 정상 경로와 금지 import를 검증한 검사 코드를 [레포 전용 Cargo 구조 검사 (초안 PR #43)](https://github.com/guny524/seamone/pull/43)에 올렸다
 - 폴더: `project_manage/0041-2026_12_02-repo_pstack_component_guards`
 - 작업: `guny524/41-repo-pstack`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/41-repo-pstack`
-- 다음 행동: 금지 import 거절과 정상 경로를 확인한 뒤 폴더 분리 결과에 적용한다. [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
+- 다음 행동: 폴더 분리 결과에 적용하고, 보호 규칙 변경의 사람 검토를 거친다. [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
