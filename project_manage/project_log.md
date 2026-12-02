@@ -453,3 +453,8 @@
 ## 2026-12-02 앱·연합학습 경계와 휴대폰 전송 이슈 등록
 - [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39), [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40), [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)를 등록하고 각각 본문을 다시 조회했다
 - [녹음과 받아쓰기·수정 화면 (#5)](https://github.com/guny524/seamone/issues/5)의 교정은 데스크톱으로 한정했다. 휴대폰 재생과 로컬 전송 검증은 새 이슈에서 추적한다
+
+## 2026-12-02 30분 단독 작업과 예약 검토
+- 현 Codex 세션이 18:37 KST부터 30분마다 기존 범위를 이어 간다. 기존 이슈의 병목인 앱·연합학습 폴더 분리부터 시작했다
+- 2026-12-03 09:05 KST에 Claude 구독 한도를 조회해 확인 후 Opus max 읽기 전용 검토를 한 번 실행한다. 구독 화면의 초기화 시각은 같은 날 08:59 KST다
+- [데스크톱과 휴대폰 패키징 진입점 분리 (초안 PR #46)](https://github.com/guny524/seamone/pull/46)에 구조 검사와 패키징 명령 대조 결과를 올렸다
