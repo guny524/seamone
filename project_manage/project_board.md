@@ -26,7 +26,7 @@
 - 2026-11-19 "어쨌든 모르겠고 이제 나한테 물어보지 말고 지금 너 /conversation-rag 보면은 예전에 너 스스로 모델 바꿔서 한 거 있거든. 그러니까 지금은 페이블 5.2로 플랜 세울 때 동안 페이블 5.2 엑스트라 하이로 가고, 그 이후부터는 소넷 맥스로 너가 스스로 바꿔서 계속 진행을 해."
 
 ## 3. 운영 방침
-- 2026-12-02 사용자 지시. 현재 Codex 세션이 conductor와 작업자를 함께 맡아 30분마다 이어 간다. 2026-12-03 목요일 09:05 KST에 Claude 구독 한도를 확인한 뒤 별도 Claude Opus max 검토를 한 번 실행한다
+- 2026-12-02 현재 Codex 세션이 conductor와 작업자를 함께 맡았다. 사용자 지시 “나 퇴근 할거니까 21시반을 마지막으로 돌고 멈춰”에 따라 21:30 KST를 마지막 작업 회차로 정했다. 2026-12-03 목요일 09:05 KST에는 Claude 구독 한도를 확인한 뒤 별도 Claude Opus max 검토를 한 번 실행한다
 - 2026-12-02 배포 지시 “아니 github artifact 말고 완성되면 release 등록을 해야지”. 완성된 설치본은 GitHub Releases에 올린다. GitHub Actions Artifacts는 빌드와 시험에 쓴다
 - 2026-11-30 지시 “$overnight-autopilot 2시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 오늘 저녁 19시까지 돌아”
   - 현재 Codex 세션 하나가 작업한다. 독립 검토는 Claude Opus 5.5 xhigh 한 세션씩 받고, 한도 소진 시 기존 기본값 Sonnet high를 쓴다. 기존 작업자가 검토 지적을 고친다
@@ -130,7 +130,7 @@
 - 다음 행동: 새 라운드 계약을 앱·런타임과 연결할 때 기존 `LocalTrainer` 호출 경로와 학습 적격 조건을 유지한다. 실제 로컬 학습, 전송과 집계는 후속 범위다. [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
-- 상태: 같은 전달 묶음을 반복하거나 동시에 받으면 기존 녹음과 교정 초안을 보존한다. 전사가 달라진 묶음은 새 녹음으로 저장한다. 재시도·복구 시험이 통과했다. [휴대폰 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44) · [설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46879065696)
+- 상태: 데스크톱이 제목·전사 범위·단어 타이밍을 검사한 뒤에만 WAV를 읽고 해시를 대조한다. 같은 묶음을 되받으면 기존 녹음과 교정 초안을 보존한다. [휴대폰 재생과 데스크톱 전달 묶음 받기 (초안 PR #44)](https://github.com/guny524/seamone/pull/44) · [설치 파일 CI](https://github.com/guny524/seamone/actions/runs/46882455464)
 - 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`
 - 작업: `guny524/40-mobile-lan-handoff`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/40-mobile-lan-handoff`
 - 다음 행동: 휴대폰 앱의 보내기 조작을 송신 묶음 생성과 연결하고, 같은 네트워크에서 수락한 데스크톱으로 전송한다. 기기 내 전사와 별도 휴대폰의 실제 출력·시간축 확인도 남았다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
