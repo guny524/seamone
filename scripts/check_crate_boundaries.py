@@ -15,6 +15,9 @@ from ui_entry import UI_DIST, UI_INDEX, tauri_config_errors, trunk_config_errors
 
 WORKSPACE_IMPORTS = {
     "seamone-core": set(),
+    "seamone-fl-contract": set(),
+    "seamone-client": {"seamone-fl-contract"},
+    "seamone-server": {"seamone-fl-contract"},
     "seamone-ui": {"seamone-core"},
     "seamone-asr": {"seamone-core"},
     "seamone-runtime": {"seamone-core", "seamone-asr"},
@@ -22,12 +25,19 @@ WORKSPACE_IMPORTS = {
 }
 
 
-APP_COMMON_IMPORTS = {"seamone", "seamone-core", "seamone-runtime"}
+APP_COMMON_IMPORTS = {"seamone", "seamone-core", "seamone-runtime", "seamone-fl-contract"}
 COMPONENT_IMPORTS = {
     "desktop": {"desktop", "client", *APP_COMMON_IMPORTS},
     "phone": {"phone", "client", *APP_COMMON_IMPORTS},
-    "client": {"client", "seamone-core"},
-    "server": {"server", "seamone-core"},
+    "client": {"client", "seamone-core", "seamone-fl-contract"},
+    "server": {"server", "seamone-fl-contract"},
+}
+
+
+FL_ROUND_PATHS = {
+    "seamone-fl-contract": "crates/seamone-fl-contract",
+    "seamone-client": "client",
+    "seamone-server": "server",
 }
 
 
@@ -255,6 +265,11 @@ def crate_role(name, manifest, workspace):
     if relative is None or manifest.resolve() != workspace.resolve() / relative:
         return None, f'{manifest}: workspace manifests must use real paths inside the repository'
 
+    if name in FL_ROUND_PATHS:
+        expected = Path(FL_ROUND_PATHS[name]) / 'Cargo.toml'
+        if relative != expected:
+            return None, f'{manifest}: place {name} at {expected}'
+
     folder = relative.parts[0]
     role = component_role(name)
     if role is not None:
@@ -313,7 +328,7 @@ def violations(packages, workspace):
         if error is not None:
             yield error
             continue
-        if role in COMPONENT_IMPORTS:
+        if role in COMPONENT_IMPORTS or name in FL_ROUND_PATHS:
             yield from component_source_errors(Path(manifest).parent, role, package['targets'])
         if name == "seamone-ui":
             aliases = {dep.get("rename") or dep["name"] for dep in package["dependencies"] if dep["name"] == "web-sys"}
@@ -343,10 +358,11 @@ def violations(packages, workspace):
                 target in HOST_NORMAL or target.startswith("tauri-plugin-")
             ):
                 yield f"{context}: put native work in seamone-runtime and call seamone_runtime::LibraryService"
-            if target in members or dep.get("path") or component_role(target):
+            if (name in FL_ROUND_PATHS or target in members or target in WORKSPACE_IMPORTS
+                    or dep.get("path") or component_role(target)):
                 if role in COMPONENT_IMPORTS:
                     target_role, _ = classification.get(target, (component_role(target), None))
-                    allowed = COMPONENT_IMPORTS[role]
+                    allowed = WORKSPACE_IMPORTS.get(name, COMPONENT_IMPORTS[role])
                     if target_role not in allowed:
                         guidance = ', '.join(sorted(allowed))
                         yield f"{context}: {role}/ cannot import this package; use {guidance}"

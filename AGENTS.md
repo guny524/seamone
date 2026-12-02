@@ -1,7 +1,7 @@
 # 1. 구조와 검사
 
 - `desktop/`과 `phone/`은 앱 진입점을, `client/`는 앱이 쓰는 연합학습 라이브러리를, `server/`는 연합학습 서버를 둔다. 각 구성요소 Cargo 패키지 이름은 `seamone-<폴더명>`으로 시작한다
-- 앱은 같은 앱의 패키지, `client/`와 허용된 공용 crate를 가져온다. client와 server는 각자의 패키지와 공용 도메인에만 의존한다. `make check-imports`가 Cargo의 위치, 별칭과 플랫폼 조건을 포함한 의존 방향, 구성요소의 직접 소스 불러오기를 검사한다. 정상 경로와 금지 경로는 로컬과 CI의 `make check-architecture`에서 함께 확인한다
+- 앱은 같은 앱의 패키지, `client/`와 허용된 공용 crate를 가져온다. 연합학습 라운드 패키지인 `seamone-client`와 `seamone-server`는 음성·전사 타입을 담지 않는 공용 `seamone-fl-contract`에만 의존한다. `make check-imports`가 Cargo의 위치, 별칭과 플랫폼 조건을 포함한 의존 방향, 구성요소의 직접 소스 불러오기를 검사한다. 정상 경로와 금지 경로는 로컬과 CI의 `make check-architecture`에서 함께 확인한다
 - host의 native 작업은 `seamone_runtime::LibraryService`를 호출한다, 직접 SQL과 음성 저장 경로를 더하면 재생 증거와 claim 검사를 건너뛸 수 있다, `make check-architecture`가 Cargo 의존 방향과 adapter 주인을 검사한다
 - runtime의 Store, AudioLibrary, Connection과 raw mutate는 공개하지 않는다, host가 Store를 직접 바꾸는 길은 `make test`의 통과/compile_fail doctest와 `make check-architecture`의 `scripts/runtime_api.json` 대조로 막는다, 공개 항목을 목록에 더하기 전에 LibraryService의 증거 확인 경로를 거치는지 검토한다
 - Store의 검수 저장은 비공개 playback_evidence 모듈의 AuthorizedReview만 받는다, 새 확인 전사가 생기거나 바뀌면 admit이 Played 승인을 요구한다, prepare_review와 authorize_review는 LibraryService의 playback과 review에, render는 native callback과 test-support 가짜 장치에 고정한다, 함수 범위와 base 목록으로 대조한다
