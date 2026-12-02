@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-11-30 12:48 KST
+- 마지막 갱신: 2026-12-02 17:09 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -26,6 +26,7 @@
 - 2026-11-19 "어쨌든 모르겠고 이제 나한테 물어보지 말고 지금 너 /conversation-rag 보면은 예전에 너 스스로 모델 바꿔서 한 거 있거든. 그러니까 지금은 페이블 5.2로 플랜 세울 때 동안 페이블 5.2 엑스트라 하이로 가고, 그 이후부터는 소넷 맥스로 너가 스스로 바꿔서 계속 진행을 해."
 
 ## 3. 운영 방침
+- 2026-12-02 배포 지시 “아니 github artifact 말고 완성되면 release 등록을 해야지”. 완성된 설치본은 GitHub Releases에 올린다. GitHub Actions Artifacts는 빌드와 시험에 쓴다
 - 2026-11-30 지시 “$overnight-autopilot 2시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 오늘 저녁 19시까지 돌아”
   - 현재 Codex 세션 하나가 작업한다. 독립 검토는 Claude Opus 5.5 xhigh 한 세션씩 받고, 한도 소진 시 기존 기본값 Sonnet high를 쓴다. 기존 작업자가 검토 지적을 고친다
   - KST 14:29, 16:29, 18:29에 현재 세션을 점검한다. 19:00에 종료하고 범위 안의 작업이 먼저 끝나면 예약을 먼저 멈춘다. 다른 작업 세션은 유지한다
@@ -104,12 +105,12 @@
 - 다음 행동: 기존 소규모 실행 결과를 연구 기록으로 보존한다. 다음 LoRA 학습 실험의 입력은 현재 정책에 따라 사람이 확인한 전사로 준비한다
 
 ### #5 녹음, 기기 안 받아쓰기, 수정 화면을 만든다 (앱의 첫 쓸모)
-- 상태: 데스크톱 녹음, WAV·MP3·AAC-LC M4A 가져오기, 빠른 검수·별도 교정·모바일 화면을 `develop`에 병합했다. 첫 전사 흐름과 실기기 시험은 남았다
+- 상태: 데스크톱 녹음·재생·빠른 검수·별도 교정과 모바일 파일 가져오기·터치 화면을 `develop`에 병합했다. 사용자 지시에 따라 오류 판별과 교정은 데스크톱에서만 한다
 - 폴더: `project_manage/0005-2026_11_19-record_transcribe_edit`
 - 작업: 첫 전사 브랜치 `1cb09ec`는 Chrome 시나리오 33개를 통과한 `3d82dec`와 소스 트리가 같다. GitHub에서 `develop`과 비교하면 첫 전사 화면·시험 파일 여섯 개가 남는다. [첫 전사 흐름 초안 PR (#11)](https://github.com/guny524/seamone/pull/11) · [빠른 검수 키와 시간축 설계](0005-2026_11_19-record_transcribe_edit/quick_review_design.md)
 - 선행: 받아쓰기 엔진의 공통 interface가 `develop`에 있고 제품 시작 모델은 속도 실측 뒤 정한다. 학습 엔진은 후속 작업이다
 - 인계 기준: `develop`의 병합 커밋 `3ba1047`이 작업분을 포함한다. [녹음과 기기 안 받아쓰기, 빠른 검수·교정 화면 PR (#10)](https://github.com/guny524/seamone/pull/10)
-- 다음 행동: 별도 시험 기기에서 첫 실행, 마이크 입력, 모델 선택과 첫 전사를 확인한다. 모바일에서도 파일 가져오기와 터치 검수를 실제 기기로 확인한다. 사용자 노트북 설치는 3절의 2026-11-25 지시를 따른다
+- 다음 행동: 별도 시험 기기에서 첫 실행, 마이크 입력, 모델 선택과 첫 전사를 확인한다. 휴대폰 재생과 앱 간 전송은 [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)에서 다룬다. 사용자 노트북 설치는 3절의 2026-11-25 지시를 따른다
 
 ### #15 LLM 실수를 lint, build, compile 에서 거르게 폴더 구조와 검사를 바꾼다 (pstack 개념 적용)
 - [구조 검사 이슈 기록](0015-2026_11_27-pstack_structure_checks/issue_board.md). runtime 분리, CI 기준 보호, lint 예외 제거와 장치 출력 기반 재생 확인은 `develop`에 반영했다
@@ -121,12 +122,30 @@
 - 구조 검사에서 호스트의 직접 등록과 별도 플러그인 명령 훅을 거절한다. 승인된 IPC 진입 함수와 빌드 스크립트는 해시와 경로를 확인한다. [Tauri 별도 등록 검사 PR (#37)](https://github.com/guny524/seamone/pull/37)
 - 다음 점검에서는 제품 시작 코드가 공용 등록을 호출하는지 확인한다. 그 호출을 뺀 복제본도 기존 모의 IPC 시험을 통과했다. 실기기 출력 지연은 별도 장치 시험으로 확인한다. [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
+### #39 데스크톱·휴대폰 앱과 연합학습 client·server의 폴더와 진입점을 나눈다
+- 상태: 이슈 생성과 범위 확정, 기존 앱은 `app/`의 호스트와 화면을 공유하며 제품 연합학습 client·server는 구현 전이다
+- 폴더: `project_manage/0039-2026_12_02-fl_component_layout`
+- 다음 행동: desktop·phone 앱 진입점과 client·server 경계를 실제 패키지에 반영한다. [데스크톱·휴대폰 앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
+
+### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
+- 상태: 휴대폰의 검수 권한과 앱 간 전송 구현을 착수했다. 오류 표시·교정은 데스크톱에서만 한다
+- 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`
+- 작업: `guny524/40-mobile-lan-handoff`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/40-mobile-lan-handoff`
+- 다음 행동: 모바일 재생·시간축·전사를 연결하고, 같은 로컬 네트워크의 데스크톱으로 보내 기존 보관함과 교정에서 열 수 있게 한다. [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
+
+### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
+- 상태: 별도 브랜치에서 Cargo 의존 및 폴더 검사를 착수했다
+- 폴더: `project_manage/0041-2026_12_02-repo_pstack_component_guards`
+- 작업: `guny524/41-repo-pstack`, Orca 작업 사본 `/Users/min-jo/orca/workspaces/seamone/41-repo-pstack`
+- 다음 행동: 금지 import 거절과 정상 경로를 확인한 뒤 폴더 분리 결과에 적용한다. [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
+
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
 - 2026-11-27 밤: [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15), 사용자 지시로 이 밤의 유일한 일이다
 - 앱은 [녹음·받아쓰기·수정 화면 이슈 (#5)](https://github.com/guny524/seamone/issues/5)의 첫 녹음·파일 가져오기에서 첫 전사까지를 이어 간다. `develop`에서 새 작업 브랜치를 만들어 모델 선택, 처리 중 표시, 결과 화면, 실패 후 복구와 실제 설치 파일 시험을 순서대로 확인한다
 - [앱 뼈대 이슈 #1](https://github.com/guny524/seamone/issues/1)은 설치 실행 확인이 남았다. [받아쓰기 엔진 속도 이슈 #3](https://github.com/guny524/seamone/issues/3)은 초안 검토와 실측이 남았다. [연합학습 모의실험 이슈 #4](https://github.com/guny524/seamone/issues/4)는 소규모 실행의 검토와 사람 확인 전사를 쓰는 다음 실험 계획이 남았다
 ### 5-2. merge 순서와 얽힘
+- 앱과 연합학습 폴더 분리를 반영한 뒤 레포 전용 pstack 검사로 네 역할을 모두 강제한다. 휴대폰 로컬 전송을 기존 앱 구조에서 개발할 수 있으나 통합할 때 새 경계를 지킨다
 - 두 갈래가 함께 고치는 파일은 맨 위 `Makefile`, `.gitignore`, `README.md`, `.github/workflows/` 다, #1 이 맨 위 `Makefile` 과 CI 를 만들고 #2 는 `research/Makefile` 만 만든다, 맨 위 `Makefile` 에 research target 을 잇는 일은 먼저 merge 된 쪽 위에서 나중 쪽이 한다
 ### 5-3. 자리가 나면 띄울 순서
 1. #3 받아쓰기 엔진 interface 와 속도 측정, #1 merge 뒤 app worker 자리
