@@ -15,6 +15,8 @@ const MAX_TITLE_BYTES: usize = 256;
 const MAX_TRANSCRIPT_LINES: usize = 10_000;
 const MAGIC: [u8; 8] = *b"SEAMONE1";
 const MAX_MANIFEST_BYTES: u32 = 8 * 1024 * 1024;
+const WAV_HEADER_BYTES: u64 = 44;
+const PCM_SAMPLE_BYTES: u64 = 2;
 
 /// Number of bytes in the fixed version-one transfer header.
 pub const BUNDLE_HEADER_BYTES: usize = MAGIC.len() + size_of::<u32>();
@@ -62,6 +64,39 @@ impl BundleHeader {
     pub const fn manifest_bytes(self) -> u32 {
         self.0
     }
+
+    /// # Errors
+    /// Rejects an audio sample count outside the supported recording length.
+    pub fn with_audio(self, audio: AudioIdentity) -> Result<BundleLayout, Error> {
+        Ok(BundleLayout {
+            header: self,
+            wav_bytes: audio.wav_bytes()?,
+        })
+    }
+}
+
+/// The byte lengths of one complete version-one bundle and its WAV body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BundleLayout {
+    header: BundleHeader,
+    wav_bytes: u64,
+}
+
+impl BundleLayout {
+    #[must_use]
+    pub fn wire_header(self) -> [u8; BUNDLE_HEADER_BYTES] {
+        self.header.to_bytes()
+    }
+
+    #[must_use]
+    pub const fn wav_bytes(self) -> u64 {
+        self.wav_bytes
+    }
+
+    #[must_use]
+    pub fn content_length(self) -> u64 {
+        BUNDLE_HEADER_BYTES as u64 + u64::from(self.header.manifest_bytes()) + self.wav_bytes
+    }
 }
 
 /// Identifies the complete normalized mono PCM16 WAV by its byte digest and 16 kHz sample count.
@@ -74,6 +109,13 @@ pub struct AudioIdentity {
 }
 
 impl AudioIdentity {
+    fn wav_bytes(self) -> Result<u64, Error> {
+        if !(1..=u64::from(MAX_RECORDING_SECONDS) * SAMPLE_RATE).contains(&self.samples) {
+            return Err(Error::InvalidAudio);
+        }
+        Ok(WAV_HEADER_BYTES + self.samples * PCM_SAMPLE_BYTES)
+    }
+
     fn matches_sha256(&self, expected: &str) -> bool {
         const HEX: &[u8; 16] = b"0123456789abcdef";
         let (pairs, tail) = expected.as_bytes().as_chunks::<2>();
@@ -192,9 +234,7 @@ impl TransferManifest {
         {
             return Err(Error::InvalidTitle);
         }
-        if !(1..=u64::from(MAX_RECORDING_SECONDS) * SAMPLE_RATE).contains(&received.samples) {
-            return Err(Error::InvalidAudio);
-        }
+        received.wav_bytes()?;
         if self.audio != received {
             return Err(Error::AudioMismatch);
         }
@@ -260,6 +300,21 @@ mod tests {
         );
         assert!(BundleHeader::new(MAX_MANIFEST_BYTES).is_ok());
         assert!(BundleHeader::new(MAX_MANIFEST_BYTES + 1).is_err());
+    }
+
+    #[test]
+    fn handoff_layout_calculates_wire_and_pcm_lengths_within_recording_bounds() {
+        let header = BundleHeader::new(257).unwrap();
+        let mut audio = manifest().audio;
+        let layout = header.with_audio(audio).unwrap();
+        assert_eq!(layout.wire_header(), header.to_bytes());
+        assert_eq!(layout.wav_bytes(), 32_044);
+        assert_eq!(layout.content_length(), 32_313);
+
+        for samples in [0, u64::from(MAX_RECORDING_SECONDS) * SAMPLE_RATE + 1] {
+            audio.samples = samples;
+            assert_eq!(header.with_audio(audio), Err(Error::InvalidAudio));
+        }
     }
 
     fn manifest() -> TransferManifest {

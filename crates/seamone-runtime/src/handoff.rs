@@ -1,13 +1,11 @@
 //! An explicitly selected transfer bundle becomes canonical audio and an unreviewed transcript.
 
-use crate::audio::{AudioLibrary, AudioWriter, MAX_RECORDING_SAMPLES, StagedAudio, canonical_spec};
+use crate::audio::{AudioLibrary, AudioWriter, StagedAudio, canonical_spec};
 use seamone_core::handoff::{
     AudioIdentity, BUNDLE_HEADER_BYTES, BundleHeader, HeaderError, TransferManifest,
 };
 use sha2::{Digest, Sha256};
 use std::io::{BufReader, ErrorKind, Read, Seek, Write};
-
-const WAV_HEADER_BYTES: u64 = 44;
 
 pub(super) struct ReceivedBundle {
     audio: StagedAudio,
@@ -39,7 +37,10 @@ pub(super) fn decode(
         .map_err(|error| error.to_string())?;
     let manifest: TransferManifest =
         serde_json::from_slice(&json).map_err(|error| error.to_string())?;
-    let audio = read_audio(library, input, &manifest)?;
+    let layout = header
+        .with_audio(manifest.audio)
+        .map_err(|_| "전송한 음성의 샘플 수가 허용 범위를 벗어났습니다.")?;
+    let audio = read_audio(library, input, &manifest, layout.wav_bytes())?;
     Ok(ReceivedBundle { audio, manifest })
 }
 
@@ -47,16 +48,14 @@ fn read_audio(
     library: &AudioLibrary,
     mut input: impl Read,
     manifest: &TransferManifest,
+    wav_bytes: u64,
 ) -> Result<StagedAudio, String> {
     let announced_samples = manifest.audio.samples;
-    if !(1..=MAX_RECORDING_SAMPLES).contains(&announced_samples) {
-        return Err("전송한 음성의 샘플 수가 허용 범위를 벗어났습니다.".into());
-    }
     let mut file = library.scratch_file()?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 65_536];
-    let mut remaining = usize::try_from(WAV_HEADER_BYTES + announced_samples * 2)
-        .map_err(|_| "전송한 음성의 크기가 허용 범위를 넘었습니다.")?;
+    let mut remaining =
+        usize::try_from(wav_bytes).map_err(|_| "전송한 음성의 크기가 허용 범위를 넘었습니다.")?;
     while remaining > 0 {
         let count = remaining.min(buffer.len());
         input
@@ -96,6 +95,7 @@ fn read_audio(
 mod tests {
     use super::*;
     use crate::LibraryService;
+    use crate::audio::MAX_RECORDING_SAMPLES;
     use base64::{Engine, engine::general_purpose::STANDARD};
     use seamone_core::{
         TimedText, TranscriptSegment, handoff::TranscriptLine, review::SampleRange,
@@ -103,7 +103,10 @@ mod tests {
     use std::{
         fs,
         io::{self, Cursor},
+        net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
         path::Path,
+        thread,
+        time::Duration,
     };
 
     fn workspace() -> tempfile::TempDir {
@@ -149,6 +152,16 @@ mod tests {
 
     fn bundle(path: &Path, manifest: &TransferManifest, wav: &[u8]) {
         fs::write(path, bundle_bytes(manifest, wav)).unwrap();
+    }
+
+    fn loopback() -> (TcpStream, TcpStream) {
+        let timeout = Duration::from_secs(5);
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+        let sender = TcpStream::connect_timeout(&listener.local_addr().unwrap(), timeout).unwrap();
+        let (receiver, _) = listener.accept().unwrap();
+        sender.set_write_timeout(Some(timeout)).unwrap();
+        receiver.set_read_timeout(Some(timeout)).unwrap();
+        (sender, receiver)
     }
 
     struct Chunks<'a> {
@@ -331,6 +344,75 @@ mod tests {
             STANDARD.encode(&input_wave)
         );
         assert_eq!(desktop.library().unwrap().pending_training, 0);
+    }
+
+    #[test]
+    fn handoff_streams_a_wav_from_disk_over_loopback_using_the_shared_body_length() {
+        let folder = workspace();
+        let (manifest, wav) = source(40_000);
+        let wav_path = folder.path().join("송신.wav");
+        fs::write(&wav_path, wav).unwrap();
+        let mut file = fs::File::open(wav_path).unwrap();
+        let json = serde_json::to_vec(&manifest).unwrap();
+        let layout = BundleHeader::new(u32::try_from(json.len()).unwrap())
+            .unwrap()
+            .with_audio(manifest.audio)
+            .unwrap();
+        assert_eq!(file.metadata().unwrap().len(), layout.wav_bytes());
+
+        let (mut sender, mut receiver) = loopback();
+        let desktop = LibraryService::open(&folder.path().join("desktop")).unwrap();
+        let library = desktop.store().unwrap().audio.clone();
+        let bundle = thread::scope(|scope| {
+            let sending = scope.spawn(move || {
+                sender.write_all(&layout.wire_header()).unwrap();
+                sender.write_all(&json).unwrap();
+                assert_eq!(
+                    io::copy(&mut file, &mut sender).unwrap(),
+                    layout.wav_bytes()
+                );
+                sender.write_all(b"next body").unwrap();
+            });
+            let payload = decode(&library, (&mut receiver).take(layout.content_length())).unwrap();
+            let mut next = [0; 9];
+            receiver.read_exact(&mut next).unwrap();
+            assert_eq!(&next, b"next body");
+            sending.join().unwrap();
+            payload
+        });
+        let created = desktop
+            .store()
+            .unwrap()
+            .save_handoff(bundle, || true)
+            .unwrap();
+        assert_eq!(created.samples, manifest.audio.samples);
+        assert_eq!(created.name, manifest.title);
+        let lines = desktop.segments(&created.id, 0).unwrap();
+        assert_eq!(
+            lines.segments[0].display_timing(),
+            manifest.transcript[0].timing.as_deref()
+        );
+        assert_eq!(desktop.library().unwrap().pending_training, 0);
+    }
+
+    #[test]
+    fn handoff_over_loopback_leaves_no_recording_after_the_sender_ends_mid_body() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let full = bundle_bytes(&manifest, &wav);
+        let (mut sender, receiver) = loopback();
+        sender.write_all(&full[..full.len() - 1]).unwrap();
+        sender.shutdown(Shutdown::Write).unwrap();
+
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let library = desktop.store().unwrap().audio.clone();
+        let error = decode(&library, receiver.take(full.len() as u64))
+            .err()
+            .unwrap();
+        assert!(error.contains("끝까지 읽지"));
+        assert_eq!(desktop.library().unwrap().recordings, []);
+        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
     }
 
     #[test]
