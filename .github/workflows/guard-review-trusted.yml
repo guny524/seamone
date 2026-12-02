@@ -43,7 +43,11 @@ jobs:
           ancestor = git('merge-base', base, head).strip()
           names = set(git('diff', '--name-only', '--no-renames', ancestor, head, '--').splitlines())
           names.update(git('ls-files', '--others', '--exclude-standard').splitlines())
-          protected = sorted(name for name in names if name.startswith(('scripts/', '.github/', '.cargo/')) or '/.cargo/' in name or name in {'Makefile','research/Makefile','AGENTS.md','rust-toolchain.toml'})
+          rule_files = {'Makefile', 'research/Makefile', 'AGENTS.md', 'CLAUDE.md', 'rust-toolchain.toml'}
+          protected = sorted(
+              name for name in names
+              if name.startswith(('scripts/', '.github/', '.cargo/')) or '/.cargo/' in name or name in rule_files
+          )
           def manifest(ref, name):
               try:
                   return tomllib.loads(git('show', ref + ':' + name))
