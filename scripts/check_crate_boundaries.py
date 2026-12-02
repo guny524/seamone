@@ -22,6 +22,15 @@ WORKSPACE_IMPORTS = {
 }
 
 
+APP_COMMON_IMPORTS = {"seamone", "seamone-core", "seamone-runtime"}
+COMPONENT_IMPORTS = {
+    "desktop": {"desktop", "client", *APP_COMMON_IMPORTS},
+    "phone": {"phone", "client", *APP_COMMON_IMPORTS},
+    "client": {"client", "seamone-core"},
+    "server": {"server", "seamone-core"},
+}
+
+
 ADAPTER_OWNERS = {
     "cpal": "seamone-runtime",
     "rusqlite": "seamone-runtime",
@@ -232,8 +241,67 @@ def ui_source_errors(root, targets):
                 yield f'{path}: {error}'
 
 
+def component_role(name):
+    for role in COMPONENT_IMPORTS:
+        prefix = f'seamone-{role}'
+        if name == prefix or name.startswith(f'{prefix}-'):
+            return role
+    return None
+
+
+def crate_role(name, manifest, workspace):
+    manifest = Path(manifest)
+    relative = manifest.relative_to(workspace) if manifest.is_relative_to(workspace) else None
+    if relative is None or manifest.resolve() != workspace.resolve() / relative:
+        return None, f'{manifest}: workspace manifests must use real paths inside the repository'
+
+    folder = relative.parts[0]
+    role = component_role(name)
+    if role is not None:
+        if folder != role:
+            return None, f'{manifest}: move {name} into the repository {role}/ directory'
+        return role, None
+    if folder in COMPONENT_IMPORTS:
+        return None, f'{manifest}: use the seamone-{folder} package prefix under {folder}/'
+    if name in WORKSPACE_IMPORTS:
+        return name, None
+    return None, f'{manifest}: classify workspace crate {name} in desktop/, phone/, client/, or server/'
+
+
+def component_source_errors(root, role, targets):
+    source_dirs = [root / name for name in ('src', 'tests', 'benches', 'examples')]
+    paths = set()
+    for target in targets:
+        path = Path(target['src_path'])
+        if 'custom-build' in target['kind']:
+            if path != root / 'build.rs':
+                yield f'{path}: {role}/ build scripts must use build.rs inside their package'
+            else:
+                paths.add(path)
+        elif not any(path.is_relative_to(directory) for directory in source_dirs):
+            yield f'{path}: {role}/ Rust targets must use source files inside their package'
+    for directory in source_dirs:
+        paths.add(directory)
+        paths.update(directory.rglob('*'))
+    for path in sorted(paths):
+        if path.is_symlink():
+            yield f'{path}: {role}/ source files and directories must not be symbolic links'
+        elif path.is_file() and path.suffix.lower() == '.rs':
+            source = path.read_text(encoding='utf-8')
+            code = list(tokens(source, normalize_raw_identifiers=True))
+            for index, token in enumerate(code):
+                error = source_loading_error(code, index, role)
+                if error is not None:
+                    line = source.count('\n', 0, token.start) + 1
+                    yield f'{path}: {line}: {error}'
+
+
 def violations(packages, workspace):
     members = {package["name"]: Path(package["manifest_path"]).parent for package in packages}
+    classification = {
+        package["name"]: crate_role(package["name"], package["manifest_path"], workspace)
+        for package in packages
+    }
     if 'seamone-ui' not in members or 'seamone' not in members:
         yield f'{workspace}: Cargo must include the checked UI and Tauri host packages'
     else:
@@ -241,9 +309,12 @@ def violations(packages, workspace):
     for package in packages:
         name = package["name"]
         manifest = package["manifest_path"]
-        if name not in WORKSPACE_IMPORTS:
-            yield f"{manifest}: classify workspace crate {name} in WORKSPACE_IMPORTS"
+        role, error = classification[name]
+        if error is not None:
+            yield error
             continue
+        if role in COMPONENT_IMPORTS:
+            yield from component_source_errors(Path(manifest).parent, role, package['targets'])
         if name == "seamone-ui":
             aliases = {dep.get("rename") or dep["name"] for dep in package["dependencies"] if dep["name"] == "web-sys"}
             for feature, enabled in package.get("features", {}).items():
@@ -272,10 +343,18 @@ def violations(packages, workspace):
                 target in HOST_NORMAL or target.startswith("tauri-plugin-")
             ):
                 yield f"{context}: put native work in seamone-runtime and call seamone_runtime::LibraryService"
-            if target in members or dep.get("path"):
-                if target not in WORKSPACE_IMPORTS[name]:
+            if target in members or dep.get("path") or component_role(target):
+                if role in COMPONENT_IMPORTS:
+                    target_role, _ = classification.get(target, (component_role(target), None))
+                    allowed = COMPONENT_IMPORTS[role]
+                    if target_role not in allowed:
+                        guidance = ', '.join(sorted(allowed))
+                        yield f"{context}: {role}/ cannot import this package; use {guidance}"
+                        continue
+                elif target not in WORKSPACE_IMPORTS[name]:
                     yield f"{context}: use seamone_runtime::LibraryService in the host, or the shared domain in other crates"
-                elif not dep.get("path") or Path(dep["path"]) != members.get(target):
+                    continue
+                if not dep.get("path") or Path(dep["path"]) != members.get(target):
                     yield f"{context}: depend on the workspace copy of {target}"
                 continue
             if name == "seamone-core":

@@ -166,6 +166,15 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         self.assertEqual(result.returncode, 1)
         self.assertIn('Cargo.toml [workspace.lints]', result.stdout)
 
+    def test_claude_repo_instructions_require_review(self):
+        (self.root / 'CLAUDE.md').write_text('@AGENTS.md\n')
+        self.git('add', 'CLAUDE.md')
+        self.commit()
+        result = self.run_program('.github/workflows/guard-review-trusted.yml',
+                                  'Require human review of guard changes', LINT_BASE_REF=self.base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('CLAUDE.md: 검사와 규칙 파일이 바뀌었다', result.stdout)
+
     def test_cargo_configuration_toolchain_and_crate_lints_require_review(self):
         cargo = self.root / '.cargo/config.toml'
         cargo.parent.mkdir()

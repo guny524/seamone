@@ -66,6 +66,82 @@ class DependencyBoundaries(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def add_component(self, folder, name):
+        self.crate(folder, name)
+        root_manifest = self.root / "Cargo.toml"
+        root_manifest.write_text(
+            root_manifest.read_text().replace('members = [', f'members = ["{folder}", '),
+        )
+
+    def test_apps_use_a_shared_client_and_server_uses_common_types(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        for app in ("desktop", "phone"):
+            self.add(app, '[dependencies]\ntraining = {package="seamone-client", path="../client"}\n')
+        for component in ("client", "server"):
+            self.add(component, '[dependencies]\ncore = {package="seamone-core", path="../core-layer"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_component_rejects_an_aliased_platform_specific_cross_app_dependency(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add("desktop", """[target.'cfg(target_os = "ios")'.dependencies]
+delegate = {package="seamone-phone", path="../phone"}
+""")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('seamone-desktop -> seamone-phone (normal, cfg(target_os = "ios"))', result.stderr)
+        self.assertIn("desktop/ cannot import this package", result.stderr)
+
+    def test_component_rejects_server_implementation_in_apps_and_client(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        for component, dependency_kind in (
+            ("desktop", "dependencies"), ("phone", "dev-dependencies"), ("client", "build-dependencies"),
+        ):
+            self.add(component, f'[{dependency_kind}]\nbackend = {{package="seamone-server", path="../server"}}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for component in ("desktop", "phone", "client"):
+            self.assertIn(f"seamone-{component} -> seamone-server", result.stderr)
+            self.assertIn(f"{component}/ cannot import this package", result.stderr)
+
+    def test_component_rejects_client_implementation_in_server(self):
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        self.add("server", '[dependencies]\ntraining = {package="seamone-client", path="../client"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("server/ cannot import this package", result.stderr)
+
+    def test_component_cannot_substitute_a_registry_client_for_the_workspace_client(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add("desktop", '[dependencies]\ntraining = {package="seamone-client", version="0.1"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("depend on the workspace copy of seamone-client", result.stderr)
+
+    def test_component_requires_its_repository_folder(self):
+        self.add_component("phone/nested", "seamone-server-transport")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("move seamone-server-transport into the repository server/ directory", result.stderr)
+
+    def test_component_rejects_rust_source_imported_from_a_different_folder(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        (self.root / "desktop/src/lib.rs").write_text(
+            '#[path = "../../phone/src/lib.rs"]\nmod other_app;\n',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("desktop source cannot override a module path", result.stderr)
+
     def test_host_reports_registration_outside_the_catalog_adapter(self):
         (self.host / 'src/lib.rs').write_text(
             '#[cfg_attr(unix, tauri::r#command)]\n'
