@@ -199,6 +199,7 @@ try {
     await importButton.click();
     await expect(page.getByRole('button', {name:'선택한 음성.m4a'})).toHaveAttribute('aria-pressed','true');
     await expect(page.getByRole('button', {name:'기기 안에서 받아쓰기'})).toBeEnabled();
+    await expect(page.getByRole('button', {name:'빠른 검수 시작'})).toBeDisabled();
     await finish(page,errors,'file picker cancellation and successful import with microphone unavailable');
   }
   {
@@ -712,6 +713,18 @@ try {
     expect(await readState(page,'reviewCalls')).toBe(0);
     await page.getByRole('button',{name:'듣기 나가기'}).tap();
     await finish(page,errors,'phone uses a read-only timeline and never sends review edits');
+  }
+  {
+    const { page, errors } = await fixture({phone:true,openRecording:false});
+    await page.evaluate(() => { window.__REVIEW_TEST__.nextImport = '새로 가져온 음성.wav'; });
+    await page.getByRole('button',{name:'음성 파일 가져오기'}).tap();
+    await expect(page.getByRole('button',{name:'새로 가져온 음성.wav'})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'음성 듣기',exact:true}).tap();
+    await seekAndPause(page,0.25);
+    await expect(page.locator('.scan-timeline canvas')).toBeVisible();
+    await expect(page.getByRole('button',{name:'오류 표시'})).toHaveCount(0);
+    await page.getByRole('button',{name:'듣기 나가기'}).tap();
+    await finish(page,errors,'a phone can listen to a new import without waiting for a transcript');
   }
   {
     const { page, errors } = await fixture({quick:true,branch:true,phone:true,readOnly:false});

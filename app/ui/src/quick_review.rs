@@ -546,7 +546,13 @@ pub fn QuickReviewPanel(
         <section class="quick-review" aria-labelledby="quick-review-heading">
             <div class="review-header">
                 <div>
-                    <p class="review-mode" id="quick-review-heading">{move || if editable.get() { "빠른 검수" } else { "전사 듣기" }}</p>
+                    <p class="review-mode" id="quick-review-heading">{move || if editable.get() {
+                        "빠른 검수"
+                    } else if segments.with(Vec::is_empty) {
+                        "음성 듣기"
+                    } else {
+                        "전사 듣기"
+                    }}</p>
                     <h2>{move || quick.recording.with(|r| r.as_ref().map(|r| r.name.clone()))}</h2>
                 </div>
                 <div class="review-header-actions">

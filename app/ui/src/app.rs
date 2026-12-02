@@ -268,7 +268,9 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                     </Show>
                 </div>
                 <Show when=move || workspace.can_edit_review.get() == Some(false)>
-                    <button class="primary" disabled=move || workspace.busy.get() || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>"전사 듣기"</button>
+                    <button class="primary" disabled=move || workspace.busy.get() || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>
+                        {move || if workspace.segments.with(Vec::is_empty) { "음성 듣기" } else { "전사 듣기" }}
+                    </button>
                 </Show>
                 <Show when=move || workspace.can_edit_review.get() == Some(true)>
                 <div class="toolbar">

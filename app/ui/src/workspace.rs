@@ -286,11 +286,15 @@ impl Workspace {
 
     pub fn quick_recording(self) -> Option<RecordingInfo> {
         let id = self.recording.get();
+        let listening_only = self.can_edit_review.get() == Some(false);
         self.library.with(|page| {
             page.as_ref()?
                 .recordings
                 .iter()
-                .find(|r| Some(&r.id) == id.as_ref() && r.engine != "아직 받아쓰지 않음")
+                .find(|r| {
+                    Some(&r.id) == id.as_ref()
+                        && (listening_only || r.engine != "아직 받아쓰지 않음")
+                })
                 .cloned()
         })
     }

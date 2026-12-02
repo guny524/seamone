@@ -122,7 +122,7 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
         const filename = state.nextImport;
         state.nextImport = null;
         if (!filename) return null;
-        const saved = { ...recording, id: 'imported', name: filename };
+        const saved = { ...recording, id: 'imported', name: filename, engine: '아직 받아쓰지 않음' };
         state.recordings.unshift(saved);
         return saved;
       }
