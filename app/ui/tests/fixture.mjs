@@ -1,4 +1,4 @@
-export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long, branch, microphone }) => {
+export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long, branch, microphone, readOnly = false }) => {
     const recording = { id: 'r', name: '시험 녹음.wav', samples: long ? 512000 : quick ? 102400 : 19200, revision: 1, engine: 'test', model: 'fixture' };
     const segments = ['첫 번째 자동 전사문', '두 번째 자동 전사문', '세 번째 자동 전사문'].map((text, i) => ({
       id: `s${i + 1}`, recording_id: 'r', recording_revision: 1, revision: 1, range: { start: i * 6400, end: (i + 1) * 6400 },
@@ -95,6 +95,8 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
       if (command === 'get_library') return { recordings: copy(state.recordings), info_seen: state.infoSeen, pending_training: segments.filter(s => s.verified).length, retry_training:0, inference_available: false };
       if (command === 'get_segments') return { segments: args.recordingId === 'r' ? copy(segments) : [], next_offset: null };
       if (command === 'get_capture_status') return copy(state.microphone);
+      if (command === 'can_edit_review') return !readOnly;
+      if (readOnly && ['save_error_mark', 'save_error_marks', 'save_review'].includes(command)) throw '이 기기에서는 검수를 편집할 수 없습니다.';
       if (command === 'start_recording') {
         if (Object.keys(args).length) throw 'start takes no arguments';
         state.microphone = { state: 'starting', session_id: 'microphone-session' };

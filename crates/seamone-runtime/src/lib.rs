@@ -53,6 +53,15 @@ mod audio_ingest;
 mod audio_input_tests;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod capture;
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
+mod handoff;
 mod inference;
 mod normalize;
 mod playback_evidence;
@@ -106,6 +115,9 @@ macro_rules! evidence_example {
             "# #[path = r#\"",
             env!("CARGO_MANIFEST_DIR"),
             "/src/audio_ingest.rs\"#] mod audio_ingest;\n",
+            "# #[path = r#\"",
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/handoff.rs\"#] mod handoff;\n",
             "# #[path = r#\"",
             env!("CARGO_MANIFEST_DIR"),
             "/src/playback_evidence/mod.rs\"#] mod playback_evidence;\n",
@@ -292,11 +304,8 @@ impl LibraryService {
         path: &Path,
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
-        let _foreground = self.background.foreground.enter();
-        let library = self.store()?.audio.clone();
-        let mut audio = audio_ingest::decode(&library, library.open_source(path)?)?;
-        self.store()?
-            .save_audio(audio_ingest::display_name(path), &mut audio, can_commit)
+        let input = self.store()?.audio.open_source(path)?;
+        self.import_file(path, input, can_commit)
     }
     /// # Errors
     /// 파일 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
@@ -307,13 +316,42 @@ impl LibraryService {
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
         let _foreground = self.background.foreground.enter();
+        let source = source.as_ref();
         let library = self.store()?.audio.clone();
+        if source
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("seamone"))
+        {
+            #[cfg(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            ))]
+            {
+                if !CAPTURE_SUPPORTED {
+                    return Err("Seamone 전송 묶음은 데스크톱에서 열 수 있습니다.".into());
+                }
+                let bundle = handoff::decode(&library, input)?;
+                return self.store()?.save_handoff(bundle, can_commit);
+            }
+            #[cfg(not(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            )))]
+            return Err(
+                "Seamone 전송 묶음은 Whisper가 포함된 데스크톱 설치본에서 열 수 있습니다.".into(),
+            );
+        }
         let mut audio = audio_ingest::decode(&library, input)?;
-        self.store()?.save_audio(
-            audio_ingest::display_name(source.as_ref()),
-            &mut audio,
-            can_commit,
-        )
+        self.store()?
+            .save_audio(audio_ingest::display_name(source), &mut audio, can_commit)
     }
     /// Copies a document-provider stream to a bounded, seekable file owned by the library.
     /// # Errors

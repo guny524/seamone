@@ -47,12 +47,12 @@ async function captureReview(page, state) {
     await page.screenshot({ path:resolve(process.env.SEAMONE_UI_SCREENSHOTS,`seamone-${state}.png`) });
   }
 }
-async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, microphone = false, phone = false, openRecording = true } = {}) {
+async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, microphone = false, phone = false, readOnly = phone, openRecording = true } = {}) {
   const page = await browser.newPage(phone ? {viewport:{width:390,height:844},hasTouch:true,isMobile:true} : {});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type()==='error') errors.push(message.text()); });
-  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, microphone });
+  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, microphone, readOnly });
   await page.goto(url);
   if (!openRecording) return { page, errors };
   try { await page.getByRole('button', { name: '시험 녹음.wav', exact: true }).click({timeout:10000}); }
@@ -695,6 +695,26 @@ try {
   }
   {
     const { page, errors } = await fixture({quick:true,branch:true,phone:true});
+    await expect(page.getByRole('button',{name:'빠른 검수 시작'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'오류와 수정본 교정 목록'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'이 조각 재생, 편집'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'수정본 새로 불러오기'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'텍스트 파일로 저장'})).toHaveCount(0);
+    await expect(page.getByText('조각별 검증',{exact:true})).toHaveCount(0);
+    await page.getByRole('button',{name:'전사 듣기',exact:true}).tap();
+    await seekAndPause(page,2.25);
+    await expect(page.locator('.scan-timeline canvas')).toBeVisible();
+    await expect(page.locator('.scan-timeline').getByText('자동 전사문',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'오류 표시'})).toHaveCount(0);
+    await expect(page.getByRole('complementary',{name:'교정 대기'})).toHaveCount(0);
+    await page.keyboard.press('Space');
+    expect(await readState(page,'markCalls')).toEqual([]);
+    expect(await readState(page,'reviewCalls')).toBe(0);
+    await page.getByRole('button',{name:'듣기 나가기'}).tap();
+    await finish(page,errors,'phone uses a read-only timeline and never sends review edits');
+  }
+  {
+    const { page, errors } = await fixture({quick:true,branch:true,phone:true,readOnly:false});
     const tap = name => page.getByRole('button',{name,exact:true}).tap();
     await tap('빠른 검수 시작');
     await seekAndPause(page,2.25);
@@ -738,7 +758,7 @@ try {
     await captureReview(page,'mobile-pending');
     await tap('교정 목록 열기');
     await expect(page.getByRole('heading',{name:'수정본 그대로 확인',exact:true})).toBeVisible();
-    await finish(page,errors,'phone touch review compares both halves, retains branches, cancels a choice and retries a save');
+    await finish(page,errors,'narrow desktop touch review compares both halves, retains branches, cancels a choice and retries a save');
   }
   {
     const page = await browser.newPage({viewport:{width:1280,height:900}});

@@ -21,6 +21,7 @@ pub struct Playback {
 #[derive(Clone, Copy)]
 pub struct Workspace {
     pub library: RwSignal<Option<LibraryPage>>,
+    pub can_edit_review: RwSignal<Option<bool>>,
     pub recording: RwSignal<Option<String>>,
     pub segments: RwSignal<Vec<Segment>>,
     pub marks: RwSignal<Vec<ErrorMark>>,
@@ -63,6 +64,7 @@ impl Workspace {
         let status = RwSignal::new(String::new());
         Self {
             library: RwSignal::new(None),
+            can_edit_review: RwSignal::new(None),
             recording: RwSignal::new(None),
             segments: RwSignal::new(Vec::new()),
             marks: RwSignal::new(Vec::new()),
@@ -78,6 +80,15 @@ impl Workspace {
             info_dismissed: RwSignal::new(false),
             navigation: RwSignal::new(0),
         }
+    }
+
+    pub fn load_review_access(self) {
+        spawn_local(async move {
+            match api::call_typed::<command::CanEditReview>(EmptyArgs {}).await {
+                Ok(can_edit) => self.can_edit_review.set(Some(can_edit)),
+                Err(error) => self.error.set(error),
+            }
+        });
     }
 
     pub fn refresh(self) {
@@ -243,6 +254,9 @@ impl Workspace {
     }
 
     pub fn start(self, mode: ReviewMode, segments: &[Segment]) {
+        if self.can_edit_review.get_untracked() != Some(true) {
+            return;
+        }
         self.playback.set(None);
         self.proof.set(None);
         self.error.set(String::new());
@@ -291,6 +305,9 @@ impl Workspace {
     }
 
     pub fn confirm_quick(self) {
+        if self.can_edit_review.get_untracked() != Some(true) {
+            return;
+        }
         self.quick
             .confirm(Callback::new(move |()| self.refresh_quick_results()));
     }
@@ -435,6 +452,9 @@ impl Workspace {
     }
 
     pub fn save(self, action: Action) {
+        if self.can_edit_review.get_untracked() != Some(true) {
+            return;
+        }
         let Some(segment) = untrack(|| self.current()) else {
             return;
         };

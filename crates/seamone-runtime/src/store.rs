@@ -156,6 +156,71 @@ impl Store {
         Ok(info)
     }
 
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        all(
+            feature = "desktop-whisper",
+            not(any(target_os = "android", target_os = "ios"))
+        )
+    ))]
+    pub(super) fn save_handoff(
+        &mut self,
+        bundle: crate::handoff::ReceivedBundle,
+        can_commit: impl Fn() -> bool,
+    ) -> Result<RecordingInfo, String> {
+        let (mut audio, manifest) = bundle.into_parts();
+        let info = RecordingInfo {
+            id: Uuid::new_v4().to_string(),
+            name: manifest.title,
+            samples: audio.samples,
+            revision: 1,
+            engine: "전달받은 전사".into(),
+            model: String::new(),
+        };
+        let segments = manifest
+            .transcript
+            .into_iter()
+            .map(|line| Segment {
+                id: Uuid::new_v4().to_string(),
+                recording_id: info.id.clone(),
+                recording_revision: info.revision,
+                revision: 1,
+                range: line.range,
+                machine_timing: line.timing,
+                machine_text: line.text.clone(),
+                text: line.text,
+                verdict: None,
+                needs_correction: false,
+                error_marked_text: None,
+                verified: None,
+            })
+            .collect::<Vec<_>>();
+        let encoded = encode(&info)?;
+        let hash = self.audio.publish(&info.id, &mut audio)?;
+        let mut save = || {
+            if !can_commit() {
+                return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
+            }
+            let tx = self
+                .db
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|error| error.to_string())?;
+            tx.execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,'complete')",
+                params![info.id, info.revision, info.samples, hash, encoded],
+            ).map_err(|error| error.to_string())?;
+            self.writes.insert_unverified(&tx, &segments)?;
+            tx.commit().map_err(|error| error.to_string())?;
+            Ok(())
+        };
+        if let Err(error) = save() {
+            let _ = fs::remove_file(self.audio.path(&info.id)?);
+            return Err(error);
+        }
+        Ok(info)
+    }
+
     pub fn recording(&self, id: &str) -> Result<RecordingInfo, String> {
         let text: String = self
             .db
