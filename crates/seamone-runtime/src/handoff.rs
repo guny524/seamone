@@ -6,11 +6,16 @@ use seamone_core::handoff::{
     TransferManifest,
 };
 use sha2::{Digest, Sha256};
-use std::io::{self, BufReader, ErrorKind, Read, Seek, Write};
+use std::{
+    cmp::Ordering,
+    io::{self, BufReader, ErrorKind, Read, Seek, Write},
+};
 
 const CHUNK_BYTES: usize = 65_536;
 const CHUNK_SAMPLES: usize = CHUNK_BYTES / 2;
 const WINDOW_CLOSED: &str = "창이 닫혀 전달 묶음 읽기를 멈췄습니다.";
+const AUDIO_TOO_SHORT: &str = "전송한 음성을 끝까지 읽지 못했습니다.";
+const AUDIO_TOO_LONG: &str = "전송한 음성이 알린 길이보다 깁니다.";
 
 pub(super) struct ReceivedBundle {
     audio: StagedAudio,
@@ -40,9 +45,14 @@ impl ReceivedBundle {
 /// after the WAV, and every 32,768 rewritten samples, so a closed window stops the transfer at the
 /// next boundary without keeping audio. The short reads `read_exact` repeats within one chunk are
 /// not asked one by one.
+///
+/// `file_bytes` is the whole length of a regular file, taken from the handle being decoded. When it
+/// differs from the length the header and transcript declare, the bundle is refused before any WAV
+/// byte is read. Streams of unknown length pass `None` and are checked while they are read.
 pub(super) fn decode(
     library: &AudioLibrary,
     mut input: impl Read,
+    file_bytes: Option<u64>,
     can_commit: impl Fn() -> bool,
 ) -> Result<ReceivedBundle, String> {
     let mut bytes = [0; BUNDLE_HEADER_BYTES];
@@ -65,6 +75,13 @@ pub(super) fn decode(
     let metadata = manifest
         .check_metadata()
         .map_err(|error| format!("전송한 전사 목록을 확인하지 못했습니다. {error:?}"))?;
+    if let Some(bytes) = file_bytes {
+        match bytes.cmp(&layout.content_length()) {
+            Ordering::Less => return Err(AUDIO_TOO_SHORT.into()),
+            Ordering::Greater => return Err(AUDIO_TOO_LONG.into()),
+            Ordering::Equal => {}
+        }
+    }
     let audio = read_audio(library, input, metadata, layout.wav_bytes(), &can_commit)?;
     Ok(ReceivedBundle { audio, manifest })
 }
@@ -106,7 +123,7 @@ fn read_audio(
     while remaining > 0 {
         let chunk = &mut buffer[..remaining.min(CHUNK_BYTES)];
         read_while_open(&mut input, chunk, can_commit, |error| {
-            format!("전송한 음성을 끝까지 읽지 못했습니다. {error}")
+            format!("{AUDIO_TOO_SHORT} {error}")
         })?;
         hash.update(&*chunk);
         file.write_all(chunk).map_err(|error| error.to_string())?;
@@ -115,7 +132,7 @@ fn read_audio(
     ensure_open(can_commit)?;
     match input.read_exact(&mut [0]) {
         Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
-        Ok(()) => return Err("전송한 음성이 알린 길이보다 깁니다.".into()),
+        Ok(()) => return Err(AUDIO_TOO_LONG.into()),
         Err(error) => return Err(error.to_string()),
     }
     file.rewind().map_err(|error| error.to_string())?;
@@ -244,6 +261,7 @@ mod tests {
                 bytes: &bytes,
                 disconnected: false,
             },
+            None,
             || true,
         )
         .unwrap()
@@ -258,7 +276,7 @@ mod tests {
                 disconnected,
             };
             assert!(
-                decode(&library, short, || true)
+                decode(&library, short, None, || true)
                     .err()
                     .unwrap()
                     .contains("끝까지 읽지")
@@ -268,7 +286,7 @@ mod tests {
         extra.extend_from_slice(&[1, 2]);
         let mut input = extra.as_slice();
         assert!(
-            decode(&library, &mut input, || true)
+            decode(&library, &mut input, None, || true)
                 .err()
                 .unwrap()
                 .contains("알린 길이보다 깁니다")
@@ -286,7 +304,7 @@ mod tests {
             manifest.audio.samples = samples;
             let bytes = bundle_bytes(&manifest, &wav);
             let mut input = bytes.as_slice();
-            let error = decode(&library, &mut input, || true).err().unwrap();
+            let error = decode(&library, &mut input, None, || true).err().unwrap();
             assert!(error.contains("샘플 수가 허용 범위"));
             assert_eq!(input, wav.as_slice());
         }
@@ -311,7 +329,7 @@ mod tests {
         ] {
             let bytes = bundle_bytes(&invalid, &wav);
             let mut input = bytes.as_slice();
-            let error = decode(&library, &mut input, || true).err().unwrap();
+            let error = decode(&library, &mut input, None, || true).err().unwrap();
             assert!(error.contains(reason), "{error}");
             assert_eq!(input, wav.as_slice());
         }
@@ -402,7 +420,7 @@ mod tests {
                 assert_eq!(io::copy(&mut outgoing, &mut sender).unwrap(), length);
                 sender.write_all(b"next body").unwrap();
             });
-            let payload = decode(&library, (&mut receiver).take(length), || true).unwrap();
+            let payload = decode(&library, (&mut receiver).take(length), None, || true).unwrap();
             let mut next = [0; 9];
             receiver.read_exact(&mut next).unwrap();
             assert_eq!(&next, b"next body");
@@ -467,7 +485,7 @@ mod tests {
         let mut changed = original.clone();
         changed[44] ^= 1;
         fs::write(&path, &changed).unwrap();
-        let error = decode(&library, altered, || true).err().unwrap();
+        let error = decode(&library, altered, None, || true).err().unwrap();
         assert!(error.contains("AudioMismatch"), "{error}");
 
         fs::write(&path, &original).unwrap();
@@ -485,7 +503,7 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
         assert_eq!(sent.len() as u64, shortened.content_length() - 1);
         assert!(
-            decode(&library, sent.as_slice(), || true)
+            decode(&library, sent.as_slice(), None, || true)
                 .err()
                 .unwrap()
                 .contains("끝까지 읽지")
@@ -524,6 +542,7 @@ mod tests {
             let payload = decode(
                 &library,
                 (&mut receiver).take(layout.content_length()),
+                None,
                 || true,
             )
             .unwrap();
@@ -560,7 +579,7 @@ mod tests {
         let desktop_path = folder.path().join("desktop");
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let library = desktop.store().unwrap().audio.clone();
-        let error = decode(&library, receiver.take(full.len() as u64), || true)
+        let error = decode(&library, receiver.take(full.len() as u64), None, || true)
             .err()
             .unwrap();
         assert!(error.contains("끝까지 읽지"));
@@ -652,7 +671,7 @@ mod tests {
         bundle(&wire, &manifest, &wav);
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let audio = desktop.store().unwrap().audio.clone();
-        let id = decode(&audio, fs::File::open(&wire).unwrap(), || true)
+        let id = decode(&audio, fs::File::open(&wire).unwrap(), None, || true)
             .unwrap()
             .recording_id()
             .unwrap();
@@ -788,7 +807,7 @@ mod tests {
             delivered: &delivered,
             reads_past_end: &reads_past_end,
         };
-        let error = decode(&library, input, || reads_past_end.get() == 0)
+        let error = decode(&library, input, None, || reads_past_end.get() == 0)
             .err()
             .unwrap();
         assert_eq!(error, WINDOW_CLOSED);
@@ -796,7 +815,7 @@ mod tests {
         assert_eq!(reads_past_end.get(), 1);
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
 
-        let (audio, decoded) = decode(&library, bytes.as_slice(), || true)
+        let (audio, decoded) = decode(&library, bytes.as_slice(), None, || true)
             .unwrap()
             .into_parts();
         assert_eq!(audio.samples, manifest.audio.samples);
@@ -816,7 +835,7 @@ mod tests {
             delivered: &delivered,
             reads_past_end: &reads_past_end,
         };
-        let error = decode(&library, input, || delivered.get() < bytes.len())
+        let error = decode(&library, input, None, || delivered.get() < bytes.len())
             .err()
             .unwrap();
         assert_eq!(error, WINDOW_CLOSED);
@@ -829,15 +848,80 @@ mod tests {
             delivered: &Cell::new(0),
             reads_past_end: &reads_past_end,
         };
-        let (audio, _) = decode(&library, input, || true).unwrap().into_parts();
+        let (audio, _) = decode(&library, input, None, || true).unwrap().into_parts();
         assert_eq!(audio.samples, manifest.audio.samples);
         assert_eq!(reads_past_end.get(), 1);
 
         let longer = [bytes.as_slice(), &[0]].concat();
         let mut input = longer.as_slice();
-        let error = decode(&library, &mut input, || true).err().unwrap();
+        let error = decode(&library, &mut input, None, || true).err().unwrap();
         assert!(error.contains("알린 길이보다 깁니다"), "{error}");
         assert_eq!(input, b"");
+    }
+
+    #[test]
+    fn regular_file_with_a_short_or_long_wav_is_refused_before_any_audio_is_read() {
+        let folder = workspace();
+        let (manifest, wav) = source(100_000);
+        let exact = bundle_bytes(&manifest, &wav);
+        let wav_start = (exact.len() - wav.len()) as u64;
+        let longer = [exact.as_slice(), &[0]].concat();
+        let wire = folder.path().join("회의.seamone");
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        for (bytes, expected) in [
+            (&exact[..exact.len() - 1], AUDIO_TOO_SHORT),
+            (longer.as_slice(), AUDIO_TOO_LONG),
+        ] {
+            fs::write(&wire, bytes).unwrap();
+            let input = fs::File::open(&wire).unwrap();
+            let probe = input.try_clone().unwrap();
+            let error = desktop.import_file(&wire, input, || true).unwrap_err();
+            assert_eq!(error, expected);
+            assert_eq!((&probe).stream_position().unwrap(), wav_start);
+            assert_eq!(desktop.library().unwrap().recordings, []);
+            assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+        }
+
+        fs::write(&wire, &exact).unwrap();
+        let saved = desktop
+            .import_file(&wire, fs::File::open(&wire).unwrap(), || true)
+            .unwrap();
+        assert_eq!(saved.samples, manifest.audio.samples);
+    }
+
+    #[test]
+    fn regular_file_changed_after_the_length_check_is_refused_by_the_body_checks() {
+        let folder = workspace();
+        let (manifest, wav) = source(100_000);
+        let exact = bundle_bytes(&manifest, &wav);
+        let total = exact.len() as u64;
+        let wav_start = total - wav.len() as u64;
+        let wire = folder.path().join("회의.seamone");
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        for (changed_length, expected) in
+            [(total - 1, AUDIO_TOO_SHORT), (total + 1, AUDIO_TOO_LONG)]
+        {
+            fs::write(&wire, &exact).unwrap();
+            let input = fs::File::open(&wire).unwrap();
+            let probe = input.try_clone().unwrap();
+            let writer = fs::OpenOptions::new().write(true).open(&wire).unwrap();
+            let changed = Cell::new(false);
+            let error = desktop
+                .import_file(&wire, input, || {
+                    if !changed.get() && (&probe).stream_position().unwrap() == wav_start {
+                        writer.set_len(changed_length).unwrap();
+                        changed.set(true);
+                    }
+                    true
+                })
+                .unwrap_err();
+            assert!(changed.get());
+            assert!(error.starts_with(expected), "{error}");
+            assert_eq!(desktop.library().unwrap().recordings, []);
+            assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+        }
     }
 
     #[test]
@@ -850,7 +934,7 @@ mod tests {
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let audio = desktop.store().unwrap().audio.clone();
         let commit = |open: bool| {
-            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), || true).unwrap();
+            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), None, || true).unwrap();
             desktop.store().unwrap().save_handoff(bundle, || open)
         };
 
