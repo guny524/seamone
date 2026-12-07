@@ -40,6 +40,13 @@ pub(super) async fn get_app_info<R: Runtime>(
     Ok(seamone_core::app_info())
 }
 
+pub(super) async fn can_edit_review<R: Runtime>(
+    _window: WebviewWindow<R>,
+    _args: <command::CanEditReview as TypedCommand>::Args,
+) -> Result<<command::CanEditReview as TypedCommand>::Reply, String> {
+    Ok(cfg!(native_capture))
+}
+
 pub(super) async fn get_library<R: Runtime>(
     window: WebviewWindow<R>,
     _args: <command::GetLibrary as TypedCommand>::Args,
@@ -91,6 +98,8 @@ fn pick_audio_dialog<R: Runtime>(window: &WebviewWindow<R>) -> Option<FilePath> 
         .add_filter("WAV, MP3, AAC-LC M4A", &["wav", "mp3", "m4a"])
         .set_picker_mode(PickerMode::Document)
         .set_file_access_mode(FileAccessMode::Scoped);
+    #[cfg(all(desktop, feature = "desktop-whisper"))]
+    let dialog = dialog.add_filter("Seamone 음성과 전사 묶음", &["seamone"]);
     #[cfg(desktop)]
     let dialog = dialog.set_parent(window);
     dialog.blocking_pick_file()
@@ -219,6 +228,7 @@ pub(super) async fn get_error_marks<R: Runtime>(
     state.error_marks(&args.recording_id, args.offset)
 }
 
+#[cfg(native_capture)]
 pub(super) async fn save_error_mark<R: Runtime>(
     window: WebviewWindow<R>,
     args: <command::SaveErrorMark as TypedCommand>::Args,
@@ -227,6 +237,7 @@ pub(super) async fn save_error_mark<R: Runtime>(
     state.save_error_mark(&args.mark)
 }
 
+#[cfg(native_capture)]
 pub(super) async fn save_error_marks<R: Runtime>(
     window: WebviewWindow<R>,
     args: <command::SaveErrorMarks as TypedCommand>::Args,
@@ -272,6 +283,7 @@ pub(super) async fn play_recording<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(native_capture)]
 pub(super) async fn save_review<R: Runtime>(
     window: WebviewWindow<R>,
     args: <command::SaveReview as TypedCommand>::Args,

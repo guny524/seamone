@@ -156,6 +156,106 @@ impl Store {
         Ok(info)
     }
 
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        all(
+            feature = "desktop-whisper",
+            not(any(target_os = "android", target_os = "ios"))
+        )
+    ))]
+    pub(super) fn save_handoff(
+        &mut self,
+        bundle: crate::handoff::ReceivedBundle,
+        can_commit: impl Fn() -> bool,
+    ) -> Result<RecordingInfo, String> {
+        let id = bundle.recording_id()?;
+        let (mut audio, manifest) = bundle.into_parts();
+        let path = self.audio.path(&id)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let previous: Option<(String, String)> = tx
+            .query_row(
+                "SELECT info,sha256 FROM recordings WHERE id=?1",
+                [&id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some((previous, expected_hash)) = previous {
+            if !can_commit() {
+                return Err("창이 닫혀 전달받은 녹음을 열지 않았습니다.".into());
+            }
+            let info = decode(&previous)?;
+            if path.try_exists().map_err(|error| error.to_string())? {
+                if !self.audio.matches(&id, &expected_hash) {
+                    return Err("보관함의 음성 파일이 원본과 다릅니다.".into());
+                }
+            } else {
+                if audio.sha256()? != expected_hash {
+                    return Err("전송한 음성이 보관함의 원본과 다릅니다.".into());
+                }
+                self.audio.publish(&id, &mut audio)?;
+            }
+            return Ok(info);
+        }
+        let info = RecordingInfo {
+            id,
+            name: manifest.title,
+            samples: audio.samples,
+            revision: 1,
+            engine: "전달받은 전사".into(),
+            model: String::new(),
+        };
+        let segments = manifest
+            .transcript
+            .into_iter()
+            .map(|line| Segment {
+                id: Uuid::new_v4().to_string(),
+                recording_id: info.id.clone(),
+                recording_revision: info.revision,
+                revision: 1,
+                range: line.range,
+                machine_timing: line.timing,
+                machine_text: line.text.clone(),
+                text: line.text,
+                verdict: None,
+                needs_correction: false,
+                error_marked_text: None,
+                verified: None,
+            })
+            .collect::<Vec<_>>();
+        let encoded = encode(&info)?;
+        let hash = if path.try_exists().map_err(|error| error.to_string())? {
+            let hash = audio.sha256()?;
+            if !self.audio.matches(&info.id, &hash) {
+                return Err("이전 전송의 음성 파일이 현재 묶음과 다릅니다.".into());
+            }
+            hash
+        } else {
+            self.audio.publish(&info.id, &mut audio)?
+        };
+        let save = || {
+            if !can_commit() {
+                return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
+            }
+            tx.execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,'complete')",
+                params![info.id, info.revision, info.samples, hash, encoded],
+            ).map_err(|error| error.to_string())?;
+            self.writes.insert_unverified(&tx, &segments)?;
+            Ok(())
+        };
+        if let Err(error) = save() {
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(info)
+    }
+
     pub fn recording(&self, id: &str) -> Result<RecordingInfo, String> {
         let text: String = self
             .db
@@ -502,19 +602,20 @@ impl Store {
         decode(&text)
     }
 
+    pub(super) fn recording_sha256(&self, id: &str) -> Result<String, String> {
+        self.db
+            .query_row("SELECT sha256 FROM recordings WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())
+    }
+
     fn review_source_matches(&self, request: &Request) -> Result<bool, String> {
         if request.action.required_evidence() != Evidence::PlaybackAndMatchingSource {
             return Ok(true);
         }
         let segment = self.segment(&request.segment_id)?;
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&segment.recording_id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&segment.recording_id)?;
         Ok(self.audio.matches(&segment.recording_id, &hash))
     }
 
@@ -612,14 +713,7 @@ impl Store {
         if segment.revision != revision || info.revision != segment.recording_revision {
             return Err(seamone_core::review::Error::StaleRevision.to_string());
         }
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&info.id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&info.id)?;
         EligibleExample::check(&segment, info.samples, self.audio.matches(&info.id, &hash))
             .map_err(|e| e.to_string())
     }

@@ -538,6 +538,7 @@ pub fn QuickReviewPanel(
     quick: QuickReview,
     segments: RwSignal<Vec<Segment>>,
     marks: RwSignal<Vec<ErrorMark>>,
+    editable: Signal<bool>,
     on_confirm: Callback<()>,
     on_exit: Callback<()>,
 ) -> impl IntoView {
@@ -545,17 +546,23 @@ pub fn QuickReviewPanel(
         <section class="quick-review" aria-labelledby="quick-review-heading">
             <div class="review-header">
                 <div>
-                    <p class="review-mode" id="quick-review-heading">"빠른 검수"</p>
+                    <p class="review-mode" id="quick-review-heading">{move || if editable.get() {
+                        "빠른 검수"
+                    } else if segments.with(Vec::is_empty) {
+                        "음성 듣기"
+                    } else {
+                        "전사 듣기"
+                    }}</p>
                     <h2>{move || quick.recording.with(|r| r.as_ref().map(|r| r.name.clone()))}</h2>
                 </div>
                 <div class="review-header-actions">
                     <p class="review-notice" role="status">{move || quick.status.get()}</p>
-                    <button disabled=move || quick.saving.get() on:click=move |_| on_exit.run(())>"검수 나가기"</button>
+                    <button disabled=move || quick.saving.get() on:click=move |_| on_exit.run(())>{move || if editable.get() { "검수 나가기" } else { "듣기 나가기" }}</button>
                 </div>
             </div>
             <QuickOutput quick/>
-            <Show when=move || quick.narrowing.with(Option::is_some)
-                fallback=move || view! { <ScanPanel quick segments marks/> }>
+            <Show when=move || editable.get() && quick.narrowing.with(Option::is_some)
+                fallback=move || view! { <ScanPanel quick segments marks editable/> }>
                 <NarrowingPanel quick segments marks on_confirm/>
             </Show>
         </section>
@@ -567,6 +574,7 @@ fn ScanPanel(
     quick: QuickReview,
     segments: RwSignal<Vec<Segment>>,
     marks: RwSignal<Vec<ErrorMark>>,
+    editable: Signal<bool>,
 ) -> impl IntoView {
     let scan_lines = Memo::new(move |_| {
         let at = quick.cursor.get();
@@ -619,22 +627,26 @@ fn ScanPanel(
             .map(Ok)
     });
     let scan_cursor = Signal::derive(move || Some(quick.cursor.get()));
+    let no_marks = RwSignal::new(Vec::<ErrorMark>::new());
     view! {
         <div class="review-state">
             <h3>"이어듣기"</h3>
             <span class="position">{move || quick.recording.with(|r| r.as_ref().map(|r|
                 format!("{} / {}", position_label(quick.cursor.get()), position_label(r.samples))))}</span>
         </div>
-        {move || scan_range.get().map(|range| view! {
-            <ReviewTimeline quick segments marks range wav=scan_wav cursor=scan_cursor searching=false/>
+        {move || scan_range.get().map(|range| {
+            let visible_marks = if editable.get() { marks } else { no_marks };
+            view! { <ReviewTimeline quick segments marks=visible_marks range wav=scan_wav cursor=scan_cursor searching=false/> }
         })}
         <TranscriptContext lines=scan_lines />
         <Show when=move || quick.recording.with(|r| r.as_ref().is_some_and(|r| quick.cursor.get() == r.samples))>
             <p role="status">"녹음 끝"</p>
         </Show>
         <div class="toolbar review-controls scan-controls">
-            <button class="primary" on:click=move |_| quick.flag(segments)>"오류 표시"<span class="desktop-shortcut">" (Space)"</span></button>
-            <button on:click=move |_| quick.skip(segments)>"다음 조각"<span class="desktop-shortcut">" (N)"</span></button>
+            <Show when=move || editable.get()>
+                <button class="primary" on:click=move |_| quick.flag(segments)>"오류 표시"<span class="desktop-shortcut">" (Space)"</span></button>
+            </Show>
+            <button on:click=move |_| quick.skip(segments)>"다음 조각"<Show when=move || editable.get()><span class="desktop-shortcut">" (N)"</span></Show></button>
             <Show when=move || quick.clip.with(Option::is_none) && quick.recording.with(|r| r.as_ref().is_some_and(|r| quick.cursor.get() < r.samples))>
                 <button on:click=move |_| quick.resume()>"재생 다시 시도"</button>
             </Show>
