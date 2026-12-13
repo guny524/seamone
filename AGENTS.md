@@ -26,6 +26,7 @@
 # 2. 리뷰와 머지
 
 - Claude가 쓴 PR은 dot(Codex)이, dot이 쓴 PR은 Claude가 리뷰해서 `develop`에 머지한다, 자기가 쓴 PR은 자기가 머지하지 않는다, 이슈 하나에 PR이 여러 개일 수 있다, 새 브랜치 접두어는 Claude `claude/`, dot `dot/`이다, 4시간마다 코드와 열린 이슈를 검토해 결함이면 이슈와 수정 PR을 만든다, 결정과 원문은 `project_manage/project_decision.md` PD18
+- GitHub 계정이 하나라 PR 작성자 칸으로 Claude와 dot을 구분할 수 없다, PR 본문 첫 줄에 `작성: Claude` 또는 `작성: dot (Codex)`를 쓰고 리뷰와 PR 코멘트 첫 줄에 `리뷰: Claude` 또는 `리뷰: dot`을 쓴다, 다른 에이전트가 커밋을 보탰으면 본문에 `추가 작성: <누구> (<커밋>)`를 쓴다, 표기가 없으면 리뷰어가 브랜치 접두어로 작성자를 정하고 작성자에게 본문 첫 줄을 고치게 한다, 결정과 원문은 PD19
 
 # 출처
 
