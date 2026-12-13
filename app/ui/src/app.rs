@@ -18,6 +18,7 @@ use wasm_bindgen::JsCast;
 pub fn App() -> impl IntoView {
     let workspace = Workspace::new();
     workspace.refresh();
+    workspace.load_review_access();
     let browsing = Signal::derive(move || {
         workspace
             .flow
@@ -33,6 +34,7 @@ pub fn App() -> impl IntoView {
             .with(|page| page.as_ref().is_some_and(|page| page.inference_available))
     });
     let microphone = Microphone::new(workspace.busy, workspace.error, workspace.status);
+    let can_edit_review = Signal::derive(move || workspace.can_edit_review.get() == Some(true));
     let correcting = move || {
         workspace
             .flow
@@ -47,7 +49,7 @@ pub fn App() -> impl IntoView {
                 <button on:click=move |_| workspace.show_info.set(true)>"개인정보와 학습 안내"</button>
             </header>
             <Show when=move || workspace.show_info.get()>
-                <PrivacyInfo microphone can_add=show_intro_actions import_disabled=workspace.busy inference_available
+                <PrivacyInfo microphone can_add=show_intro_actions import_disabled=workspace.busy inference_available can_edit_review
                     on_dismiss=Callback::new(move |()| workspace.dismiss_info())
                     on_import=Callback::new(move |()| workspace.import())/>
             </Show>
@@ -67,9 +69,10 @@ pub fn App() -> impl IntoView {
                         <Show when=move || browsing.get()
                             fallback=move || view! { <ReviewPanel workspace/> }><SavedTranscript workspace/></Show>
                     }><QuickReviewPanel quick=workspace.quick segments=workspace.segments marks=workspace.marks
+                        editable=can_edit_review
                         on_confirm=Callback::new(move |()| workspace.confirm_quick()) on_exit=leave_quick/></Show>
                 </main>
-                <Show when=move || workspace.quick.recording.with(Option::is_some)>
+                <Show when=move || workspace.can_edit_review.get() == Some(true) && workspace.quick.recording.with(Option::is_some)>
                     <CorrectionQueue workspace/>
                 </Show>
                 <Show when=correcting><CorrectionProgress workspace/></Show>
@@ -86,7 +89,12 @@ fn register_review_shortcuts(workspace: &Workspace) {
             return;
         }
         if workspace.quick.recording.with_untracked(Option::is_some) {
-            quick_keydown(&workspace, &event, swallow_space_release);
+            if workspace.can_edit_review.get_untracked() == Some(true) {
+                quick_keydown(&workspace, &event, swallow_space_release);
+            } else if event.key() == "Escape" {
+                event.prevent_default();
+                workspace.leave_quick();
+            }
             return;
         }
         if event.repeat() {
@@ -206,10 +214,14 @@ fn Library(workspace: Workspace, browsing: Signal<bool>) -> impl IntoView {
                 <button disabled=move || workspace.busy.get() on:click=move |_| workspace.import()>"음성 파일 가져오기"</button>
                 <details>
                     <summary>"보관함 설정"</summary>
-                    <button disabled=move || workspace.busy.get() on:click=move |_| workspace.select_model()>"Whisper 모델 선택"</button>
+                    <Show when=move || workspace.can_edit_review.get() == Some(true)>
+                        <button disabled=move || workspace.busy.get() on:click=move |_| workspace.select_model()>"Whisper 모델 선택"</button>
+                    </Show>
                     <button disabled=move || workspace.busy.get() on:click=move |_| workspace.refresh()>"보관함 새로 불러오기"</button>
                     <p>"WAV, MP3, AAC-LC M4A · 최대 30분, 512MiB"</p>
-                    <p>{move || workspace.library.get().map(|page| format!("로컬 학습 대기 {}개 (원본 확인 재시도 {}개), 앱 내부 학습 엔진 준비 전",page.pending_training,page.retry_training))}</p>
+                    <Show when=move || workspace.can_edit_review.get() == Some(true)>
+                        <p>{move || workspace.library.get().map(|page| format!("로컬 학습 대기 {}개 (원본 확인 재시도 {}개), 앱 내부 학습 엔진 준비 전",page.pending_training,page.retry_training))}</p>
+                    </Show>
                 </details>
               </div>
             </Show>
@@ -235,18 +247,32 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
         <Show when=move || workspace.recording.with(Option::is_none)>
             <section class="empty-editor">
                 <h2>"녹음을 열어 시작하세요"</h2>
-                <p>"보관함에서 녹음을 선택하거나 새로 녹음하고 음성 파일을 가져올 수 있습니다."</p>
+                <p>{move || if workspace.can_edit_review.get() == Some(true) {
+                    "보관함에서 녹음을 선택하거나 새로 녹음하고 음성 파일을 가져올 수 있습니다."
+                } else {
+                    "보관함에서 녹음을 선택하거나 음성 파일을 가져올 수 있습니다."
+                }}</p>
             </section>
         </Show>
         <Show when=move || workspace.recording.get().is_some()>
             <section aria-labelledby="transcript-heading">
                 <h2 id="transcript-heading">"저장한 글"</h2>
                 <div class="toolbar">
-                    <button disabled=move || workspace.busy.get() on:click=move |_| workspace.transcribe()>"기기 안에서 받아쓰기"</button>
-                    <button on:click=move |_| workspace.export(true)>"저장한 글 복사"</button>
-                    <button on:click=move |_| workspace.export(false)>"텍스트 파일로 저장"</button>
-                    <button disabled=move || workspace.busy.get() on:click=move |_| { if let Some(id) = workspace.recording.get_untracked() { workspace.open(id); } }>"수정본 새로 불러오기"</button>
+                    <Show when=move || workspace.can_edit_review.get() == Some(true) || workspace.library.with(|page| page.as_ref().is_some_and(|page| page.inference_available))>
+                        <button disabled=move || workspace.busy.get() on:click=move |_| workspace.transcribe()>"기기 안에서 받아쓰기"</button>
+                    </Show>
+                    <Show when=move || workspace.can_edit_review.get() == Some(true)>
+                        <button on:click=move |_| workspace.export(true)>"저장한 글 복사"</button>
+                        <button on:click=move |_| workspace.export(false)>"텍스트 파일로 저장"</button>
+                        <button disabled=move || workspace.busy.get() on:click=move |_| { if let Some(id) = workspace.recording.get_untracked() { workspace.open(id); } }>"수정본 새로 불러오기"</button>
+                    </Show>
                 </div>
+                <Show when=move || workspace.can_edit_review.get() == Some(false)>
+                    <button class="primary" disabled=move || workspace.busy.get() || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>
+                        {move || if workspace.segments.with(Vec::is_empty) { "음성 듣기" } else { "전사 듣기" }}
+                    </button>
+                </Show>
+                <Show when=move || workspace.can_edit_review.get() == Some(true)>
                 <div class="toolbar">
                     <button class="primary" disabled=move || workspace.busy.get() || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>"빠른 검수 시작"</button>
                     <button disabled=move || workspace.busy.get() on:click=move |_| workspace.start(ReviewMode::Correction,&workspace.segments.get_untracked())>"오류와 수정본 교정 목록"</button>
@@ -268,13 +294,24 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                     </ul>
                 </Show>
                 <p>"검증을 건너뛰어도 복사와 내보내기를 쓸 수 있습니다. 편집은 초안으로 저장되며 별도 확인 전에는 학습 정답이 아닙니다."</p>
+                </Show>
                 <ol class="segments">
                     <For each=move || workspace.segments.get() key=|s| (s.id.clone(),s.revision)
                         children=move |s| {
                             let text = s.text.clone();
                             let state = if s.verified.is_some() { "사람이 확인한 정답" } else if s.needs_review() { "수정본 확인 필요" } else { "미검증" };
                             let verdict = match s.verdict { Some(Verdict::Yes) => "자동 전사문 판정: Yes", Some(Verdict::No) => "자동 전사문 판정: No", None => "자동 전사문 판정 없음" };
-                            view! { <li><p class="transcript">{text}</p><p>{state}" / "{verdict}</p><button on:click=move |_| workspace.start(ReviewMode::Browse,std::slice::from_ref(&s))>"이 조각 재생, 편집"</button></li> }
+                            view! {
+                                <li>
+                                    <p class="transcript">{text}</p>
+                                    <Show when=move || workspace.can_edit_review.get() == Some(true)>
+                                        <p>{state}" / "{verdict}</p>
+                                        {let segment = s.clone(); view! {
+                                            <button on:click=move |_| workspace.start(ReviewMode::Browse,std::slice::from_ref(&segment))>"이 조각 재생, 편집"</button>
+                                        }}
+                                    </Show>
+                                </li>
+                            }
                         }/>
                 </ol>
             </section>

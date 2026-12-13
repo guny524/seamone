@@ -59,22 +59,15 @@ impl AudioLibrary {
 
     pub fn publish(&self, id: &str, audio: &mut StagedAudio) -> Result<String, String> {
         let path = self.path(id)?;
+        let hash = audio.sha256()?;
         audio.file.rewind().map_err(|e| e.to_string())?;
-        let mut file = File::options()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|e| e.to_string())?;
-        let result = (|| {
-            std::io::copy(&mut audio.file, &mut file).map_err(|e| e.to_string())?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            digest(&path)
-        })();
-        drop(file);
-        if result.is_err() {
-            let _ = fs::remove_file(&path);
-        }
-        result
+        let mut staged = tempfile::NamedTempFile::new_in(&self.root).map_err(|e| e.to_string())?;
+        std::io::copy(&mut audio.file, staged.as_file_mut()).map_err(|e| e.to_string())?;
+        staged.as_file().sync_all().map_err(|e| e.to_string())?;
+        staged
+            .persist_noclobber(&path)
+            .map_err(|e| e.error.to_string())?;
+        Ok(hash)
     }
 
     pub fn matches(&self, id: &str, expected: &str) -> bool {
@@ -136,6 +129,13 @@ impl AudioLibrary {
 pub struct StagedAudio {
     file: File,
     pub samples: u64,
+}
+
+impl StagedAudio {
+    pub fn sha256(&mut self) -> Result<String, String> {
+        self.file.rewind().map_err(|e| e.to_string())?;
+        digest_reader(&mut self.file)
+    }
 }
 
 pub struct AudioWriter {
@@ -201,7 +201,10 @@ fn check_spec(spec: WavSpec) -> Result<(), String> {
 }
 
 pub fn digest(path: &Path) -> Result<String, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    digest_reader(File::open(path).map_err(|e| e.to_string())?)
+}
+
+fn digest_reader(mut file: impl Read) -> Result<String, String> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0_u8; 65_536];
     loop {

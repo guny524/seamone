@@ -151,6 +151,10 @@ mod tests {
             .deserialize()
             .expect("응답이 AppInfo 로 읽힌다");
         assert_eq!(info, seamone_core::app_info());
+        assert_eq!(
+            invoke(&webview, "can_edit_review", serde_json::json!({})).unwrap(),
+            serde_json::json!(cfg!(native_capture)),
+        );
         let missing_state = invoke(&webview, "get_library", serde_json::json!({})).unwrap_err();
         assert_eq!(
             missing_state,
@@ -297,10 +301,12 @@ mod tests {
                 command::GetErrorMarks::NAME,
                 json!({"recordingId":"recording","offset":"0"}),
             ),
+            #[cfg(native_capture)]
             (
                 command::SaveErrorMark::NAME,
                 json!({"mark":{"id":"mark","recording_id":"recording","recording_revision":1}}),
             ),
+            #[cfg(native_capture)]
             (
                 command::SaveErrorMarks::NAME,
                 json!({"batch":{"id":"batch","recording_id":"recording","recording_revision":1,"ranges":{}}}),
@@ -311,6 +317,7 @@ mod tests {
             ),
             (command::CopySavedText::NAME, json!(["recording"])),
             (command::SaveTextFile::NAME, json!({"recordingId":1})),
+            #[cfg(native_capture)]
             (command::SaveReview::NAME, json!({"proof":null})),
             #[cfg(native_capture)]
             (
@@ -403,6 +410,7 @@ mod tests {
             .unwrap();
         let cases = [
             ("get_app_info", json!({})),
+            ("can_edit_review", json!({})),
             ("get_library", json!({})),
             ("get_segments", json!({"recordingId":"missing","offset":0})),
             ("import_audio", json!({})),
@@ -418,10 +426,12 @@ mod tests {
                 "get_error_marks",
                 json!({"recordingId":"missing","offset":0}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_error_mark",
                 json!({"mark":{"id":"mark","recording_id":"missing","recording_revision":1,"range":{"start":0,"end":16}}}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_error_marks",
                 json!({"batch":{"id":"batch","recording_id":"missing","recording_revision":1,"ranges":[{"start":0,"end":16}]}}),
@@ -435,6 +445,7 @@ mod tests {
                 "play_recording",
                 json!({"recordingId":"missing","revision":1,"range":{"start":0,"end":16}}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_review",
                 json!({"request":{"event_id":"event","segment_id":"missing","expected_revision":1,"action":{"kind":"judge","verdict":"no"}},"proof":null}),
