@@ -1,9 +1,8 @@
 use crate::{
     audio::{AudioLibrary, AudioWriter, StagedAudio, canonical_spec},
-    normalize::{EMPTY_ERROR, LENGTH_ERROR, Normalizer, channel_average, check_input, finite},
+    normalize::{EMPTY_ERROR, Normalizer, channel_average, check_input, finite},
 };
 use hound::{SampleFormat, WavReader};
-use seamone_core::capture::MAX_RECORDING_SECONDS;
 use std::{
     fs::File,
     io::{BufReader, ErrorKind, Read, Seek, SeekFrom},
@@ -19,8 +18,6 @@ use symphonia::core::{
     probe::Hint,
 };
 
-pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
-pub const SIZE_ERROR: &str = "가져올 음성 파일은 512MiB 이하여야 합니다.";
 const DAMAGED_AUDIO: &str = "오디오 데이터가 중간에서 잘렸거나 손상됐습니다.";
 
 pub fn display_name(source: &Path) -> String {
@@ -32,9 +29,6 @@ pub fn display_name(source: &Path) -> String {
 
 pub fn decode(library: &AudioLibrary, mut input: File) -> Result<StagedAudio, String> {
     let bytes = input.metadata().map_err(|e| e.to_string())?.len();
-    if bytes > MAX_FILE_BYTES {
-        return Err(SIZE_ERROR.into());
-    }
     input.rewind().map_err(|e| e.to_string())?;
     let mut prefix = [0; 12];
     input
@@ -60,9 +54,6 @@ fn decode_wav(input: File, output: &mut AudioWriter) -> Result<(), String> {
     let spec = wav.spec();
     let channels = usize::from(spec.channels);
     let rate = check_input(spec.sample_rate, channels)?;
-    if u64::from(wav.duration()) > u64::from(spec.sample_rate) * u64::from(MAX_RECORDING_SECONDS) {
-        return Err(LENGTH_ERROR.into());
-    }
     if spec == canonical_spec() {
         for sample in wav.samples::<i16>() {
             output.write(sample.map_err(wav_error)?)?;
@@ -134,11 +125,6 @@ fn decode_compressed(input: File, output: &mut AudioWriter) -> Result<(), String
         });
     let mut untagged_last_packet =
         (params.codec == CODEC_TYPE_MP3 && expected_ticks.is_none()).then(Vec::new);
-    if let (Some(ticks), Some(time_base)) = (expected_ticks, params.time_base)
-        && time_base.calc_time(ticks).seconds > u64::from(MAX_RECORDING_SECONDS)
-    {
-        return Err(LENGTH_ERROR.into());
-    }
     let mut decoder = symphonia::default::get_codecs()
         .make(params, &DecoderOptions { verify: true })
         .map_err(|e| format!("지원하지 않거나 손상된 오디오 코덱입니다. {e}"))?;

@@ -1,9 +1,6 @@
 //! App-owned canonical PCM, with exact bounded range reads for the review player.
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
-use seamone_core::{
-    capture::MAX_RECORDING_SECONDS,
-    review::{SAMPLE_RATE, SampleRange},
-};
+use seamone_core::review::SampleRange;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -11,7 +8,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const MAX_RECORDING_SAMPLES: u64 = SAMPLE_RATE * MAX_RECORDING_SECONDS as u64;
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
+pub type TranscriptionAudio = WavReader<std::io::BufReader<File>>;
+
+/// Canonical 44-byte RIFF/WAVE header; the stored RIFF length excludes its first eight bytes.
+pub const MAX_WAV_SAMPLES: u64 = (u32::MAX as u64 - 36) / 2;
+const WAV_SIZE_ERROR: &str = "음성이 WAV 파일 형식의 저장 한도를 넘었습니다.";
 
 #[derive(Clone)]
 pub struct AudioLibrary {
@@ -91,12 +100,22 @@ impl AudioLibrary {
             not(any(target_os = "android", target_os = "ios"))
         )
     ))]
-    pub fn read_all(&self, id: &str) -> Result<Vec<f32>, String> {
-        let mut reader = WavReader::open(self.existing_path(id)?).map_err(|e| e.to_string())?;
+    pub fn transcription_audio(
+        &self,
+        id: &str,
+        samples: u64,
+    ) -> Result<TranscriptionAudio, String> {
+        let reader = WavReader::open(self.existing_path(id)?).map_err(|e| e.to_string())?;
         check_spec(reader.spec())?;
-        if u64::from(reader.duration()) > MAX_RECORDING_SAMPLES {
-            return Err("녹음이 허용 길이를 넘었습니다.".into());
+        if samples == 0 || u64::from(reader.duration()) != samples {
+            return Err("녹음 길이가 바뀌었습니다.".into());
         }
+        Ok(reader)
+    }
+
+    #[cfg(test)]
+    pub fn read_all(&self, id: &str, samples: u64) -> Result<Vec<f32>, String> {
+        let mut reader = self.transcription_audio(id, samples)?;
         reader
             .samples::<i16>()
             .map(|s| {
@@ -160,8 +179,8 @@ impl AudioWriter {
     }
 
     pub fn write(&mut self, sample: i16) -> Result<(), String> {
-        if self.samples >= MAX_RECORDING_SAMPLES {
-            return Err(crate::normalize::LENGTH_ERROR.into());
+        if self.samples >= MAX_WAV_SAMPLES {
+            return Err(WAV_SIZE_ERROR.into());
         }
         self.wav
             .write_sample(sample)

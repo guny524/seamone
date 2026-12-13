@@ -54,6 +54,15 @@ mod audio_input_tests;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod capture;
 mod inference;
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
+mod meeting;
 mod normalize;
 mod playback_evidence;
 mod store;
@@ -315,7 +324,7 @@ impl LibraryService {
             can_commit,
         )
     }
-    /// Copies a document-provider stream to a bounded, seekable file owned by the library.
+    /// Copies a document-provider stream in bounded memory to a seekable file owned by the library.
     /// # Errors
     /// 스트림 복사, 크기와 길이 검사, 디코딩, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
     pub fn import_stream(
@@ -326,11 +335,21 @@ impl LibraryService {
     ) -> Result<RecordingInfo, String> {
         let _foreground = self.background.foreground.enter();
         let library = self.store()?.audio.clone();
-        let mut input = input.take(audio_ingest::MAX_FILE_BYTES + 1);
         let mut scratch = library.scratch_file()?;
-        let bytes = std::io::copy(&mut input, &mut scratch).map_err(|e| e.to_string())?;
-        if bytes > audio_ingest::MAX_FILE_BYTES {
-            return Err(audio_ingest::SIZE_ERROR.into());
+        let mut input = input;
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            if !can_commit() {
+                return Err("음성 가져오기가 취소됐습니다.".into());
+            }
+            let read = match input.read(&mut buffer) {
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                result => result.map_err(|e| e.to_string())?,
+            };
+            if read == 0 {
+                break;
+            }
+            std::io::Write::write_all(&mut scratch, &buffer[..read]).map_err(|e| e.to_string())?;
         }
         self.import_file(name, scratch, can_commit)
     }

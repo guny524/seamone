@@ -145,8 +145,8 @@ try {
     await expect(page.getByRole('button', {name:'마이크 녹음.wav'})).toHaveCount(0);
 
     await start.click();
-    await page.evaluate(() => { window.__REVIEW_TEST__.microphone = {state:'recording', session_id:'microphone-session', elapsed_seconds:12}; });
-    await expect(page.getByText('녹음 중 00:12 / 30:00')).toBeVisible();
+    await page.evaluate(() => { window.__REVIEW_TEST__.microphone = {state:'recording', session_id:'microphone-session', elapsed_seconds:7212}; });
+    await expect(page.getByText('녹음 중 02:00:12')).toBeVisible();
     await page.evaluate(() => { window.__REVIEW_TEST__.microphone = {state:'interrupted', session_id:'microphone-session', elapsed_seconds:12, reason:'마이크 연결이 끊겼습니다.'}; });
     await expect(page.getByText(/마이크 연결이 끊겼습니다.*저장하거나 취소한 뒤 창을 닫을 수 있습니다/)).toBeVisible();
     await page.evaluate(() => { window.__REVIEW_TEST__.failMicSave = true; });
@@ -163,7 +163,7 @@ try {
     await start.click();
     await expect(cancel).toBeEnabled();
     await page.evaluate(() => { window.__REVIEW_TEST__.microphone = {state:'limit_reached', session_id:'microphone-session'}; });
-    await expect(page.getByText(/30분 제한에 도달했습니다/)).toBeVisible();
+    await expect(page.getByText(/WAV 파일 형식의 저장 한도에 도달했습니다/)).toBeVisible();
     await cancel.click();
     await expect(page.getByText('녹음을 취소하는 중입니다.')).toBeVisible();
     await page.evaluate(() => window.__REVIEW_TEST__.releaseMicFinish());

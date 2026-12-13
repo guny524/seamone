@@ -1,9 +1,4 @@
 use crate::LibraryService;
-#[cfg(all(
-    feature = "desktop-whisper",
-    not(any(target_os = "android", target_os = "ios"))
-))]
-use seamone_asr::Transcriber;
 use seamone_core::review::Segment;
 use std::path::Path;
 
@@ -40,10 +35,8 @@ pub fn transcribe(state: &LibraryService, id: &str) -> Result<Vec<Segment>, Stri
         let path = state.store()?.setting("whisper_model")?.ok_or("먼저 'Whisper 모델 선택'에서 공식 ggml-small.bin을 고르세요. 앱은 모델을 내려받지 않습니다.")?;
         let mut engine =
             seamone_asr::WhisperTranscriber::load(Path::new(&path)).map_err(|e| e.to_string())?;
-        let (info, audio) = state.store()?.prepare_transcription(id)?;
-        let segments = engine
-            .transcribe(&audio, Some("ko"))
-            .map_err(|e| e.to_string())?;
+        let (info, source) = state.store()?.transcription_source(id)?;
+        let segments = crate::meeting::transcribe(&mut engine, source, info.samples)?;
         state
             .store()?
             .commit_transcription(&info, segments, "whisper-rs 0.16", SMALL_SHA256)

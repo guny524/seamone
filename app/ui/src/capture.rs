@@ -1,7 +1,7 @@
 use crate::api;
 use leptos::{prelude::*, task::spawn_local};
 use seamone_core::{
-    capture::{MAX_RECORDING_SECONDS, Status},
+    capture::Status,
     ipc::{EmptyArgs, FinishRecordingArgs, command},
     review::RecordingInfo,
 };
@@ -197,16 +197,16 @@ pub(crate) fn MicrophonePanel(
                     Action::None => match microphone.status.get() {
                         Status::Starting { .. } => "마이크 입력을 기다리는 중입니다.".into(),
                         Status::Recording { elapsed_seconds, .. } => format!(
-                            "녹음 중 {:02}:{:02} / {:02}:00",
-                            elapsed_seconds / 60, elapsed_seconds % 60, MAX_RECORDING_SECONDS / 60,
+                            "녹음 중 {:02}:{:02}:{:02}",
+                            elapsed_seconds / 3_600, elapsed_seconds / 60 % 60, elapsed_seconds % 60,
                         ),
-                        Status::LimitReached { .. } => "30분 제한에 도달했습니다. 녹음을 저장하거나 취소한 뒤 창을 닫을 수 있습니다.".into(),
+                        Status::LimitReached { .. } => "WAV 파일 형식의 저장 한도에 도달했습니다. 녹음을 저장하거나 취소한 뒤 창을 닫을 수 있습니다.".into(),
                         Status::Interrupted { elapsed_seconds, reason, .. } => format!(
                             "{reason} 받은 음성 {:02}:{:02}. 녹음을 저장하거나 취소한 뒤 창을 닫을 수 있습니다.",
                             elapsed_seconds / 60, elapsed_seconds % 60,
                         ),
                         Status::Finishing { .. } => "녹음을 마무리하는 중입니다.".into(),
-                        _ => "기본 마이크로 최대 30분까지 녹음합니다.".into(),
+                        _ => "기본 마이크를 사용합니다.".into(),
                     }
                 }}</p>
                 <Show when=move || matches!(microphone.status.get(), Status::Failed { .. })>

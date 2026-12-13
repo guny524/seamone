@@ -1,10 +1,9 @@
 //! Streaming mono resampling to the library's fixed PCM16 rate.
 use num_traits::ToPrimitive;
-use seamone_core::{capture::MAX_RECORDING_SECONDS, review::SAMPLE_RATE};
+use seamone_core::review::SAMPLE_RATE;
 use std::{collections::VecDeque, f64::consts::PI};
 
 const PHASES: u16 = 128;
-pub const LENGTH_ERROR: &str = "음성 길이는 30분 이하여야 합니다.";
 pub const EMPTY_ERROR: &str = "저장할 음성이 없습니다.";
 
 #[derive(Clone, Copy)]
@@ -80,9 +79,6 @@ impl Normalizer {
         mono: f64,
         mut write: impl FnMut(i16) -> Result<(), String>,
     ) -> Result<(), String> {
-        if self.frames >= u64::from(self.rate.hz()) * u64::from(MAX_RECORDING_SECONDS) {
-            return Err(LENGTH_ERROR.into());
-        }
         self.frames += 1;
         let mono = finite(mono);
         if let Some(filter) = &mut self.filter {

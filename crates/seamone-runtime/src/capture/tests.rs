@@ -23,7 +23,7 @@ fn synthetic_input(active: Arc<AtomicBool>) -> Input<SyntheticStream> {
 }
 
 #[test]
-fn duration_limit_releases_input_and_retains_only_samples_up_to_the_limit() {
+fn wav_capacity_releases_input_and_keeps_the_recorded_prefix() {
     let root = fixture();
     let store = Store::open(root.path()).unwrap();
     let control = Arc::new(Control::new());
@@ -35,7 +35,7 @@ fn duration_limit_releases_input_and_retains_only_samples_up_to_the_limit() {
     for _ in 0..100 {
         producer.push(0.75).unwrap();
     }
-    let mut staged = record(&store.audio, &control, 1, |_| {
+    let mut staged = record(&store.audio, &control, SAMPLE_RATE, |_| {
         Ok(Some(Input {
             stream: SyntheticStream(Arc::clone(&active)),
             rate: check_input(16_000, 1).unwrap(),
@@ -67,7 +67,7 @@ fn saving_drains_the_samples_accepted_while_releasing_the_input_stream() {
     let root = fixture();
     let store = Store::open(root.path()).unwrap();
     let control = Arc::new(Control::new());
-    let mut audio = record(&store.audio, &control, 1, |control| {
+    let mut audio = record(&store.audio, &control, SAMPLE_RATE, |control| {
         let (mut producer, consumer) = RingBuffer::new(8);
         producer.push(0.5).unwrap();
         control.request.store(SAVE, Ordering::Release);

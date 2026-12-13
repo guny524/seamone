@@ -1,5 +1,5 @@
 use crate::{
-    audio::{MAX_RECORDING_SAMPLES, canonical_spec},
+    audio::canonical_spec,
     audio_ingest,
     normalize::{Normalizer, check_input},
     store::Store,
@@ -192,19 +192,10 @@ fn bad_audio_and_uncommitted_saves_leave_no_library_files_or_rows() {
         .unwrap();
     let corrupt = root.path().join("unknown.mp3");
     fs::write(&corrupt, b"this is not an audio file").unwrap();
-    let long = root.path().join("long.wav");
     let mut header = fs::read(&empty).unwrap();
-    let data_bytes = u32::try_from((MAX_RECORDING_SAMPLES + 1) * 2).unwrap();
+    let data_bytes = 32_000_u32;
     header[4..8].copy_from_slice(&(data_bytes + 36).to_le_bytes());
     header[40..44].copy_from_slice(&data_bytes.to_le_bytes());
-    fs::write(&long, &header).unwrap();
-    let file = fs::OpenOptions::new().write(true).open(&long).unwrap();
-    file.set_len(u64::from(data_bytes) + 44).unwrap();
-    let large = root.path().join("large.wav");
-    fs::File::create(&large)
-        .unwrap()
-        .set_len(audio_ingest::MAX_FILE_BYTES + 1)
-        .unwrap();
     let truncated = root.path().join("truncated.wav");
     fs::write(&truncated, &header).unwrap();
     let truncated_mp3 = root.path().join("truncated.mp3");
@@ -217,8 +208,6 @@ fn bad_audio_and_uncommitted_saves_leave_no_library_files_or_rows() {
     for (path, reason) in [
         (empty.clone(), "음성이 없습니다"),
         (corrupt, "지원하지 않는 형식"),
-        (long, "30분"),
-        (large, "512MiB"),
         (truncated, "잘렸습니다"),
         (truncated_mp3, "잘렸거나 손상"),
         (truncated_m4a, "잘렸거나 손상"),
@@ -259,4 +248,27 @@ fn bad_audio_and_uncommitted_saves_leave_no_library_files_or_rows() {
         .unwrap();
     let saved = store.import(&valid).unwrap();
     assert_eq!(wav_samples(&store, &saved.id), [123]);
+}
+
+#[test]
+fn seekable_wav_with_padding_over_the_old_file_size_limit_is_accepted() {
+    let root = fixture();
+    let path = root.path().join("padded.wav");
+    let mut file = fs::File::create(&path).unwrap();
+    let mut writer = WavWriter::new(&mut file, canonical_spec()).unwrap();
+    writer.write_sample(512_i16).unwrap();
+    writer.finalize().unwrap();
+    let padding = 512_u32 * 1024 * 1024;
+    file.seek(SeekFrom::End(0)).unwrap();
+    file.write_all(b"JUNK").unwrap();
+    file.write_all(&padding.to_le_bytes()).unwrap();
+    let size = 54 + padding;
+    file.set_len(u64::from(size)).unwrap();
+    file.seek(SeekFrom::Start(4)).unwrap();
+    file.write_all(&(size - 8).to_le_bytes()).unwrap();
+    let mut store = Store::open(&root.path().join("library")).unwrap();
+    let imported = store.import(&path).unwrap();
+    assert_eq!(imported.samples, 1);
+    let (_, wave) = store.prepare_transcription(&imported.id).unwrap();
+    assert_eq!(wave, [0.015_625]);
 }

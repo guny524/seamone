@@ -1,6 +1,6 @@
 //! The input thread owns the stream from open through release. IPC only handles session state.
 use crate::{
-    audio::{AudioLibrary, AudioWriter, StagedAudio},
+    audio::{AudioLibrary, AudioWriter, MAX_WAV_SAMPLES, StagedAudio},
     normalize::{InputRate, Normalizer, channel_average, check_input, finite},
     training::ForegroundGuard,
 };
@@ -10,7 +10,7 @@ use cpal::{
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 use seamone_core::{
-    capture::{MAX_RECORDING_SECONDS, Status},
+    capture::Status,
     review::{RecordingInfo, SAMPLE_RATE},
 };
 use std::{
@@ -187,7 +187,7 @@ impl Recorder {
         let thread = thread::Builder::new()
             .name("seamone-input".into())
             .spawn(move || {
-                let result = record(&library, &worker, MAX_RECORDING_SECONDS, open);
+                let result = record(&library, &worker, MAX_WAV_SAMPLES, open);
                 drop(foreground);
                 if let Err(message) = &result {
                     worker.set_status(Status::Failed {
@@ -266,8 +266,7 @@ impl Recorder {
             {
                 control.set_status(Status::Interrupted {
                     session_id: id.into(),
-                    elapsed_seconds: u32::try_from(audio.samples / SAMPLE_RATE)
-                        .unwrap_or(MAX_RECORDING_SECONDS),
+                    elapsed_seconds: u32::try_from(audio.samples / SAMPLE_RATE).unwrap_or(u32::MAX),
                     reason: format!(
                         "보관함에 녹음을 저장하지 못했습니다. 다시 저장하거나 취소하세요. {error}"
                     ),
@@ -336,7 +335,7 @@ struct Input<S> {
 fn record<S>(
     library: &AudioLibrary,
     control: &Arc<Control>,
-    max_seconds: u32,
+    max_samples: u64,
     open: impl FnOnce(Arc<Control>) -> Result<Option<Input<S>>, String>,
 ) -> Result<Option<StagedAudio>, String> {
     if control.discarded() {
@@ -356,12 +355,9 @@ fn record<S>(
     let started = Instant::now();
     let mut last_input = started;
     let mut frames = 0;
-    let limit = u64::from(rate.hz()) * u64::from(max_seconds);
+    let limit = input_frame_limit(max_samples, rate.hz());
     let mut interruption = None;
-    while control.request.load(Ordering::Acquire) == RUNNING
-        && frames < limit
-        && started.elapsed() < Duration::from_secs(u64::from(max_seconds))
-    {
+    while control.request.load(Ordering::Acquire) == RUNNING && frames < limit {
         if let Some(reason) = control.input_fault() {
             interruption = Some(reason);
             break;
@@ -382,7 +378,7 @@ fn record<S>(
             }
             frames += count;
             control.seconds.store(
-                u32::try_from(frames / u64::from(rate.hz())).unwrap_or(MAX_RECORDING_SECONDS),
+                u32::try_from(frames / u64::from(rate.hz())).unwrap_or(u32::MAX),
                 Ordering::Relaxed,
             );
             last_input = Instant::now();
@@ -420,8 +416,7 @@ fn record<S>(
         let status = match interruption.or((request == PAUSE_TO_CLOSE).then_some(CLOSE_PAUSED)) {
             Some(reason) => Status::Interrupted {
                 session_id,
-                elapsed_seconds: u32::try_from(frames / u64::from(rate.hz()))
-                    .unwrap_or(MAX_RECORDING_SECONDS),
+                elapsed_seconds: u32::try_from(frames / u64::from(rate.hz())).unwrap_or(u32::MAX),
                 reason: reason.into(),
             },
             None => Status::LimitReached { session_id },
@@ -487,6 +482,10 @@ fn open_native_input(control: Arc<Control>) -> Result<Option<Input<NativeStream>
     }))
 }
 
+fn input_frame_limit(samples: u64, input_rate: u32) -> u64 {
+    samples * u64::from(input_rate) / SAMPLE_RATE
+}
+
 fn input_stream<T: Sample + SizedSample>(
     device: &Device,
     config: &StreamConfig,
@@ -498,7 +497,7 @@ where
 {
     let channels = usize::from(config.channels);
     let channel_count = config.channels;
-    let limit = u64::from(config.sample_rate.0) * u64::from(MAX_RECORDING_SECONDS);
+    let limit = input_frame_limit(MAX_WAV_SAMPLES, config.sample_rate.0);
     let faults = Arc::clone(&control);
     let mut frames = 0;
     device.build_input_stream(

@@ -174,10 +174,8 @@ impl Store {
         engine_name: &str,
         model: &str,
     ) -> Result<Vec<Segment>, String> {
-        let (info, audio) = self.prepare_transcription(id)?;
-        let segments = engine
-            .transcribe(&audio, Some("ko"))
-            .map_err(|e| e.to_string())?;
+        let (info, source) = self.transcription_source(id)?;
+        let segments = crate::meeting::transcribe(engine, source, info.samples)?;
         self.commit_transcription(&info, segments, engine_name, model)
     }
 
@@ -189,7 +187,7 @@ impl Store {
             not(any(target_os = "android", target_os = "ios"))
         )
     ))]
-    pub fn prepare_transcription(&self, id: &str) -> Result<(RecordingInfo, Vec<f32>), String> {
+    pub fn transcription_info(&self, id: &str) -> Result<RecordingInfo, String> {
         let info = self.recording(id)?;
         let state: String = self
             .db
@@ -202,7 +200,31 @@ impl Store {
         if state != "pending" {
             return Err("이미 받아쓴 녹음입니다. 기존 수정본을 그대로 사용하세요.".into());
         }
-        Ok((info, self.audio.read_all(id)?))
+        Ok(info)
+    }
+
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        all(
+            feature = "desktop-whisper",
+            not(any(target_os = "android", target_os = "ios"))
+        )
+    ))]
+    pub fn transcription_source(
+        &self,
+        id: &str,
+    ) -> Result<(RecordingInfo, crate::audio::TranscriptionAudio), String> {
+        let info = self.transcription_info(id)?;
+        let source = self.audio.transcription_audio(id, info.samples)?;
+        Ok((info, source))
+    }
+
+    #[cfg(test)]
+    pub fn prepare_transcription(&self, id: &str) -> Result<(RecordingInfo, Vec<f32>), String> {
+        let info = self.transcription_info(id)?;
+        let audio = self.audio.read_all(id, info.samples)?;
+        Ok((info, audio))
     }
 
     #[cfg(any(
