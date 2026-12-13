@@ -1,6 +1,6 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
-- 마지막 갱신: 2026-12-02 18:43 KST
+- 마지막 갱신: 2026-12-14 02:00 KST
 - 다른 세션이 남긴 전달: 없음
 
 ## 1. 프로젝트 맥락
@@ -26,6 +26,9 @@
 - 2026-11-19 "어쨌든 모르겠고 이제 나한테 물어보지 말고 지금 너 /conversation-rag 보면은 예전에 너 스스로 모델 바꿔서 한 거 있거든. 그러니까 지금은 페이블 5.2로 플랜 세울 때 동안 페이블 5.2 엑스트라 하이로 가고, 그 이후부터는 소넷 맥스로 너가 스스로 바꿔서 계속 진행을 해."
 
 ## 3. 운영 방침
+- 2026-12-13 교차 리뷰와 4시간 주기(PD18). Claude가 쓴 PR은 dot이, dot이 쓴 PR은 Claude가 리뷰해서 머지한다. 4시간마다 두 레포(seamone, suzukuri-dragon-port)의 코드와 열린 이슈를 검토해 검증 가능한 결함이면 중복을 확인하고 이슈 → 수정 PR → 교차 리뷰로 잇는다
+  - Claude 쪽은 기존 "둥드 복구 루프 (4시간)" 하나가 두 레포를 함께 돈다. 두 번째 루프는 만들지 않는다(사용자)
+  - 2026-12-13 기준 마지막 `develop` 머지는 #57(12-03)이고 열린 PR은 12개다. 머지가 멈춘 이유는 레포에 기록이 없다
 - 2026-12-02 현재 Codex 세션이 conductor와 작업자를 함께 맡았다. 사용자 지시 “나 퇴근 할거니까 21시반을 마지막으로 돌고 멈춰”에 따라 21:30 KST를 마지막 작업 회차로 정했다. 2026-12-03 목요일 09:05 KST에는 Claude 구독 한도를 확인한 뒤 별도 Claude Opus max 검토를 한 번 실행한다
 - 2026-12-02 배포 지시 “아니 github artifact 말고 완성되면 release 등록을 해야지”. 완성된 설치본은 GitHub Releases에 올린다. GitHub Actions Artifacts는 빌드와 시험에 쓴다
 - 2026-11-30 지시 “$overnight-autopilot 2시간 마다 한번씩 worker 는 너 1개이고 검토자는 opus 5.5 xhigh, 오늘 저녁 19시까지 돌아”

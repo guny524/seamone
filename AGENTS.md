@@ -23,6 +23,10 @@
 - research 삭제는 cache.remove_inside, .part 파일 공개는 cache.publish_partial 한 입구로 모은다, HF cache 삭제, rename과 위치 인자 하나인 replace, Make recipe의 rm과 eval/exec/compile을 검사한다, 문자열 replace는 허용한다, subprocess와 os 실행 허용 범위는 README의 미결정 정책을 따른다, 시험 코드에 직접 삭제 예외는 없다
 - CI의 기준 선택은 guard-base reusable workflow 한 벌로 한다, 머지 전에는 보호 파일의 별도 검토만 자동 실행한다, CI와 동결 검사 및 자동 개발 패키지는 develop으로 실제 머지된 PR에서 통합 커밋을 검사한다, 첫 parent를 비교 기준으로 쓰고 통합 커밋에서 승인된 정책을 읽는다, main push와 수동 패키징은 별도다, base 검사에는 통합 커밋을 넣고 보호 파일 차이는 merge-base부터 head까지 본다, 필수 check는 별도 pull_request_target workflow의 guard-rules-review-trusted이며 head 코드를 실행하지 않는다
 
+# 2. 리뷰와 머지
+
+- Claude가 쓴 PR은 dot(Codex)이, dot이 쓴 PR은 Claude가 리뷰해서 `develop`에 머지한다, 자기가 쓴 PR은 자기가 머지하지 않는다, 이슈 하나에 PR이 여러 개일 수 있다, 새 브랜치 접두어는 Claude `claude/`, dot `dot/`이다, 4시간마다 코드와 열린 이슈를 검토해 결함이면 이슈와 수정 PR을 만든다, 결정과 원문은 `project_manage/project_decision.md` PD18
+
 # 출처
 
 - [pstack correct](https://github.com/cursor/plugins/tree/main/pstack/skills/correct): 문서보다 구조와 타입, 검사로 반복 실수를 막고 실제 실패와 정상 대조로 검사를 확인하는 기준
