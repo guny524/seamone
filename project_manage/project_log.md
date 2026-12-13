@@ -538,3 +538,10 @@
 ## 2026-12-10 15:08 KST 다국어 전사 모델 비교 결과
 
 - 연구용 교사는 Qwen3-ASR 1.7B, 모바일 속도·품질 비교 기준은 Whisper Small과 Qwen 0.6B로 정리했다. Cohere Transcribe 2는 지원하는 7개 목표 언어에서 비교한다. 제품 모델 선정에 필요한 기기별 측정은 열어 뒀다. [다섯 평가 항목과 남은 실기기 시험](0003-2026_11_19-asr_engine_speed/issue_board.md#9-1-다국어-교사와-휴대폰-학생-모델-비교)
+
+## 2026-12-14 02:30 KST 기다리던 PR 일괄 머지 (작성: Claude)
+
+- 사용자 지시(PD19 원문, 2026-12-13): 머지를 기다리던 PR을 일단 다 머지한다. 보호 파일을 바꾸지 않는 #13, #17, #19, #20, #44, #58을 통합 브랜치 하나에 번호 순 merge 커밋으로 모았다. 원래 PR의 커밋이 그대로 들어가 develop에 머지되면 원래 PR들이 merged로 표시된다
+- #17은 주석 목록과 research 삭제 검사가 생기기 전에 만들어져 통합 뒤 `check-comments`와 `check-research-deletions`에 걸렸다. 잠금 파일 설명은 docstring으로 옮기고, timing 공개 실패 시험은 `Path.replace` 대신 `cache.publish_partial` 입구를 바꿔 같은 상황을 만든다
+- 로컬 검사: `make check-architecture`, `check-lint-policy`, `lint-format`, `lint-runtime-minimal`, `lint-workspace-code`, `lint-wasm-code`, `test`(UI fixture 포함), `make -C research test`(ruff와 117개 시험) 모두 통과. research 시험은 network namespace 대신 `UV_OFFLINE=1 HF_HUB_OFFLINE=1`로 돌렸다
+- 넣지 않은 PR: #8(내용이 이미 develop에 있다), #11(11-27 이후 develop에서 화면 타입 이름이 바뀌어 다섯 파일 17곳이 충돌, 작성자가 develop을 받아 다시 맞춰야 한다), 보호 파일을 바꾸는 #9, #14, #43, #46, #59(AGENTS.md 1절대로 사람이 확인)
