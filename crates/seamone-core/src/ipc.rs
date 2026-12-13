@@ -128,6 +128,7 @@ macro_rules! with_ipc_commands {
         $consumer! {
             shared {
                 GetAppInfo => get_app_info: EmptyArgs, AppInfo;
+                CanEditReview => can_edit_review: EmptyArgs, bool;
                 GetLibrary => get_library: EmptyArgs, LibraryPage;
                 GetSegments => get_segments: RecordingPageArgs, SegmentPage;
                 ImportAudio => import_audio: EmptyArgs, Option<RecordingInfo>;
@@ -135,13 +136,10 @@ macro_rules! with_ipc_commands {
                 TranscribeRecording => transcribe_recording: RecordingArgs, Vec<Segment>;
                 SelectModel => select_model: EmptyArgs, bool;
                 GetErrorMarks => get_error_marks: RecordingPageArgs, ErrorMarkPage;
-                SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
-                SaveErrorMarks => save_error_marks: SaveErrorMarksArgs, ();
                 DismissInfo => dismiss_info: EmptyArgs, ();
                 ExportText => export_text: RecordingArgs, String;
                 CopySavedText => copy_saved_text: RecordingArgs, ();
                 SaveTextFile => save_text_file: RecordingArgs, bool;
-                SaveReview => save_review: SaveReview, Segment;
                 GetPlayback => get_playback: SegmentPlaybackArgs, PlaybackReply;
                 GetRecordingPlayback => get_recording_playback: RecordingPlaybackArgs, String;
                 ControlPlayback => control_playback: ControlPlaybackArgs, Status;
@@ -149,6 +147,9 @@ macro_rules! with_ipc_commands {
                 PlayRecording => play_recording: RecordingPlaybackArgs, Status;
             }
             desktop_capture {
+                SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
+                SaveErrorMarks => save_error_marks: SaveErrorMarksArgs, ();
+                SaveReview => save_review: SaveReview, Segment;
                 StartRecording => start_recording: EmptyArgs, $crate::capture::Status;
                 FinishRecording => finish_recording: FinishRecordingArgs, Option<RecordingInfo>;
             }

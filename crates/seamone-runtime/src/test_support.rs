@@ -9,6 +9,8 @@ use std::path::Path;
 pub fn open(root: &Path) -> Result<LibraryService, String> {
     let service = LibraryService {
         listening: crate::playback_evidence::Playbacks::fake(),
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        mobile_preview: None,
         ..LibraryService::open(root)?
     };
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

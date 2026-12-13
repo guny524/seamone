@@ -9,6 +9,7 @@ extern crate alloc;
 
 pub mod capture;
 pub mod error_marks;
+pub mod handoff;
 pub mod ipc;
 pub mod playback;
 pub mod review;
