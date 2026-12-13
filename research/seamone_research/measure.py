@@ -74,10 +74,12 @@ def batched(items: Sequence[Utterance], size: int) -> Iterator[Sequence[Utteranc
 
 @contextmanager
 def _model_writer(model: str) -> Iterator[None]:
-    """같은 모델의 가설·설정·timing을 한 프로세스만 바꾼다."""
+    """같은 모델의 가설·설정·timing을 한 프로세스만 바꾼다.
+
+    잠금 파일은 지우거나 바꿔 넣지 않는다. 그러면 다른 writer가 잡은 inode와 갈라진다.
+    """
     path = hypothesis_dir(model) / ".measure.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Replace/delete would move the lock away from the inode other writers use.
     with path.open("a", encoding="utf-8") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

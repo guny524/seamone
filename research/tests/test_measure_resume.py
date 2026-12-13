@@ -1,12 +1,11 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Event
 
 import numpy as np
 import pytest
 
-from seamone_research import measure, paths
+from seamone_research import cache, measure, paths
 from seamone_research.data import Utterance
 from seamone_research.hypotheses import encode_row, read_hypotheses
 from seamone_research.models import MODEL_SPECS
@@ -132,18 +131,18 @@ def test_timing_publish_preserves_existing_file_on_failed_replace(monkeypatch, t
     path.parent.mkdir(parents=True)
     previous = b'[{"set":"previous"}]\n'
     path.write_bytes(previous)
-    original_replace = Path.replace
+    original_publish = cache.publish_partial
 
-    def replace_timing(source, destination):
-        if destination == path:
+    def publish_timing(partial, target):
+        if target == path:
             with pytest.raises(RuntimeError, match="측정 중"):
                 run(1, MODEL, OTHER_SET)
             message = "simulated timing publish failure"
             raise OSError(message)
-        return original_replace(source, destination)
+        return original_publish(partial, target)
 
     with monkeypatch.context() as patch:
-        patch.setattr(Path, "replace", replace_timing)
+        patch.setattr(cache, "publish_partial", publish_timing)
         with pytest.raises(OSError, match="timing publish failure"):
             measure.measure_model(MODEL, [SET], {SET: 1}, None, None)
 
