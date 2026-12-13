@@ -8,21 +8,18 @@ export TAURI_CLI_VERSION TRUNK_VERSION
 override TAURI_APP_PATH := $(CURDIR)/app/src-tauri
 export TAURI_APP_PATH
 
-# `make build TAURI_BUILD_ARGS="--bundles dmg"` 처럼 cargo tauri build 에 인자를 더한다.
 CARGO_FEATURES ?=
 PYTHON ?= $(if $(filter Windows_NT,$(OS)),python,python3)
 TEST_PATTERN ?=
-CARGO_FEATURE_ARGS = $(if $(CARGO_FEATURES),--features $(CARGO_FEATURES))
 # workspace 전체에서 feature를 직접 켜면 host -> runtime 전달 누락이 가려진다.
 WORKSPACE_FEATURE_ARGS = $(if $(CARGO_FEATURES),--features $(patsubst desktop-whisper,seamone/desktop-whisper,$(CARGO_FEATURES)))
-TAURI_BUILD_ARGS ?=
 
 # 앱 껍데기 crate 는 컴파일할 때 화면 산출물 폴더가 있어야 한다, lint 와 test 는 화면을 빌드하지 않으므로 빈 폴더만 만든다.
 UI_DIST = app/ui/dist
 
 .PHONY: check-comments check-lint-policy lint-native-code lint-ios-code lint-code lint-runtime-minimal lint-workspace-code lint-wasm-code lint-format
 
-.PHONY: install install-ci-tools fmt lint lint-native lint-ios check-imports check-runtime-api check-unsafe check-review-writes check-research-deletions check-architecture check-domain check-lint-exceptions test build dev clean
+.PHONY: install install-ci-tools fmt lint lint-native lint-ios check-imports check-runtime-api check-unsafe check-review-writes check-research-deletions check-architecture check-domain check-lint-exceptions test clean
 
 install:
 	rustup toolchain install
@@ -121,6 +118,13 @@ test:
 	cargo test --workspace $(WORKSPACE_FEATURE_ARGS) $(TEST_PATTERN)
 	$(MAKE) test-ui-fixture
 
+.PHONY: lint-fl-round test-fl-round
+lint-fl-round:
+	cargo clippy --locked -p seamone-fl-contract -p seamone-client -p seamone-server --all-targets -- -D warnings
+
+test-fl-round:
+	cargo test --locked -p seamone-fl-contract -p seamone-client -p seamone-server
+
 .PHONY: test-runtime-doc
 test-runtime-doc:
 	cargo test --locked -p seamone-runtime --doc
@@ -129,11 +133,8 @@ test-runtime-doc:
 check-macos-dmg:
 	$(PYTHON) scripts/check_macos_dmg.py "$(DMG_DIR)" --arch "$(MACOS_ARCH)" $(if $(filter desktop-whisper,$(CARGO_FEATURES)),--whisper)
 
-build: check-imports
-	cargo tauri build $(CARGO_FEATURE_ARGS) $(TAURI_BUILD_ARGS)
-
-dev: check-imports
-	cargo tauri dev $(CARGO_FEATURE_ARGS)
+include desktop/Makefile
+include phone/Makefile
 
 clean:
 	cargo clean

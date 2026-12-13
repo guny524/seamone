@@ -123,6 +123,36 @@ class LintExecution(unittest.TestCase):
             with self.subTest(step=step):
                 self.assertFalse(make_step(step))
 
+    def test_app_packaging_targets_select_the_checked_host_and_preserve_platform_flags(self):
+        expected = {
+            'build': ['cargo tauri build --features desktop-whisper --bundles dmg'],
+            'phone-android-build': [
+                'cargo tauri android init --ci --skip-targets-install',
+                'cargo tauri android build --debug --apk --target aarch64',
+            ],
+            'phone-ios-build': [
+                'cargo tauri ios init --ci --skip-targets-install',
+                'cargo tauri ios build --debug --target aarch64-sim --no-sign',
+            ],
+        }
+        for target, commands in expected.items():
+            with self.subTest(target=target):
+                plan = subprocess.check_output(
+                    ['make', '--no-print-directory', '-n', target,
+                     'CARGO_FEATURES=desktop-whisper', 'TAURI_BUILD_ARGS=--bundles dmg'],
+                    cwd=ROOT, text=True,
+                ).splitlines()
+                self.assertTrue(plan[0].endswith(' scripts/check_crate_boundaries.py'), plan)
+                self.assertEqual([line.strip() for line in plan[1:]], commands)
+
+    def test_mobile_ci_uses_the_phone_packaging_targets(self):
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        jobs = dict(workflow_jobs(workflow))
+        for role in ('android', 'ios'):
+            with self.subTest(role=role):
+                self.assertIn(f'run: make phone-{role}-build', jobs[role])
+                self.assertNotIn(f'cargo tauri {role}', jobs[role])
+
     def test_ci_compiler_steps_remain_independent_after_failures(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         for job, required in (
@@ -150,7 +180,10 @@ class LintExecution(unittest.TestCase):
                                 ('lint-ios', 'policy')):
             with self.subTest(target=target, failure=failure), tempfile.TemporaryDirectory(dir=scratch) as directory:
                 root = Path(directory)
-                (root / 'Makefile').write_text((ROOT / 'Makefile').read_text())
+                for name in ('Makefile', 'desktop/Makefile', 'phone/Makefile'):
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text((ROOT / name).read_text())
                 for name, body in {
                     'python3': 'exit 1',
                     'node': 'exit 0',
