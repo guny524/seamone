@@ -8,6 +8,7 @@
 extern crate alloc;
 
 pub mod capture;
+pub mod cleanup_training;
 pub mod error_marks;
 pub mod ipc;
 pub mod playback;
