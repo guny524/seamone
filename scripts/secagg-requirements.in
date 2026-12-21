@@ -1,2 +1,3 @@
+cryptography==44.0.3
 flwr==1.23.0
 numpy==2.5.5

@@ -87,7 +87,7 @@ graph LR
 - 기기 안에서 저장한 변경분을 읽을 때마다 원본 음성과 어댑터의 해시, 녹음과 전사의 버전, 현재 검수 상태를 확인한다. 재시도 전 확정을 취소하거나 전사문을 고치면 이전 변경분은 사용할 수 없다. 다시 확인한 구간이 같은 가중치를 만들어도 새 버전에만 자격이 있다
 - 로컬에서 변경분을 넘기는 동안 다른 연결은 검수 상태를 쓸 수 없다. 이 구간에서는 기기 안의 짧은 처리만 한다
 - 기기와 서버는 `seamone-fl-contract`에서 같은 라운드 조건을 읽는다. 기준 모델과 어댑터 구조의 SHA-256, 라운드 번호, 계수 개수, 참가자 수와 마감 시각이 모두 일치해야 한다. 기기는 저장 전에 유한한 계수만 허용한다. 참여 시점과 보호 처리 직전에 크기와 기한을 확인한다. 서버는 마감을 확인한 라운드를 디스크에 기록해 시계가 뒤로 가도 다시 열지 않는다
-- `seamone-server`는 단일 서버의 전용 로컬 폴더에서 라운드별로 각 참가자에게 배정한 번호마다 한 건만 저장한다. 같은 내용으로 다시 제출하면 기존 접수를 알리고 다른 내용이면 거절한다. 인증과 계수 보호는 호출하는 쪽이 맡는다. 현재는 합성 정수 배열로 접수 절차를 시험하며 앱과 서버 사이의 전송과 보안 집계는 연결하지 않았다
+- `seamone-server`는 전용 로컬 폴더에 라운드별로 각 참가자에게 배정한 번호마다 한 건만 저장한다. 같은 내용으로 다시 제출하면 기존 접수를 알리고 다른 내용이면 거절한다. [공개 자료 시험](#3-7-공개-자료로-보안-집계-결과-확인)에서만 기기 서명과 Flower 보안 집계를 이 저장소에 연결한다. 앱은 변경분을 보내지 않는다
 
 ### 2-2. 음성 입력 IPC
 
@@ -195,6 +195,8 @@ SEAMONE_WHISPER_MODEL=/path/to/ggml-small.bin SEAMONE_TEST_WAV=/path/to/public-k
 ### 3-7. 공개 자료로 보안 집계 결과 확인
 - [Flower 1.23의 기기 모듈](https://flower.ai/docs/framework/1.23/en/ref-api/flwr.client.mod.secaggplus_mod.html)과 [서버의 SecAgg+ 절차](https://flower.ai/docs/framework/1.23/en/ref-api/flwr.server.workflow.SecAggPlusWorkflow.html)를 사용한다. 한 컴퓨터에서 [시험 프로그램](scripts/test_secagg.py)이 기기 역할의 프로세스 세 개와 서버 프로세스 한 개를 시작한다
 - [기기](client/secagg_trial.py)는 전용 파이프로 서버에 공개키, 암호화된 메시지, 마스킹한 벡터와 집계에 필요한 조각을 단계별로 보낸다. [전송 형식](scripts/secagg_trial.py)은 해당 단계의 필드만 허용한다. [서버](server/secagg_trial.py)는 세 기기에 같은 비중을 두고 평균을 구한다. 한 기기라도 중단되면 평균을 내놓지 않는다
+- 시험 프로그램은 실행마다 참가자별 [Ed25519 서명 키](https://cryptography.io/en/44.0.3/hazmat/primitives/asymmetric/ed25519/)를 만들고 서버에는 공개키 명단을 준다. 서버는 연결에 배정한 Flower 번호 1, 2, 3을 저장 위치 0, 1, 2에 각각 대응시킨다. 모델과 어댑터 구조, 라운드 조건과 마감 시각, 공개키 명단, 참가 번호, 단계와 응답 내용이 서명과 일치해야 처리한다
+- 서버는 마스킹한 비중과 계수, 서명을 포함한 응답의 SHA-256을 [Rust 접수 프로그램](server/examples/receive_trial.rs)에 전달한다. [저장소](server/src/inbox.rs)는 같은 라운드에서 다른 명단과 같은 번호의 다른 내용을 거절한다. 최초 저장 직후 두 번째 기기의 연결을 끊는 시험에서 기기는 예비 [파이프](https://docs.python.org/3.12/library/multiprocessing.html#multiprocessing.Pipe)로 서명한 응답을 그대로 한 번 더 보낸다. 서버는 기존 접수와 일치하는지 확인한 뒤 이 기기의 응답을 한 번만 합산한다
 - 기기 정수를 2의 20제곱으로 나눈 값에 Flower의 범위 ±1/8, 양자화 구간 수 2의 18제곱을 적용하면 한 칸이 기기 정수 한 단위다. 시험 프로그램은 서버가 돌려준 평균에 `3 * 2^20`을 곱해 원래 정수 합과 계수별로 대조한다. 절대 오차 허용치는 정수 단위로 1e-8이다
 - `make test`는 서로 다른 합성 입력으로 정상 집계와 네 단계 각각의 참여 중단을 시험한다. 보안 집계 시험은 처음 패키지를 받을 때 인터넷 연결이 필요하다. 오프라인에서 시험하려면 온라인일 때 아래 첫 명령으로 같은 컴퓨터의 uv 캐시를 먼저 준비한다. 이후 `UV_OFFLINE=1`로 이 캐시만 사용하도록 지정할 수 있다
 - 3-5절의 공개 자료와 모델이 있고 Rust 의존성을 준비했다면 아래 두 번째 명령으로 실제 CPU 학습 결과도 확인할 수 있다. Rust 시험이 직접 같은 uv 환경을 구성한다
@@ -204,7 +206,7 @@ uv run --isolated --no-project --python 3.12 --with-requirements scripts/secagg-
 cargo test --locked -p seamone-runtime --features desktop-whisper --lib secure_fleurs -- --ignored --nocapture
 ```
 
-- 공개 FLEURS 시험에서는 한 번 학습한 어댑터에 기기별 난수를 적용한다. 로컬 시험 프로그램은 기준 합계를 계산하기 위해 세 입력을 모두 받으며 서버에는 기기와 통신할 파이프만 넘긴다. 실기기 세 대의 독립 학습, 네트워크 인증, Rust 서버 저장소 연동, 성능 개선과 개인정보 보호 수준은 이 시험으로 검증하지 않는다
+- 공개 FLEURS 시험에서는 한 번 학습한 어댑터에 기기별 난수를 적용한다. 로컬 시험 프로그램은 기준 합계를 계산하기 위해 세 입력을 모두 받는다. 서버 프로세스는 기기별 원래 입력을 받지 않는다. 실기기 세 대의 독립 학습, 네트워크 인증, 기기 재시작 후 복구, 성능 개선과 개인정보 보호 수준은 이 시험으로 검증하지 않는다
 - 시험 의존성을 바꿀 때는 [직접 의존성](scripts/secagg-requirements.in)을 수정하고 `uv pip compile --universal --python-version 3.12 --no-header --no-annotate scripts/secagg-requirements.in -o scripts/secagg-requirements.txt`로 전이 의존성까지 고정한다
 
 ## 4. 라이선스

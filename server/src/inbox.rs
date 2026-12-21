@@ -42,6 +42,37 @@ impl From<io::Error> for Rejection {
 pub struct Inbox {
     root: PathBuf,
     offer: Offer,
+    active: Vec<u8>,
+}
+
+/// Binds every slot in a round to the same secure aggregation session.
+/// The coordinator authenticates the participant before calling this type.
+pub struct MaskedRound(Inbox);
+
+impl MaskedRound {
+    /// Open or resume a single secure aggregation session.
+    /// # Errors
+    /// Refuses a changed session for the same round and all ordinary admission errors.
+    pub fn activate(root: &Path, offer: Offer, session: [u8; 32]) -> Result<Self, Rejection> {
+        Inbox::open(root, offer, Some(session)).map(Self)
+    }
+
+    /// Atomically store the signed frame digest, masked weight and masked model values.
+    /// # Errors
+    /// Rejects any changed field on retry, expired or mismatched rounds and storage failures.
+    pub fn accept(
+        &self,
+        slot: u32,
+        submitted: Offer,
+        digest: [u8; 32],
+        weight: u32,
+        coefficients: &[u32],
+    ) -> Result<Receipt, Rejection> {
+        let mut header = [0; 36];
+        header[..32].copy_from_slice(&digest);
+        header[32..].copy_from_slice(&weight.to_le_bytes());
+        self.0.admit(slot, submitted, &header, coefficients, now)
+    }
 }
 
 fn now() -> Result<u64, Rejection> {
@@ -59,7 +90,7 @@ fn check_time(offer: Offer, seconds: u64) -> Result<(), Rejection> {
     }
 }
 
-fn descriptor(offer: Offer) -> Vec<u8> {
+fn descriptor(offer: Offer, session: Option<[u8; 32]>) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&offer.key.round.to_le_bytes());
     bytes.extend_from_slice(&offer.key.model.base);
@@ -67,6 +98,8 @@ fn descriptor(offer: Offer) -> Vec<u8> {
     bytes.extend_from_slice(&offer.coefficients.get().to_le_bytes());
     bytes.extend_from_slice(&offer.participants.get().to_le_bytes());
     bytes.extend_from_slice(&offer.expires_at_unix_seconds.to_le_bytes());
+    bytes.push(u8::from(session.is_some()));
+    bytes.extend_from_slice(&session.unwrap_or_default());
     bytes
 }
 
@@ -76,17 +109,21 @@ impl Inbox {
     /// # Errors
     /// Rejects stale or inconsistent configuration and storage failures.
     pub fn activate(root: &Path, offer: Offer) -> Result<Self, Rejection> {
+        Self::open(root, offer, None)
+    }
+
+    fn open(root: &Path, offer: Offer, session: Option<[u8; 32]>) -> Result<Self, Rejection> {
         fs::create_dir_all(root)?;
         let inbox = Self {
             root: root.canonicalize()?,
             offer,
+            active: descriptor(offer, session),
         };
         let _guard = inbox.lock()?;
-        let next = descriptor(offer);
         let active = inbox.root.join("active");
         if active.try_exists()? {
-            let current = read_record(&active, next.len())?;
-            if current == next {
+            let current = read_record(&active, inbox.active.len())?;
+            if current == inbox.active {
                 inbox.sync()?;
                 inbox.check_active(now)?;
                 return Ok(inbox);
@@ -104,7 +141,7 @@ impl Inbox {
                 }
             }
         }
-        inbox.publish(&active, &next, || check_time(offer, now()?))?;
+        inbox.publish(&active, &inbox.active, || check_time(offer, now()?))?;
         Ok(inbox)
     }
 
@@ -129,6 +166,17 @@ impl Inbox {
         protected: &[u32],
         clock: impl Fn() -> Result<u64, Rejection>,
     ) -> Result<Receipt, Rejection> {
+        self.admit(slot, submitted, &[], protected, clock)
+    }
+
+    fn admit(
+        &self,
+        slot: u32,
+        submitted: Offer,
+        header: &[u8],
+        protected: &[u32],
+        clock: impl Fn() -> Result<u64, Rejection>,
+    ) -> Result<Receipt, Rejection> {
         if !RoundScope::new(self.offer.key).matches(submitted.key) || submitted != self.offer {
             return Err(Rejection::Scope);
         }
@@ -140,17 +188,17 @@ impl Inbox {
         }
         let deadline = || self.check_active(&clock);
         let _guard = self.lock()?;
-        let active = descriptor(self.offer);
-        if read_record(&self.root.join("active"), active.len())? != active {
+        if read_record(&self.root.join("active"), self.active.len())? != self.active {
             return Err(Rejection::Scope);
         }
         deadline()?;
         let path = self
             .root
             .join(format!("{}-{slot}.slot", self.offer.key.round));
-        let bytes: Vec<_> = protected
+        let bytes: Vec<_> = header
             .iter()
-            .flat_map(|value| value.to_le_bytes())
+            .copied()
+            .chain(protected.iter().flat_map(|value| value.to_le_bytes()))
             .collect();
         if path.try_exists()? {
             if read_record(&path, bytes.len())? != bytes {

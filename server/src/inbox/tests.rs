@@ -64,6 +64,56 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn masked_retries_bind_session_weight_frame_and_values() {
+    let dir = Fixture::new();
+    let open = || MaskedRound::activate(&dir.0, PLAN, [5; 32]).unwrap();
+    let submit = |digest, weight, data: &[u32]| open().accept(1, PLAN, digest, weight, data);
+    assert_eq!(submit([4; 32], 6, &[7]), Err(Rejection::Shape));
+    assert_eq!(submit([4; 32], 6, &[7, 8]), Ok(Receipt::Stored));
+    assert_eq!(submit([4; 32], 6, &[7, 8]), Ok(Receipt::AlreadyStored));
+    assert_eq!(submit([3; 32], 6, &[7, 8]), Err(Rejection::Conflict));
+    assert_eq!(submit([4; 32], 9, &[7, 8]), Err(Rejection::Conflict));
+    assert_eq!(submit([4; 32], 6, &[8, 7]), Err(Rejection::Conflict));
+    assert!(matches!(
+        MaskedRound::activate(&dir.0, PLAN, [0; 32]),
+        Err(Rejection::Scope)
+    ));
+    assert_eq!(Inbox::activate(&dir.0, PLAN).err(), Some(Rejection::Scope));
+    assert_eq!(dir.slots(), 1);
+    assert_eq!(submit([4; 32], 6, &[7, 8]), Ok(Receipt::AlreadyStored));
+}
+
+#[test]
+fn changing_admission_format_requires_a_new_round() {
+    let dir = Fixture::new();
+    let next = |number| Offer {
+        key: RoundKey {
+            round: number,
+            ..PLAN.key
+        },
+        ..PLAN
+    };
+    let first = dir.open();
+    assert_eq!(
+        MaskedRound::activate(&dir.0, PLAN, [0; 32]).err(),
+        Some(Rejection::Scope)
+    );
+    let second = MaskedRound::activate(&dir.0, next(9), [0; 32]).unwrap();
+    assert_eq!(first.accept(0, PLAN, &[1, 2]), Err(Rejection::Scope));
+    assert_eq!(
+        second.accept(0, next(9), [4; 32], 1, &[1, 2]),
+        Ok(Receipt::Stored)
+    );
+    let third = Inbox::activate(&dir.0, next(10)).unwrap();
+    assert_eq!(
+        second.accept(0, next(9), [4; 32], 1, &[1, 2]),
+        Err(Rejection::Scope)
+    );
+    assert_eq!(third.accept(0, next(10), &[1, 2]), Ok(Receipt::Stored));
+    assert_eq!(dir.slots(), 2);
+}
+
+#[test]
 fn lost_ack_and_restart_do_not_append_a_second_contribution() {
     let dir = Fixture::new();
     let data = [u32::MAX, 31];

@@ -1,13 +1,22 @@
 """Cross-process tests using only synthetic or pinned public training fixtures."""
 
+import hashlib
+import json
 import multiprocessing
+import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import ExitStack
+from functools import cache
+from pathlib import Path
 from threading import Thread
-from unittest.mock import patch
+from time import time
+from unittest.mock import Mock, patch
 
 import numpy as np
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from flwr.common import (
     ConfigRecord,
     Message,
@@ -18,28 +27,69 @@ from flwr.common import (
 )
 from flwr.common.secure_aggregation.secaggplus_constants import RECORD_KEY_CONFIGS, Key, Stage
 
-from client.secagg_trial import check_request, participate
+from client.secagg_trial import Sender, check_request, participate
 from scripts.secagg_trial import (
     BOUND,
     COEFFICIENTS,
+    MODEL,
+    MODULUS,
     NODES,
     ROUND,
     SETUP,
+    SIGNATURE_BYTES,
     STAGE_TIMEOUT,
     UNITS,
+    TrialScope,
     decode_reply,
     encode_reply,
 )
-from server.secagg_trial import InterruptedRound, TrialGrid, reply, serve
+from server.secagg_trial import Intake, InterruptedRound, TrialGrid, reply, serve
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@cache
+def bridge():
+    command = [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "seamone-server",
+        "--example",
+        "receive_trial",
+        "--message-format=json",
+    ]
+    result = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE)
+    artifacts = (json.loads(line) for line in result.stdout.splitlines())
+    (binary,) = (
+        Path(item["executable"])
+        for item in artifacts
+        if item.get("executable") and item["target"]["name"] == "receive_trial"
+    )
+    return binary
+
+
+def provision(expires=None):
+    keys = tuple(Ed25519PrivateKey.generate() for _ in NODES)
+    roster = tuple(key.public_key().public_bytes_raw() for key in keys)
+    return TrialScope(roster, int(time()) + 300 if expires is None else expires), keys
+
+
+def directory():
+    scratch = ROOT / ".tmp"
+    scratch.mkdir(exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=scratch, prefix="admission-")
 
 
 class CheckedPipe:
     """Examine actual outgoing frames locally without recording any payloads."""
 
-    def __init__(self, pipe, local):
+    def __init__(self, pipe, local, retry=False):
         self.pipe = pipe
         self.local = local
-        self.stages = iter(Stage.all())
+        self.retry = retry
+        self.stages = iter((Stage.COLLECT_MASKED_VECTORS, Stage.UNMASK) if retry else Stage.all())
 
     def __enter__(self):
         return self
@@ -48,11 +98,19 @@ class CheckedPipe:
         self.pipe.close()
 
     def recv_bytes(self, limit):
-        return self.pipe.recv_bytes(limit)
+        data = self.pipe.recv_bytes(limit)
+        if self.retry:
+            if data != b"duplicate":
+                raise AssertionError("retry was not acknowledged as a duplicate")
+            self.retry = False
+        return data
+
+    def poll(self, timeout):
+        return self.pipe.poll(timeout)
 
     def send_bytes(self, data):
         stage = next(self.stages)
-        reply = decode_reply(stage, data)
+        reply = decode_reply(stage, data[SIGNATURE_BYTES:])
         if stage == Stage.COLLECT_MASKED_VECTORS:
             factor, weights = map(bytes_to_ndarray, reply[Key.MASKED_PARAMETERS])
             if factor.shape != (1,) or weights.shape != self.local.shape:
@@ -66,15 +124,48 @@ class CheckedPipe:
         self.pipe.send_bytes(data)
 
 
-def device(channel, node, sample, stop):
-    participate(CheckedPipe(channel, sample), node, sample, stop)
+def device(channel, node, sample, stop, scope, key, spare):
+    retry = CheckedPipe(spare, sample, retry=True) if spare is not None else None
+    participate(CheckedPipe(channel, sample), Sender(scope, node, key, retry), sample, stop)
 
 
-def exchange(samples, stop):
+def coordinator(channels, output, intake, spares):
+    grid = TrialGrid(channels, intake, spares)
+    if not spares:
+        serve(grid, output)
+        return
+    primary = channels[2]
+    transmit = primary.send_bytes
+
+    def lose_receipt(data):
+        if data == b"stored":
+            raise BrokenPipeError
+        return transmit(data)
+
+    with patch.object(primary, "send_bytes", lose_receipt):
+        serve(grid, output)
+    if spares:
+        raise AssertionError("connection was not replaced")
+
+
+def finish(workers, intake, stop):
+    for process in workers:
+        process.join(10)
+        if process.exitcode != 0:
+            raise AssertionError("trial process did not exit cleanly")
+    if not stop:
+        slots = {p.name for p in intake.directory.glob("*.slot")}
+        if slots != {f"{ROUND}-{slot}.slot" for slot in range(len(NODES))}:
+            raise AssertionError("wrong number of stored submissions")
+
+
+def exchange(samples, stop, lose_ack, expires):
     """Spawn rather than fork so that the server never inherits the test vectors."""
     ctx = multiprocessing.get_context("spawn")
+    scope, keys = provision(expires)
     workers = []
     with ExitStack() as stack:
+        intake = Intake(scope, bridge(), Path(stack.enter_context(directory())))
 
         def launch(target, *args):
             process = ctx.Process(target=target, args=args)
@@ -94,29 +185,35 @@ def exchange(samples, stop):
         with ExitStack() as ends:
             ends.enter_context(output)
             channels = {}
+            spares = {}
             for node, sample in zip(NODES, samples, strict=True):
                 server_end, device_end = ctx.Pipe()
                 channels[node] = ends.enter_context(server_end)
+                retry = None
+                if lose_ack and node == 2:
+                    extra, replacement = ctx.Pipe()
+                    spares[node] = ends.enter_context(extra)
+                    retry = ends.enter_context(replacement)
                 launch(
                     device,
                     ends.enter_context(device_end),
                     node,
                     sample,
                     stop if node == 2 else None,
+                    scope,
+                    keys[NODES.index(node)].private_bytes_raw(),
+                    retry,
                 )
-            launch(serve, channels, output)
+            launch(coordinator, channels, output, intake, spares)
         if not result.poll(len(Stage.all()) * STAGE_TIMEOUT + 15):
             raise TimeoutError("no round result")
         payload = result.recv_bytes(COEFFICIENTS * 8)
-        for process in workers:
-            process.join(10)
-            if process.exitcode != 0:
-                raise AssertionError("trial process did not exit cleanly")
+        finish(workers, intake, stop)
     return payload
 
 
-def run_round(samples, stop=None):
-    payload = exchange(samples, stop)
+def run_round(samples, stop=None, *, lose_ack=False, expires=None):
+    payload = exchange(samples, stop, lose_ack, expires)
     if stop:
         if payload != stop.encode("ascii"):
             raise AssertionError("interrupted cohort produced a result")
@@ -143,8 +240,35 @@ def fixture():
 
 
 class TrialTests(unittest.TestCase):
+    def setUp(self):
+        self.scope, self.keys = provision()
+        self.intake = Intake(self.scope, bridge(), Path(self.enterContext(directory())))
+
     def test_signed_sum(self):
         run_round(fixture())
+
+    def test_lost_ack(self):
+        run_round(fixture(), lose_ack=True)
+
+    def test_expired_retry_does_not_write_again(self):
+        first, replacement = Mock(), Mock()
+        first.recv_bytes.side_effect = EOFError
+        sender = Sender(self.scope, 1, self.keys[0].private_bytes_raw(), replacement)
+        end = self.scope.expires
+        with patch("scripts.secagg_trial.time", side_effect=[end - 1, end]):
+            with self.assertRaisesRegex(ValueError, "expired round"):
+                sender.send(first, Stage.COLLECT_MASKED_VECTORS, b"trial")
+        first.send_bytes.assert_called_once()
+        replacement.send_bytes.assert_not_called()
+
+    def test_unsolicited_duplicate_is_not_another_contribution(self):
+        channels = {node: Mock() for node in NODES}
+        intake = Mock()
+        intake.admit.return_value = (object(), b"duplicate")
+        grid = TrialGrid(channels, intake, {})
+        with self.assertRaisesRegex(ValueError, "unexpected receipt"):
+            grid.receive(channels[1], request(Stage.COLLECT_MASKED_VECTORS), {})
+        channels[1].send_bytes.assert_not_called()
 
     def test_participant_leaves(self):
         for stage in Stage.all():
@@ -153,9 +277,13 @@ class TrialTests(unittest.TestCase):
 
     def test_missing_or_duplicate_channel(self):
         with self.assertRaises(ValueError):
-            TrialGrid({1: object(), 2: object()})
+            TrialGrid({1: object(), 2: object()}, self.intake, {})
         with self.assertRaises(ValueError):
-            TrialGrid(dict.fromkeys(NODES, object()))
+            TrialGrid(dict.fromkeys(NODES, object()), self.intake, {})
+        channels = {node: object() for node in NODES}
+        for spares in ({1: channels[2]}, {4: object()}, dict.fromkeys(NODES, object())):
+            with self.assertRaises(ValueError):
+                TrialGrid(channels, self.intake, spares)
 
     def test_closed_peer_does_not_wait_for_a_stalled_peer(self):
         with ExitStack() as stack:
@@ -163,7 +291,9 @@ class TrialTests(unittest.TestCase):
             for endpoints in pairs:
                 for endpoint in endpoints:
                     stack.enter_context(endpoint)
-            grid = TrialGrid({n: pair[0] for n, pair in zip(NODES, pairs, strict=True)})
+            grid = TrialGrid(
+                {n: pair[0] for n, pair in zip(NODES, pairs, strict=True)}, self.intake, {}
+            )
 
             def leave():
                 with pairs[1][1] as peer:
@@ -187,7 +317,7 @@ class TrialTests(unittest.TestCase):
             stack.enter_context(reader)
             stack.enter_context(output)
             with patch("server.secagg_trial.FRAME_LIMIT", 1), self.assertRaises(OSError):
-                serve(channels, output)
+                serve(TrialGrid(channels, self.intake, {}), output)
 
     def test_no_extra_reply_fields(self):
         record = ConfigRecord({Key.MASKED_PARAMETERS: [b"fixture"], "text": "fixture"})
@@ -197,7 +327,109 @@ class TrialTests(unittest.TestCase):
     def test_reject_bad_local_inputs(self):
         for sample in (np.zeros(1, dtype="<i4"), np.full(COEFFICIENTS, BOUND + 1, dtype="<i4")):
             with self.assertRaises(ValueError):
-                participate(None, 1, sample, None)
+                sender = Sender(self.scope, 1, self.keys[0].private_bytes_raw(), None)
+                participate(None, sender, sample, None)
+
+    def test_authentication_binds_slot_stage_and_session(self):
+        stage = Stage.SETUP
+        data = encode_reply(stage, ConfigRecord({Key.PUBLIC_KEY_1: b"x", Key.PUBLIC_KEY_2: b"y"}))
+        frame = self.keys[0].sign(self.scope.signed_content(1, stage, data)) + data
+        self.intake.admit(request(stage), frame)
+        with self.assertRaises(InvalidSignature):
+            self.intake.admit(request(stage, 2), frame)
+        with self.assertRaises(InvalidSignature):
+            self.intake.admit(request(Stage.UNMASK), frame)
+        with self.assertRaises(InvalidSignature):
+            self.intake.admit(request(stage), frame + b"x")
+        other_keys = (self.scope.keys[0], *provision()[0].keys[1:])
+        other = Intake(TrialScope(other_keys, self.scope.expires), bridge(), self.intake.directory)
+        with self.assertRaises(InvalidSignature):
+            other.admit(request(stage), frame)
+
+    def signed_vector(self, weight=17, first=MODULUS - 1):
+        stage = Stage.COLLECT_MASKED_VECTORS
+        values = np.full(COEFFICIENTS, MODULUS - 1, dtype=np.int64)
+        values[0] = first
+        factor = ndarray_to_bytes(np.array([weight], dtype=np.int64))
+        record = ConfigRecord({Key.MASKED_PARAMETERS: [factor, ndarray_to_bytes(values)]})
+        data = encode_reply(stage, record)
+        return self.keys[0].sign(self.scope.signed_content(1, stage, data)) + data
+
+    def test_persisted_masked_weight_and_frame(self):
+        message = request(Stage.COLLECT_MASKED_VECTORS)
+        frame = self.signed_vector()
+        self.assertEqual(self.intake.admit(message, frame)[1], b"stored")
+        for changed in (self.signed_vector(weight=18), self.signed_vector(first=1)):
+            with self.assertRaisesRegex(ValueError, "submission rejected"):
+                self.intake.admit(message, changed)
+        self.assertEqual(self.intake.admit(message, frame)[1], b"duplicate")
+        stored = (self.intake.directory / f"{ROUND}-0.slot").read_bytes()
+        self.assertEqual(stored[:32], hashlib.sha256(frame).digest())
+        self.assertEqual(stored[32:36], (17).to_bytes(4, "little"))
+        self.assertTrue(stored[36:] == b"\xff" * (4 * COEFFICIENTS))
+
+    def test_changed_retry_after_lost_receipt_is_not_forwarded(self):
+        message = request(Stage.COLLECT_MASKED_VECTORS)
+        channels = {node: Mock() for node in NODES}
+        first, replacement = channels[1], Mock()
+        grid = TrialGrid(channels, self.intake, {1: replacement})
+        first.recv_bytes.return_value = self.signed_vector()
+        first.send_bytes.side_effect = BrokenPipeError
+        pending = {}
+        self.assertIsNone(grid.receive(first, message, pending))
+        first.send_bytes.assert_called_once_with(b"stored")
+        replacement.recv_bytes.return_value = self.signed_vector(first=1)
+        with self.assertRaisesRegex(ValueError, "submission rejected"):
+            grid.receive(replacement, pending.pop(replacement), pending)
+        replacement.send_bytes.assert_not_called()
+        self.assertEqual(self.intake.admit(message, first.recv_bytes.return_value)[1], b"duplicate")
+
+    def test_bridge_rejects_changed_scope_and_bad_payloads(self):
+        header = self.scope.header(1)
+        body = bytes(32 + 4 + COEFFICIENTS * 4)
+
+        def receive(payload):
+            return subprocess.run(
+                [bridge(), self.intake.directory],
+                input=payload,
+                stdout=subprocess.PIPE,
+                check=False,
+            )
+
+        other = TrialScope(provision()[0].keys, self.scope.expires)
+        wrong_count = (
+            MODEL[:-8] + (COEFFICIENTS - 1).to_bytes(4, "little") + header[len(MODEL) - 4 :]
+        )
+        wrong_slot = header[:-4] + len(NODES).to_bytes(4, "little")
+        self.assertEqual(receive(header + body).stdout, b"stored\n")
+        for invalid in (
+            other.header(2) + body,
+            wrong_count + body,
+            wrong_slot + body,
+            header + body + b"x",
+            header + body[:-1],
+        ):
+            rejected = receive(invalid)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, b"")
+        self.assertEqual(receive(header + body).stdout, b"duplicate\n")
+        self.assertEqual(len(list(self.intake.directory.glob("*.slot"))), 1)
+
+    def test_reject_numbers_outside_masked_range_and_wrong_array_count(self):
+        stage = Stage.COLLECT_MASKED_VECTORS
+        for invalid in (-1, MODULUS):
+            for frame in (self.signed_vector(weight=invalid), self.signed_vector(first=invalid)):
+                with self.assertRaisesRegex(ValueError, "outside round"):
+                    self.intake.admit(request(stage), frame)
+        factor = ndarray_to_bytes(np.ones(1, dtype=np.int64))
+        values = ndarray_to_bytes(np.zeros(COEFFICIENTS, dtype=np.int64))
+        for fields in ([factor], [factor, values, values]):
+            with self.assertRaises(ValueError):
+                reply(
+                    request(stage),
+                    encode_reply(stage, ConfigRecord({Key.MASKED_PARAMETERS: fields})),
+                )
+        self.assertFalse(list(self.intake.directory.glob("*.slot")))
 
     def test_public_cohort_cannot_be_reduced(self):
         reduced = {**SETUP, Key.THRESHOLD: 2}
@@ -219,11 +451,18 @@ class TrialTests(unittest.TestCase):
 
 
 def public_fleurs():
+    if sys.stdin.buffer.read(len(MODEL)) != MODEL:
+        raise ValueError("wrong model or round")
+    deadline = sys.stdin.buffer.read(8)
+    expires = int.from_bytes(deadline, "little")
+    if len(deadline) != 8 or expires <= time():
+        raise ValueError("invalid fixture deadline")
     length = len(NODES) * COEFFICIENTS * 4
     data = sys.stdin.buffer.read(length + 1)
     if len(data) != length:
         raise ValueError("wrong fixture length")
-    run_round(np.frombuffer(data, dtype="<i4").reshape(len(NODES), COEFFICIENTS))
+    samples = np.frombuffer(data, dtype="<i4").reshape(len(NODES), COEFFICIENTS)
+    run_round(samples, lose_ack=True, expires=expires)
     print("FLEURS SecAgg+ verified all coefficients of the three-device mean")
 
 

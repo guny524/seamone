@@ -1708,6 +1708,7 @@ fn run_fleurs(secure_round: bool) {
     not(any(target_os = "android", target_os = "ios"))
 ))]
 fn check_local_round(bytes: &[u8]) -> (seamone_client::AcceptedRound, seamone_client::Offer) {
+    use crate::store::public_trial::now;
     use sha2::{Digest, Sha256};
     let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
     assert_eq!(adapter.encode(), bytes);
@@ -1730,16 +1731,16 @@ fn check_local_round(bytes: &[u8]) -> (seamone_client::AcceptedRound, seamone_cl
         },
         coefficients: 207_460_u32.try_into().unwrap(),
         participants: 3_u32.try_into().unwrap(),
-        expires_at_unix_seconds: 100,
+        expires_at_unix_seconds: now() + 300,
     };
     let round = seamone_client::AcceptedRound::accept(
         model_key,
         seamone_asr::OutputAdapter::COEFFICIENT_COUNT,
         offer,
-        98,
+        now(),
     )
     .unwrap();
-    let pending = round.prepare(offer, update, 99).unwrap();
+    let pending = round.prepare(offer, update, now()).unwrap();
     assert_eq!(pending.coefficients(), adapter.coefficients());
     assert_eq!(pending.offer(), offer);
     println!(
@@ -1761,34 +1762,22 @@ fn check_local_noise(
     bytes: &[u8],
     secure_round: bool,
 ) {
-    use crate::store::public_trial::Trial;
+    use crate::store::public_trial::{Trial, now};
     let (round, offer) = check_local_round(bytes);
-    let mut trial = Trial::sample_verified(store, example, round, offer, 1, 98).unwrap();
+    let mut trial = Trial::sample_verified(store, example, round, offer, 1, now()).unwrap();
     let mut first = Vec::new();
-    let failed = trial.with_local_input(
-        store,
-        offer,
-        1,
-        || 99,
-        |input| {
-            first.extend_from_slice(input);
-            Err("interrupted".into())
-        },
-    );
+    let failed = trial.with_local_input(store, offer, 1, now, |input| {
+        first.extend_from_slice(input);
+        Err("interrupted".into())
+    });
     assert_eq!(failed, Err("interrupted".into()));
     assert_eq!(first.len(), 207_460);
     check_numeric_error(bytes, &first);
     trial
-        .with_local_input(
-            &fixture.store(),
-            offer,
-            1,
-            || 99,
-            |input| {
-                assert_eq!(input, first);
-                Ok(())
-            },
-        )
+        .with_local_input(&fixture.store(), offer, 1, now, |input| {
+            assert_eq!(input, first);
+            Ok(())
+        })
         .unwrap();
     if secure_round {
         crate::store::public_trial::check_public_mean(store, example, round, offer, &mut trial);
@@ -1797,10 +1786,10 @@ fn check_local_noise(
     mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate)).unwrap();
     assert!(
         trial
-            .with_local_input(store, offer, 1, || 99, |_| unreachable!())
+            .with_local_input(store, offer, 1, now, |_| unreachable!())
             .is_err()
     );
-    assert!(Trial::sample_verified(store, example, round, offer, 1, 99).is_err());
+    assert!(Trial::sample_verified(store, example, round, offer, 1, now()).is_err());
     println!("Noisy device input reused after retry, revocation blocked local handoff");
 }
 

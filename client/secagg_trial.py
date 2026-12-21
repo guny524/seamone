@@ -1,8 +1,10 @@
 """Device side of the public three-participant SecAgg+ trial."""
 
+from contextlib import ExitStack
 from multiprocessing.connection import Connection
 
 import numpy as np
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from flwr.client.mod import secaggplus_mod
 from flwr.common import (
     Code,
@@ -29,7 +31,9 @@ from scripts.secagg_trial import (
     NODES,
     ROUND,
     SETUP,
+    STAGE_TIMEOUT,
     UNITS,
+    TrialScope,
     encode_reply,
 )
 
@@ -58,8 +62,44 @@ def check_request(msg: Message, node: int, stage: str) -> None:
         raise ValueError("incomplete cohort")
 
 
-def participate(channel: Connection, node: int, sample: np.ndarray, stop: str | None) -> None:
+class Sender:
+    """Retry the already signed response on the replacement pipe after a lost receipt."""
+
+    def __init__(self, scope: TrialScope, node: int, key: bytes, spare: Connection | None):
+        self.scope = scope
+        self.node = node
+        self.key = Ed25519PrivateKey.from_private_bytes(key)
+        self.spare = spare
+        if self.key.public_key().public_bytes_raw() != scope.keys[NODES.index(node)]:
+            raise ValueError("wrong participant key")
+
+    def send(self, channel: Connection, stage: str, data: bytes) -> Connection:
+        content = self.scope.signed_content(self.node, stage, data)
+        frame = self.key.sign(content) + data
+        channel.send_bytes(frame)
+        if stage == Stage.COLLECT_MASKED_VECTORS:
+            try:
+                self.receipt(channel)
+            except (ConnectionError, EOFError):
+                if self.spare is None:
+                    raise
+                channel, self.spare = self.spare, None
+                self.scope.header(self.node)
+                channel.send_bytes(frame)
+                self.receipt(channel)
+        return channel
+
+    @staticmethod
+    def receipt(channel: Connection) -> None:
+        if not channel.poll(STAGE_TIMEOUT):
+            raise TimeoutError
+        if channel.recv_bytes(16) not in {b"stored", b"duplicate"}:
+            raise ValueError("unexpected receipt")
+
+
+def participate(channel: Connection, sender: Sender, sample: np.ndarray, stop: str | None) -> None:
     """The fixture driver supplies only this participant's local signed integers."""
+    node = sender.node
     if (
         node not in NODES
         or sample.dtype != np.dtype("<i4")
@@ -75,7 +115,10 @@ def participate(channel: Connection, node: int, sample: np.ndarray, stop: str | 
         return Message(recorddict_compat.fitres_to_recorddict(result, False), reply_to=request)
 
     context = Context(0, node, {}, RecordDict(), {})
-    with channel:
+    with ExitStack() as stack:
+        stack.enter_context(channel)
+        if sender.spare is not None:
+            stack.enter_context(sender.spare)
         for stage in Stage.all():
             try:
                 frame = channel.recv_bytes(FRAME_LIMIT)
@@ -89,6 +132,6 @@ def participate(channel: Connection, node: int, sample: np.ndarray, stop: str | 
             record = response.content.config_records[RECORD_KEY_CONFIGS]
             data = encode_reply(stage, record)
             try:
-                channel.send_bytes(data)
-            except ConnectionError:
+                channel = sender.send(channel, stage, data)
+            except (ConnectionError, EOFError):
                 return

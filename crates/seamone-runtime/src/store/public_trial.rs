@@ -10,6 +10,13 @@ pub(crate) struct Trial {
     sample: NoisyUpdate,
 }
 
+pub(crate) fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
 /// The local test driver needs the three public samples to compute its reference
 /// sum. It starts the Flower server separately with only the protocol pipes.
 pub(crate) fn check_public_mean(
@@ -24,21 +31,21 @@ pub(crate) fn check_public_mean(
 
     assert_eq!(offer.key.round, 7);
     assert_eq!(offer.participants.get(), 3);
-    let mut first = Trial::sample_verified(store, example, round, offer, 0, 98).unwrap();
-    let mut third = Trial::sample_verified(store, example, round, offer, 2, 98).unwrap();
+    let mut first = Trial::sample_verified(store, example, round, offer, 0, now()).unwrap();
+    let mut third = Trial::sample_verified(store, example, round, offer, 2, now()).unwrap();
     let mut public_inputs = Vec::new();
+    public_inputs.extend_from_slice(&offer.key.round.to_le_bytes());
+    public_inputs.extend_from_slice(&offer.key.model.base);
+    public_inputs.extend_from_slice(&offer.key.model.adapter_layout);
+    public_inputs.extend_from_slice(&offer.coefficients.get().to_le_bytes());
+    public_inputs.extend_from_slice(&offer.participants.get().to_le_bytes());
+    public_inputs.extend_from_slice(&offer.expires_at_unix_seconds.to_le_bytes());
     for (slot, trial) in [(0, &mut first), (1, second), (2, &mut third)] {
         trial
-            .with_local_input(
-                store,
-                offer,
-                slot,
-                || 99,
-                |values| {
-                    public_inputs.extend(values.iter().flat_map(|value| value.to_le_bytes()));
-                    Ok(())
-                },
-            )
+            .with_local_input(store, offer, slot, now, |values| {
+                public_inputs.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+                Ok(())
+            })
             .unwrap();
     }
     let mut driver = Command::new("uv")

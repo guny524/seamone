@@ -1,5 +1,10 @@
 """Pinned, single-round Flower protocol for the public CPU trial only."""
 
+import hashlib
+import struct
+from dataclasses import dataclass
+from time import time
+
 from flwr.common import ConfigRecord, serde
 from flwr.common.secure_aggregation.secaggplus_constants import Key, Stage
 
@@ -13,6 +18,10 @@ LEVELS = UNITS // 4
 MODULUS = 1 << 32
 FRAME_LIMIT = 4 << 20
 STAGE_TIMEOUT = 15.0
+SIGNATURE_BYTES = 64
+BASE = bytes.fromhex("1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b")
+LAYOUT = hashlib.sha256(b"seamone/whisper-small/output-paired-v1/r4/f32le/").digest()
+MODEL = struct.pack("<Q32s32sII", ROUND, BASE, LAYOUT, COEFFICIENTS, len(NODES))
 SETUP = {
     Key.SAMPLE_NUMBER: len(NODES),
     Key.SHARE_NUMBER: len(NODES),
@@ -28,6 +37,29 @@ RESPONSE_FIELDS = {
     Stage.COLLECT_MASKED_VECTORS: {Key.MASKED_PARAMETERS},
     Stage.UNMASK: {Key.NODE_ID_LIST, Key.SHARE_LIST},
 }
+
+
+@dataclass(frozen=True)
+class TrialScope:
+    """The fixture driver assigns a fresh public roster and deadline before launch."""
+
+    keys: tuple[bytes, ...]
+    expires: int
+
+    def __post_init__(self):
+        if len(self.keys) != len(NODES) or len(set(self.keys)) != len(NODES):
+            raise ValueError("expected one distinct public key per participant")
+        if any(len(key) != 32 for key in self.keys):
+            raise ValueError("wrong public key size")
+
+    def header(self, node: int) -> bytes:
+        if time() >= self.expires:
+            raise ValueError("expired round")
+        session = hashlib.sha256(b"".join(self.keys)).digest()
+        return MODEL + struct.pack("<Q32sI", self.expires, session, NODES.index(node))
+
+    def signed_content(self, node: int, stage: str, data: bytes) -> bytes:
+        return b"seamone/trial/1/" + self.header(node) + stage.encode("ascii") + b"\0" + data
 
 
 def encode_reply(stage: str, record: ConfigRecord) -> bytes:

@@ -1,9 +1,14 @@
 """Server side of a fixed public round, with one local byte pipe per participant."""
 
+import hashlib
+import subprocess
+from dataclasses import dataclass
 from multiprocessing.connection import Connection, wait
+from pathlib import Path
 from time import monotonic
 
 import numpy as np
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from flwr.common import (
     Code,
     ConfigRecord,
@@ -37,7 +42,9 @@ from scripts.secagg_trial import (
     MODULUS,
     NODES,
     ROUND,
+    SIGNATURE_BYTES,
     STAGE_TIMEOUT,
+    TrialScope,
     decode_reply,
 )
 
@@ -64,11 +71,79 @@ def reply(request: Message, data: bytes) -> Message:
     return Message(content, reply_to=request)
 
 
+@dataclass(frozen=True)
+class Intake:
+    """The server receives public keys and derives each slot from the assigned channel."""
+
+    scope: TrialScope
+    executable: Path
+    directory: Path
+
+    def admit(self, request: Message, frame: bytes) -> tuple[Message, bytes | None]:
+        node = request.metadata.dst_node_id
+        stage = request.content.config_records[RECORD_KEY_CONFIGS][Key.STAGE]
+        public = Ed25519PublicKey.from_public_bytes(self.scope.keys[NODES.index(node)])
+        signature, data = frame[:SIGNATURE_BYTES], frame[SIGNATURE_BYTES:]
+        public.verify(signature, self.scope.signed_content(node, stage, data))
+        response = reply(request, data)
+        if stage != Stage.COLLECT_MASKED_VECTORS:
+            return response, None
+        return response, self._store(node, response, frame)
+
+    def _store(self, node: int, response: Message, frame: bytes) -> bytes:
+        record = response.content.config_records[RECORD_KEY_CONFIGS]
+        protected = b"".join(
+            bytes_to_ndarray(array).astype("<u4").tobytes()
+            for array in record[Key.MASKED_PARAMETERS]
+        )
+        payload = self.scope.header(node) + hashlib.sha256(frame).digest() + protected
+        result = subprocess.run(
+            [self.executable, self.directory],
+            input=payload,
+            stdout=subprocess.PIPE,
+            timeout=STAGE_TIMEOUT,
+            check=False,
+        )
+        if result.returncode or result.stdout not in {b"stored\n", b"duplicate\n"}:
+            raise ValueError("masked submission rejected")
+        return result.stdout.strip()
+
+
 class TrialGrid:
-    def __init__(self, channels: dict[int, Connection]):
-        if set(channels) != set(NODES) or len(set(channels.values())) != len(NODES):
+    def __init__(self, channels: dict[int, Connection], intake: Intake, spares: dict):
+        pipes = [*channels.values(), *spares.values()]
+        if (
+            set(channels) != set(NODES)
+            or not spares.keys() <= channels.keys()
+            or len(set(pipes)) != len(pipes)
+        ):
             raise ValueError("missing or repeated participant")
         self.channels = channels
+        self.intake = intake
+        self.spares = spares
+        self.retrying: set[int] = set()
+
+    def receive(self, channel, request, pending):
+        frame = channel.recv_bytes(FRAME_LIMIT)
+        response, receipt = self.intake.admit(request, frame)
+        if receipt is not None:
+            node = request.metadata.dst_node_id
+            expected = b"duplicate" if node in self.retrying else b"stored"
+            if receipt != expected:
+                raise ValueError("unexpected receipt")
+            try:
+                channel.send_bytes(receipt)
+            except ConnectionError:
+                if node not in self.spares:
+                    raise
+                channel.close()
+                replacement = self.spares.pop(node)
+                self.retrying.add(node)
+                self.channels[node] = replacement
+                pending[replacement] = request
+                return None
+            self.retrying.discard(node)
+        return response
 
     def send_and_receive(self, messages, *, timeout):
         requests = list(messages)
@@ -88,15 +163,16 @@ class TrialGrid:
                 if not ready:
                     raise TimeoutError
                 for channel in ready:
-                    responses.append(reply(pending.pop(channel), channel.recv_bytes(FRAME_LIMIT)))
+                    response = self.receive(channel, pending.pop(channel), pending)
+                    if response is not None:
+                        responses.append(response)
             return responses
         except (ConnectionError, EOFError, TimeoutError) as exc:
             stage = requests[0].content.config_records[RECORD_KEY_CONFIGS][Key.STAGE]
             raise InterruptedRound(stage) from exc
 
 
-def aggregate(channels: dict[int, Connection]) -> np.ndarray:
-    grid = TrialGrid(channels)
+def aggregate(grid: TrialGrid) -> np.ndarray:
     count = len(NODES)
     strategy = FedAvg(min_fit_clients=count, min_available_clients=count, accept_failures=False)
     context = LegacyContext(Context(0, 0, {}, RecordDict(), {}), strategy=strategy)
@@ -121,14 +197,14 @@ def aggregate(channels: dict[int, Connection]) -> np.ndarray:
     return arrays[0]
 
 
-def serve(channels: dict[int, Connection], output: Connection) -> None:
+def serve(grid: TrialGrid, output: Connection) -> None:
     with output:
         try:
-            result = aggregate(channels)
+            result = aggregate(grid)
         except InterruptedRound as exc:
             output.send_bytes(str(exc).encode("ascii"))
         else:
             output.send_bytes(result.astype("<f8").tobytes())
         finally:
-            for channel in channels.values():
+            for channel in (*grid.channels.values(), *grid.spares.values()):
                 channel.close()
