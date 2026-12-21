@@ -1583,6 +1583,24 @@ fn failed_adapter_save_does_not_complete_the_claim() {
 #[test]
 #[ignore = "requires pinned FLEURS Korean training fixture and official Whisper small GGML"]
 fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
+    run_fleurs(false);
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+#[test]
+#[ignore = "requires pinned public FLEURS, Whisper small GGML and the Flower trial environment"]
+fn secure_fleurs_three_device_round() {
+    run_fleurs(true);
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn run_fleurs(secure_round: bool) {
     use crate::{LibraryService, inference};
     use sha2::{Digest, Sha256};
     use std::time::{Duration, Instant};
@@ -1672,8 +1690,7 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
         Some(bytes.as_slice())
     );
     assert!(reopened.next_job().unwrap().is_none());
-    let (round, offer) = check_local_round(&bytes);
-    check_local_noise(&fixture, &reopened, &example, round, offer, &bytes);
+    check_local_noise(&fixture, &reopened, &example, &bytes, secure_round);
     assert_eq!(
         crate::audio::digest(&model).unwrap(),
         seamone_asr::SMALL_SHA256
@@ -1741,12 +1758,12 @@ fn check_local_noise(
     fixture: &Fixture,
     store: &Store,
     example: &seamone_core::review::EligibleExample,
-    round: seamone_client::AcceptedRound,
-    offer: seamone_client::Offer,
     bytes: &[u8],
+    secure_round: bool,
 ) {
     use crate::store::public_trial::Trial;
-    let mut trial = Trial::prepare(store, example, round, offer, 1, 98).unwrap();
+    let (round, offer) = check_local_round(bytes);
+    let mut trial = Trial::sample_verified(store, example, round, offer, 1, 98).unwrap();
     let mut first = Vec::new();
     let failed = trial.with_local_input(
         store,
@@ -1773,6 +1790,9 @@ fn check_local_noise(
             },
         )
         .unwrap();
+    if secure_round {
+        crate::store::public_trial::check_public_mean(store, example, round, offer, &mut trial);
+    }
     let mut editor = fixture.store();
     mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate)).unwrap();
     assert!(
@@ -1780,7 +1800,7 @@ fn check_local_noise(
             .with_local_input(store, offer, 1, || 99, |_| unreachable!())
             .is_err()
     );
-    assert!(Trial::prepare(store, example, round, offer, 1, 99).is_err());
+    assert!(Trial::sample_verified(store, example, round, offer, 1, 99).is_err());
     println!("Noisy device input reused after retry, revocation blocked local handoff");
 }
 
@@ -1836,8 +1856,7 @@ fn public_trial_rechecks_revocation_without_downloading_model_weights() {
     bytes.extend_from_slice(&0.5_f32.to_le_bytes());
     bytes.resize(seamone_asr::OutputAdapter::ENCODED_LEN, 0);
     store.publish_candidate(&example, &bytes).unwrap();
-    let (round, offer) = check_local_round(&bytes);
-    check_local_noise(&fixture, &store, &example, round, offer, &bytes);
+    check_local_noise(&fixture, &store, &example, &bytes, false);
 }
 
 fn two_retries(fixture: &Fixture) -> (Store, Segment, Segment) {

@@ -67,6 +67,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: make lint-wasm-code
 
+      - name: Prepare isolated Flower tests
+        if: ${{ !cancelled() }}
+        run: python3 -m pip install uv==0.13.7
+
       - name: Test
         if: ${{ !cancelled() }}
         run: make test

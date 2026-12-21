@@ -120,6 +120,7 @@ test:
 	mkdir -p $(UI_DIST)
 	cargo test --workspace $(WORKSPACE_FEATURE_ARGS) $(TEST_PATTERN)
 	$(MAKE) test-ui-fixture
+	FLWR_TELEMETRY_ENABLED=0 uv run --isolated --no-project --python 3.12 --with-requirements scripts/secagg-requirements.txt python -m scripts.test_secagg
 
 .PHONY: test-runtime-doc
 test-runtime-doc:

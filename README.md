@@ -109,6 +109,7 @@ graph LR
 ## 3. 실행과 검증
 ### 3-1. 준비
 - 구조 검사는 Python 3.11 이상을 사용한다, CI는 Python 3.12에서 Cargo/Ruff의 TOML lint 설정까지 검사한다
+- `make test`의 보안 집계 시험에는 uv와 Python 3.12가 필요하다. uv가 [버전을 고정한 시험용 패키지](scripts/secagg-requirements.txt)를 별도 환경에 준비한다. 앱에는 Flower를 포함하지 않는다
 - `rustup`을 설치한 뒤 레포 맨 위에서 `make install`을 실행한다, `rust-toolchain.toml`의 Rust와 고정한 tauri-cli, Trunk를 설치한다
 - 로컬 데스크톱 실행에는 해당 OS의 Tauri 개발 환경이 필요하다, 설치 파일은 로컬에서 만들지 않는다
 - Linux 빌드에는 ALSA 개발 패키지(`libasound2-dev`)가 필요하다. macOS는 `Info.plist`의 마이크 사용 목적을 표시하고 처음 녹음할 때 시스템 권한을 요청한다
@@ -189,7 +190,22 @@ SEAMONE_WHISPER_MODEL=/path/to/ggml-small.bin SEAMONE_TEST_WAV=/path/to/public-k
 - 기기 한 대가 한 번 제출할 출력 어댑터 B 전체의 L2 크기를 최대 1/16로 줄인다. 각 계수에 2의 20제곱을 곱하고 0 방향으로 소수 부분을 버린다. 정수화된 벡터의 크기는 65,536 이하다. 전부 0이 되면 중단한다
 - 계수마다 [getrandom](https://docs.rs/getrandom/0.4.3/getrandom/fn.fill.html)으로 얻은 64비트에서 1의 개수를 세고 32를 빼서 더한다. 도중에 난수를 얻지 못하면 전체 결과를 버린다. 잡음을 더한 정수도 기기 안에 둔다. 보안 집계에 전달하기 전 단계다
 - `cargo test --locked -p seamone-runtime --features desktop-whisper --lib public_trial`은 모델 다운로드 없이 합성 자료로 시험한다. 위의 FLEURS 시험은 실제 학습 결과를 사용한다. 두 시험 모두 보관함을 다시 열고 같은 요청을 재시도한 뒤, 다른 연결에서 검수를 취소하면 더 이상 입력을 넘기지 않는지 확인한다
-- 재시도 때 같은 정수를 쓰는 범위는 메모리에 준비한 한 건이다. 프로세스 재시작 뒤 복구, 서버 전송과 보안 집계는 아직 지원하지 않는다. 검수 취소 시험은 앱에서 자동으로 변경분을 보내는 기능을 켜지 않는다
+- 재시도 때 같은 정수를 쓰는 범위는 메모리에 준비한 한 건이다. 앱은 서버로 변경분을 보내지 않는다. 프로세스 재시작 뒤 같은 요청을 복구하는 기능은 아직 없다
+
+### 3-7. 공개 자료로 보안 집계 결과 확인
+- [Flower 1.23의 기기 모듈](https://flower.ai/docs/framework/1.23/en/ref-api/flwr.client.mod.secaggplus_mod.html)과 [서버의 SecAgg+ 절차](https://flower.ai/docs/framework/1.23/en/ref-api/flwr.server.workflow.SecAggPlusWorkflow.html)를 사용한다. 한 컴퓨터에서 [시험 프로그램](scripts/test_secagg.py)이 기기 역할의 프로세스 세 개와 서버 프로세스 한 개를 시작한다
+- [기기](client/secagg_trial.py)는 전용 파이프로 서버에 공개키, 암호화된 메시지, 마스킹한 벡터와 집계에 필요한 조각을 단계별로 보낸다. [전송 형식](scripts/secagg_trial.py)은 해당 단계의 필드만 허용한다. [서버](server/secagg_trial.py)는 세 기기에 같은 비중을 두고 평균을 구한다. 한 기기라도 중단되면 평균을 내놓지 않는다
+- 기기 정수를 2의 20제곱으로 나눈 값에 Flower의 범위 ±1/8, 양자화 구간 수 2의 18제곱을 적용하면 한 칸이 기기 정수 한 단위다. 시험 프로그램은 서버가 돌려준 평균에 `3 * 2^20`을 곱해 원래 정수 합과 계수별로 대조한다. 절대 오차 허용치는 정수 단위로 1e-8이다
+- `make test`는 서로 다른 합성 입력으로 정상 집계와 네 단계 각각의 참여 중단을 시험한다. 보안 집계 시험은 처음 패키지를 받을 때 인터넷 연결이 필요하다. 오프라인에서 시험하려면 온라인일 때 아래 첫 명령으로 같은 컴퓨터의 uv 캐시를 먼저 준비한다. 이후 `UV_OFFLINE=1`로 이 캐시만 사용하도록 지정할 수 있다
+- 3-5절의 공개 자료와 모델이 있고 Rust 의존성을 준비했다면 아래 두 번째 명령으로 실제 CPU 학습 결과도 확인할 수 있다. Rust 시험이 직접 같은 uv 환경을 구성한다
+
+```sh
+uv run --isolated --no-project --python 3.12 --with-requirements scripts/secagg-requirements.txt python -c "import flwr, numpy"
+cargo test --locked -p seamone-runtime --features desktop-whisper --lib secure_fleurs -- --ignored --nocapture
+```
+
+- 공개 FLEURS 시험에서는 한 번 학습한 어댑터에 기기별 난수를 적용한다. 로컬 시험 프로그램은 기준 합계를 계산하기 위해 세 입력을 모두 받으며 서버에는 기기와 통신할 파이프만 넘긴다. 실기기 세 대의 독립 학습, 네트워크 인증, Rust 서버 저장소 연동, 성능 개선과 개인정보 보호 수준은 이 시험으로 검증하지 않는다
+- 시험 의존성을 바꿀 때는 [직접 의존성](scripts/secagg-requirements.in)을 수정하고 `uv pip compile --universal --python-version 3.12 --no-header --no-annotate scripts/secagg-requirements.in -o scripts/secagg-requirements.txt`로 전이 의존성까지 고정한다
 
 ## 4. 라이선스
 Apache-2.0, 모델과 공개 corpus의 이용 조건은 각각의 배포처에서 확인한다.

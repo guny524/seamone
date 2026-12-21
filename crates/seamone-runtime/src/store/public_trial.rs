@@ -10,8 +10,66 @@ pub(crate) struct Trial {
     sample: NoisyUpdate,
 }
 
+/// The local test driver needs the three public samples to compute its reference
+/// sum. It starts the Flower server separately with only the protocol pipes.
+pub(crate) fn check_public_mean(
+    store: &Store,
+    example: &EligibleExample,
+    round: AcceptedRound,
+    offer: Offer,
+    second: &mut Trial,
+) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    assert_eq!(offer.key.round, 7);
+    assert_eq!(offer.participants.get(), 3);
+    let mut first = Trial::sample_verified(store, example, round, offer, 0, 98).unwrap();
+    let mut third = Trial::sample_verified(store, example, round, offer, 2, 98).unwrap();
+    let mut public_inputs = Vec::new();
+    for (slot, trial) in [(0, &mut first), (1, second), (2, &mut third)] {
+        trial
+            .with_local_input(
+                store,
+                offer,
+                slot,
+                || 99,
+                |values| {
+                    public_inputs.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+                    Ok(())
+                },
+            )
+            .unwrap();
+    }
+    let mut driver = Command::new("uv")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .args([
+            "run",
+            "--isolated",
+            "--no-project",
+            "--python",
+            "3.12",
+            "--with-requirements",
+            "scripts/secagg-requirements.txt",
+            "python",
+            "-m",
+            "scripts.test_secagg",
+            "--public-fleurs",
+        ])
+        .env("FLWR_TELEMETRY_ENABLED", "0")
+        .env_remove("SEAMONE_WHISPER_MODEL")
+        .env_remove("SEAMONE_TRAINING_FIXTURE")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let written = driver.stdin.take().unwrap().write_all(&public_inputs);
+    let status = driver.wait().unwrap();
+    assert!(status.success());
+    written.unwrap();
+}
+
 impl Trial {
-    pub(crate) fn prepare(
+    pub(crate) fn sample_verified(
         store: &Store,
         example: &EligibleExample,
         round: AcceptedRound,
