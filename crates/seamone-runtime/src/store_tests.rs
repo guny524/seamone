@@ -1672,8 +1672,7 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
         Some(bytes.as_slice())
     );
     assert!(reopened.next_job().unwrap().is_none());
-    let adapter = seamone_asr::OutputAdapter::decode(&bytes).unwrap();
-    assert_eq!(adapter.encode(), bytes);
+    check_local_round(&bytes);
     assert_eq!(
         crate::audio::digest(&model).unwrap(),
         seamone_asr::SMALL_SHA256
@@ -1683,6 +1682,52 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
         started.elapsed(),
         bytes.len(),
         Sha256::digest(&bytes)
+    );
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn check_local_round(bytes: &[u8]) {
+    use sha2::{Digest, Sha256};
+    let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
+    assert_eq!(adapter.encode(), bytes);
+    let update = crate::training::output::checked(&adapter).unwrap();
+    let model_key = update.model();
+    assert_eq!(
+        model_key.adapter_layout,
+        <[u8; 32]>::from(Sha256::digest(
+            b"seamone/whisper-small/output-paired-v1/r4/f32le/"
+        ))
+    );
+    assert_eq!(
+        model_key.base.map(|b| format!("{b:02x}")).concat(),
+        seamone_asr::SMALL_SHA256
+    );
+    let offer = seamone_client::Offer {
+        key: seamone_client::RoundKey {
+            model: model_key,
+            round: 7,
+        },
+        coefficients: 207_460_u32.try_into().unwrap(),
+        participants: 3_u32.try_into().unwrap(),
+        expires_at_unix_seconds: 100,
+    };
+    let round = seamone_client::AcceptedRound::accept(
+        model_key,
+        seamone_asr::OutputAdapter::COEFFICIENT_COUNT,
+        offer,
+        98,
+    )
+    .unwrap();
+    let pending = round.prepare(offer, update, 99).unwrap();
+    assert_eq!(pending.coefficients(), adapter.coefficients());
+    assert_eq!(pending.offer(), offer);
+    println!(
+        "Local round {}: {} coefficients ready for protection",
+        offer.key.round,
+        pending.coefficients().len()
     );
 }
 

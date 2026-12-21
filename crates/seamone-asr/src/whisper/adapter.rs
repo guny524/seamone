@@ -15,9 +15,19 @@ pub struct OutputAdapter {
 }
 
 impl OutputAdapter {
+    /// Identifies the fixed projection, shape, coefficient order and encoding.
+    pub const LAYOUT_TAG: &'static [u8] = LAYOUT;
+    pub const COEFFICIENT_COUNT: usize = VOCAB * RANK;
+
+    /// The trainable factor in the order used by the local file.
+    #[must_use]
+    pub fn coefficients(&self) -> &[f32] {
+        self.rows.as_flattened()
+    }
+
     /// Byte length of this layout, including the layout tag and frozen model identity.
     pub const ENCODED_LEN: usize =
-        LAYOUT.len() + SMALL_SHA256.len() + VOCAB * RANK * size_of::<f32>();
+        LAYOUT.len() + SMALL_SHA256.len() + Self::COEFFICIENT_COUNT * size_of::<f32>();
 
     /// Serialize the frozen model identity, projection layout and trainable factor.
     #[must_use]
@@ -38,7 +48,7 @@ impl OutputAdapter {
         let data = bytes
             .strip_prefix(LAYOUT)
             .and_then(|data| data.strip_prefix(SMALL_SHA256.as_bytes()))
-            .filter(|data| data.len() == VOCAB * RANK * size_of::<f32>())
+            .filter(|data| data.len() == Self::COEFFICIENT_COUNT * size_of::<f32>())
             .ok_or("어댑터 형식이나 기준 모델이 다릅니다.")?;
         let mut rows = vec![[0.0; RANK]; VOCAB];
         for (value, bytes) in rows.iter_mut().flatten().zip(data.as_chunks::<4>().0) {

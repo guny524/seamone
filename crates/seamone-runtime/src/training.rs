@@ -1,5 +1,10 @@
 //! Local candidates stay separate from active inference and network transport.
 mod input;
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+pub(crate) mod output;
 use crate::store::Store;
 use seamone_core::review::EligibleExample;
 use std::sync::{
@@ -160,7 +165,7 @@ fn run_device_jobs(store: &Mutex<Store>, foreground: &Foreground) -> Result<(), 
         && run_candidate(store, foreground, |example, audio, stop| {
             model
                 .fit_output_adapter(example, audio, "ko", stop)
-                .map(|result| result.map(|adapter| adapter.encode()))
+                .and_then(|result| result.map(|adapter| output::encode(&adapter)).transpose())
         })?
     {}
     Ok(())
