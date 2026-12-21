@@ -209,7 +209,7 @@ fn Library(workspace: Workspace, browsing: Signal<bool>) -> impl IntoView {
                     <button disabled=move || workspace.busy.get() on:click=move |_| workspace.select_model()>"Whisper 모델 선택"</button>
                     <button disabled=move || workspace.busy.get() on:click=move |_| workspace.refresh()>"보관함 새로 불러오기"</button>
                     <p>"WAV, MP3, AAC-LC M4A · 최대 30분, 512MiB"</p>
-                    <p>{move || workspace.library.get().map(|page| format!("로컬 학습 대기 {}개 (원본 확인 재시도 {}개), 앱 내부 학습 엔진 준비 전",page.pending_training,page.retry_training))}</p>
+                    <p>{move || workspace.library.get().map(|page| format!("기기 학습 대기 {}개 (재시도 또는 보류 {}개)",page.pending_training,page.retry_training))}</p>
                 </details>
               </div>
             </Show>

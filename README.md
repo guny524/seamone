@@ -34,7 +34,7 @@
 - 조각별 검증과 교정에서는 원본 조각 전체를 끝까지 재생한 뒤 확인할 수 있다, 저장이 실패하면 현재 조각에 남는다
 - 일반 편집과 초안 저장은 정답을 만들지 않는다, 같은 글을 다시 저장하면 기존 검증을 유지한다
 - 초안 저장으로 수정본이 바뀌면 다시 들어야 한다, 수정 목록에서 재생 후 편집하고 곧바로 확정하는 경우에는 한 번의 재생으로 충분하다
-- 앱 내부 학습 엔진은 준비되지 않았다, 확인한 정답은 실제 로컬 대기열에 보관하며 학습 진행률을 표시하지 않는다
+- `desktop-whisper` 빌드에서 공식 Whisper small을 선택하면 사람이 확인한 한국어 전사와 해당 음성 구간으로 CPU에서 자동 학습한다. 녹음·가져오기·전사가 시작되면 다음 계산 단계에서 양보한다. 모바일과 엔진이 없는 빌드는 대기열을 유지한다
 - 음성, 글, 검증 결과는 이 기기에 남는다, 외부 전송과 연합학습은 구현하지 않았다, 첫 실행 안내는 언제든 다시 연다
 
 ## 2. 구조
@@ -81,7 +81,9 @@ graph LR
 - 자동 글을 그대로 맞다고 한 정답과 수정 후 확인한 정답은 출처를 구분한다, 편집이나 검증 취소는 그 수정본의 정답과 대기열을 무효화한다
 - 학습 시작과 결과 공개 직전에 현재 수정본, 녹음 revision, 원본 존재와 SHA-256을 다시 검사한다, 원본 읽기 실패는 복구 뒤 재시도하며 바뀐 수정본은 제외한다
 - 대기열 claim은 소유자와 5분 lease를 사용한다, 보관함을 다른 연결로 열었다는 이유로 진행 중인 claim을 되돌리지 않는다, 만료한 claim만 회복한다
-- native optimizer를 연결할 경계는 있지만 현재 설치본은 대기열을 처리하지 않는다, 모델 activation과 네트워크 FL도 하지 않는다
+- Whisper small의 출력 가중치 W를 고정하고, 검수한 전사를 한 토큰씩 입력해 다음 토큰의 교차 엔트로피 기울기를 구한다. 출력 가중치에 더할 값은 B(PW)다. P는 모든 기기에 같은 네 줄의 고정 행렬이고 B만 한 번 갱신한다. 기존 인코더 LoRA와 따로 평가할 실험 후보다
+- 학습은 구간 전체가 한 번에 들어갈 때만 한다. Whisper의 30초 입력창이나 토큰 한도를 넘으면 구간을 자르지 않고 해당 버전을 보류한다. 녹음 길이와 검수 가능 길이는 그대로다
+- 어댑터 파일은 보관함의 `speech-adapters`에 두며, SHA-256으로 이름을 정한다. 저장을 마치고 유효한 claim을 가진 작업만 대기열에 식별자를 기록한다. 검수 취소나 수정으로 참조가 사라진 파일은 다시 열 때 정리한다. 받아쓰기 모델은 그대로 유지한다
 
 ### 2-2. 음성 입력 IPC
 
@@ -146,7 +148,7 @@ CXXFLAGS="-isystem $(xcrun --sdk macosx --show-sdk-path)/usr/include/c++/v1" mak
 - `make site-preview`: [다운로드 안내](site/index.html)를 로컬 `http://127.0.0.1:4173`에서 열어 본다. 포트가 쓰이는 중이면 `make site-preview SITE_PORT=4174`로 바꾼다
 - macOS 패키지 CI는 업로드할 DMG를 읽기 전용으로 열어 체크섬, 앱 식별자, CPU 종류와 마이크 권한 안내를 검사한다. Whisper 빌드에서는 Mach-O와 Info.plist의 최소 macOS 버전을 빌드 설정과 대조한다
 - `CARGO_BUILD_JOBS=2 make playback-device-proof`: 기본 출력 장치로 1초의 작은 400Hz tone을 내고 장치 시계와 들은 범위를 확인한다, 기본 시험에서는 ignored이며 실제 장치가 있는 macOS·Windows·Linux에서 사람이 별도로 실행한다, 소리가 나므로 자동 CI와 worker에서는 실행하지 않는다
-- `make desktop-proof`: 실제 Whisper small과 공개 음성 파일로 가져오기, 받아쓰기와 DTW 시간 저장, 짧은 구간 듣기, 오류 위치 저장, 전체 조각 교정 확인, 학습 자격과 다시 열기를 확인한다. 시험에서 학습은 실행하지 않는다
+- `make desktop-proof`: 실제 Whisper small과 공개 음성 파일로 가져오기, 받아쓰기와 DTW 시간 저장, 짧은 구간 듣기, 오류 위치 저장, 전체 조각 교정 확인, 학습 자격과 다시 열기를 확인한다. 이 시험은 어댑터를 검사하지 않는다
 - `make -C research test`: 연구 규칙과 optimizer 계산의 회귀시험, 실제 모델 optimizer 증명은 별도 `verified-step` target이다
 - `make fmt`와 `make -C research fmt`: 소스 형식을 맞춘다
 
@@ -172,6 +174,10 @@ SEAMONE_WHISPER_MODEL=/path/to/ggml-small.bin SEAMONE_TEST_WAV=/path/to/public-k
 - Actions 실행의 Artifacts에서 설치 파일을 받는다, Android 시험용 debug 키는 `.github/android/debug.keystore`로 고정한다
 - macOS와 Windows 설치 파일은 인증서로 서명하지 않았다, macOS는 `xattr -dr com.apple.quarantine seamone.app` 뒤에 열고 Windows는 SmartScreen의 추가 정보, 실행을 누른다
 - Linux AppImage는 실행 권한을 준 뒤 연다, Android는 시험용 debug 서명 APK이며 iOS는 시뮬레이터용이다
+
+### 3-5. 공개 한국어 음성으로 기기 학습 확인
+- 공식 GGML small 경로를 `SEAMONE_WHISPER_MODEL`로, FLEURS 한국어 학습 자료에서 만든 `fixture.json`과 `fixture.wav` 폴더를 `SEAMONE_TRAINING_FIXTURE`로 지정한다
+- `cargo test --locked -p seamone-runtime --features desktop-whisper --lib verified_fleurs -- --ignored --nocapture`로 실행한다. 시험 장치가 재생 신호를 만들고, 검수 확정 뒤 실제 CPU 학습과 보관함 재개방, 원본 해시와 어댑터 재로딩을 확인한다. 전사 성능이나 서버 전송은 측정하지 않는다
 
 ## 4. 라이선스
 Apache-2.0, 모델과 공개 corpus의 이용 조건은 각각의 배포처에서 확인한다.

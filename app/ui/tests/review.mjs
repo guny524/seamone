@@ -217,7 +217,8 @@ try {
     const { page, errors } = await fixture({infoSeen:false,microphone:true,openRecording:false});
     const intro = page.getByRole('region',{name:'기기에 남는 음성과 글'});
     await expect(intro.getByRole('listitem')).toHaveCount(3);
-    await expect(intro.getByText('기기 안 학습과 모델 변경분 전송은 준비 중입니다.')).toBeVisible();
+    await expect(intro.getByText(/Whisper small을 선택하면/)).toBeVisible();
+    await expect(intro.getByText('이 버전은 모델 변경분을 서버에 보내지 않습니다.')).toBeVisible();
     await captureReview(page,'onboarding');
     await intro.getByRole('button',{name:'첫 녹음 시작'}).click();
     await expect(intro).toHaveCount(0);
@@ -752,7 +753,7 @@ try {
     await page.getByRole('link',{name:'시험 빌드 보기',exact:true}).click();
     await expect(page).toHaveURL(/#download$/);
     await expect(page.getByRole('link',{name:'GitHub 빌드 목록'})).toHaveAttribute('href','https://github.com/guny524/seamone/actions/workflows/build.yml');
-    await expect(page.getByText('기기 안 학습과 모델 변경분 전송은 준비 중입니다.')).toBeVisible();
+    await expect(page.getByText('이 버전은 모델 변경분을 서버에 보내지 않습니다.')).toBeVisible();
     await page.setViewportSize({width:390,height:844});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await finish(page,errors,'download page loads its preview, explains current and planned privacy and links to test builds');
