@@ -9,5 +9,9 @@ publish.workspace = true
 [dependencies]
 seamone-fl-contract.workspace = true
 
+[target.'cfg(any(unix, windows))'.dependencies]
+getrandom = "=0.4.3"
+num-traits = "=0.2.19"
+
 [lints]
 workspace = true

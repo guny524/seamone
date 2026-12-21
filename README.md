@@ -184,5 +184,12 @@ SEAMONE_WHISPER_MODEL=/path/to/ggml-small.bin SEAMONE_TEST_WAV=/path/to/public-k
 - `cargo test --locked -p seamone-runtime --features desktop-whisper --lib verified_fleurs -- --ignored --nocapture`로 실행한다. 시험 장치가 재생 신호를 만들고, 검수 확정 뒤 실제 CPU 학습과 보관함 재개방, 원본 해시와 어댑터 재로딩을 확인한다. 시험용 라운드에서 계수 207,460개를 기기 안에서 검사한다. 전사 성능이나 서버 전송은 측정하지 않는다
 - `cargo test --locked -p seamone-client -p seamone-server -p seamone-fl-contract`로 라운드 조건 불일치, 만료, 동시 제출, 응답 유실 후 저장소를 다시 열어 재시도하는 경우를 시험한다
 
+### 3-6. 보안 집계 전 기기에서 만드는 정수 입력
+- [cpSGD의 이항 노이즈 연구](https://arxiv.org/abs/1805.10559)와 [기기 내 노이즈 및 보안 집계 연구](https://arxiv.org/abs/2102.06387)를 참고한다. 아래 수치는 공개 자료로 계산을 확인하기 위한 시험값이다. 사용자별 개인정보 보호 수준과 배포 기준은 정하지 않았다
+- 기기 한 대가 한 번 제출할 출력 어댑터 B 전체의 L2 크기를 최대 1/16로 줄인다. 각 계수에 2의 20제곱을 곱하고 0 방향으로 소수 부분을 버린다. 정수화된 벡터의 크기는 65,536 이하다. 전부 0이 되면 중단한다
+- 계수마다 [getrandom](https://docs.rs/getrandom/0.4.3/getrandom/fn.fill.html)으로 얻은 64비트에서 1의 개수를 세고 32를 빼서 더한다. 도중에 난수를 얻지 못하면 전체 결과를 버린다. 잡음을 더한 정수도 기기 안에 둔다. 보안 집계에 전달하기 전 단계다
+- `cargo test --locked -p seamone-runtime --features desktop-whisper --lib public_trial`은 모델 다운로드 없이 합성 자료로 시험한다. 위의 FLEURS 시험은 실제 학습 결과를 사용한다. 두 시험 모두 보관함을 다시 열고 같은 요청을 재시도한 뒤, 다른 연결에서 검수를 취소하면 더 이상 입력을 넘기지 않는지 확인한다
+- 재시도 때 같은 정수를 쓰는 범위는 메모리에 준비한 한 건이다. 프로세스 재시작 뒤 복구, 서버 전송과 보안 집계는 아직 지원하지 않는다. 검수 취소 시험은 앱에서 자동으로 변경분을 보내는 기능을 켜지 않는다
+
 ## 4. 라이선스
 Apache-2.0, 모델과 공개 corpus의 이용 조건은 각각의 배포처에서 확인한다.

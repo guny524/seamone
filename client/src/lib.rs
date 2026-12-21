@@ -1,7 +1,10 @@
 //! Selects federated rounds compatible with a device's installed model and adapter.
 
-#![no_std]
+#![cfg_attr(not(any(unix, windows)), no_std)]
 #![forbid(unsafe_code)]
+
+#[cfg(any(unix, windows))]
+pub mod contribution;
 
 pub use seamone_fl_contract::{ModelKey, Offer, RoundKey};
 

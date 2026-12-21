@@ -8,6 +8,13 @@ mod candidates;
     )
 ))]
 mod handoff;
+#[cfg(all(
+    test,
+    feature = "desktop-whisper",
+    any(unix, windows),
+    not(any(target_os = "android", target_os = "ios"))
+))]
+pub(super) mod public_trial;
 use crate::audio::{AudioLibrary, StagedAudio};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 #[cfg(any(test, feature = "test-support"))]

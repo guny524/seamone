@@ -87,6 +87,29 @@ class DependencyBoundaries(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("place seamone-server at server/Cargo.toml", result.stderr)
 
+    def test_native_noise_dependencies_have_fixed_sources_and_versions(self):
+        self.fl_round_crates()
+        native = "[target.'cfg(any(unix, windows))'.dependencies]\n"
+        for role, dependency, accepted in [
+            ("client", native + 'getrandom = "=0.4.3"\nnum-traits = "=0.2.19"', True),
+            ("client", native + 'getrandom = "0.4"', False),
+            ("client", native + 'rng = {package="getrandom",version="=0.4.3"}', False),
+            ("client", native + 'num-traits = {version="=0.2.19",features=["libm"]}', False),
+            ("client", '[dependencies]\ngetrandom = "=0.4.3"', False),
+            ("client", native + 'getrandom = {version="=0.4.3",path="../core-layer"}', False),
+            ("server", native + 'getrandom = "=0.4.3"', False),
+            ("crates/seamone-fl-contract", native + 'num-traits = "=0.2.19"', False),
+        ]:
+            with self.subTest(role=role, dependency=dependency):
+                manifest = self.root / role / "Cargo.toml"
+                original = manifest.read_text()
+                self.add(role, dependency + "\n")
+                result = self.check()
+                manifest.write_text(original)
+                self.assertEqual(result.returncode, 0 if accepted else 1, result.stderr)
+                if not accepted:
+                    self.assertIn("keep FL round keys separate", result.stderr)
+
     def test_runtime_uses_client_and_cannot_link_coordinator(self):
         self.fl_round_crates()
         self.add("runtime-layer", '[dependencies]\nseamone-client = {path="../client"}\n')
@@ -98,6 +121,19 @@ class DependencyBoundaries(unittest.TestCase):
         self.assertEqual(negative.returncode, 1, negative.stderr)
         self.assertIn("seamone-runtime -> seamone-server", negative.stderr)
         self.assertIn("seamone-client -> seamone-server", negative.stderr)
+
+    def test_client_cannot_forward_native_noise_features(self):
+        self.fl_round_crates()
+        self.add("client", "[target.'cfg(any(unix, windows))'.dependencies]\n"
+                 'getrandom = "=0.4.3"\nnum-traits = "=0.2.19"\n')
+        manifest = self.root / "client" / "Cargo.toml"
+        original = manifest.read_text()
+        for feature in ("getrandom/wasm_js", "num-traits/libm"):
+            with self.subTest(feature=feature):
+                manifest.write_text(original + f'[features]\ndefault = ["{feature}"]\n')
+                result = self.check()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("native client dependencies use default features only", result.stderr)
 
     def test_ui_can_use_domain(self):
         self.add("ui-layer", '[dependencies]\ndomain = {package="seamone-core", path="../core-layer"}\n')

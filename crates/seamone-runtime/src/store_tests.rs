@@ -1672,7 +1672,8 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
         Some(bytes.as_slice())
     );
     assert!(reopened.next_job().unwrap().is_none());
-    check_local_round(&bytes);
+    let (round, offer) = check_local_round(&bytes);
+    check_local_noise(&fixture, &reopened, &example, round, offer, &bytes);
     assert_eq!(
         crate::audio::digest(&model).unwrap(),
         seamone_asr::SMALL_SHA256
@@ -1689,7 +1690,7 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
     feature = "desktop-whisper",
     not(any(target_os = "android", target_os = "ios"))
 ))]
-fn check_local_round(bytes: &[u8]) {
+fn check_local_round(bytes: &[u8]) -> (seamone_client::AcceptedRound, seamone_client::Offer) {
     use sha2::{Digest, Sha256};
     let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
     assert_eq!(adapter.encode(), bytes);
@@ -1729,6 +1730,114 @@ fn check_local_round(bytes: &[u8]) {
         offer.key.round,
         pending.coefficients().len()
     );
+    (round, offer)
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn check_local_noise(
+    fixture: &Fixture,
+    store: &Store,
+    example: &seamone_core::review::EligibleExample,
+    round: seamone_client::AcceptedRound,
+    offer: seamone_client::Offer,
+    bytes: &[u8],
+) {
+    use crate::store::public_trial::Trial;
+    let mut trial = Trial::prepare(store, example, round, offer, 1, 98).unwrap();
+    let mut first = Vec::new();
+    let failed = trial.with_local_input(
+        store,
+        offer,
+        1,
+        || 99,
+        |input| {
+            first.extend_from_slice(input);
+            Err("interrupted".into())
+        },
+    );
+    assert_eq!(failed, Err("interrupted".into()));
+    assert_eq!(first.len(), 207_460);
+    check_numeric_error(bytes, &first);
+    trial
+        .with_local_input(
+            &fixture.store(),
+            offer,
+            1,
+            || 99,
+            |input| {
+                assert_eq!(input, first);
+                Ok(())
+            },
+        )
+        .unwrap();
+    let mut editor = fixture.store();
+    mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate)).unwrap();
+    assert!(
+        trial
+            .with_local_input(store, offer, 1, || 99, |_| unreachable!())
+            .is_err()
+    );
+    assert!(Trial::prepare(store, example, round, offer, 1, 99).is_err());
+    println!("Noisy device input reused after retry, revocation blocked local handoff");
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn check_numeric_error(bytes: &[u8], sampled: &[i32]) {
+    use seamone_client::contribution::{RADIUS, UNITS};
+    let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
+    let values = adapter.coefficients();
+    assert_eq!(values.len(), sampled.len());
+    let norm = values.iter().fold(0.0_f64, |n, &x| n.hypot(f64::from(x)));
+    let units = f64::from(UNITS);
+    let clipped = norm.min(f64::from(RADIUS) / units);
+    let mut error = 0.0_f64;
+    let mut rounded = 0.0_f64;
+    for (&x, &y) in values.iter().zip(sampled) {
+        let expected = f64::from(x) * (clipped / norm);
+        let actual = f64::from(y) / units;
+        assert!((actual - expected).abs() <= 33.0 / units);
+        error = error.hypot(actual - expected);
+        rounded = rounded.hypot((expected * units).trunc() / units);
+    }
+    assert!(rounded > 0.0 && rounded <= f64::from(RADIUS) / units);
+    println!(
+        "Local L2: input={norm:.8} clipped={clipped:.8} rounded={rounded:.8} noisy_error={error:.8}"
+    );
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+#[test]
+fn public_trial_rechecks_revocation_without_downloading_model_weights() {
+    let fixture = Fixture::new();
+    let (mut store, segment) = fixture.transcribed();
+    let verified = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let example = store.next_job().unwrap().unwrap();
+    assert_eq!(example.segment(), &verified);
+    let mut bytes = seamone_asr::OutputAdapter::LAYOUT_TAG.to_vec();
+    bytes.extend_from_slice(seamone_asr::SMALL_SHA256.as_bytes());
+    bytes.extend_from_slice(&0.5_f32.to_le_bytes());
+    bytes.resize(seamone_asr::OutputAdapter::ENCODED_LEN, 0);
+    store.publish_candidate(&example, &bytes).unwrap();
+    let (round, offer) = check_local_round(&bytes);
+    check_local_noise(&fixture, &store, &example, round, offer, &bytes);
 }
 
 fn two_retries(fixture: &Fixture) -> (Store, Segment, Segment) {

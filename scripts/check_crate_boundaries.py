@@ -32,6 +32,24 @@ FL_ROUND_PATHS = {
 }
 
 
+NATIVE_CLIENT_VERSIONS = {"getrandom": "=0.4.3", "num-traits": "=0.2.19"}
+
+
+def native_client_dependency(dep):
+    return (
+        dep["name"] in NATIVE_CLIENT_VERSIONS
+        and dep["req"] == NATIVE_CLIENT_VERSIONS[dep["name"]]
+        and dep.get("source") == "registry+https://github.com/rust-lang/crates.io-index"
+        and dep.get("target") == "cfg(any(unix, windows))"
+        and dep.get("kind") is None
+        and not dep.get("path")
+        and not dep.get("rename")
+        and not dep.get("optional")
+        and not dep.get("features")
+        and dep.get("uses_default_features")
+    )
+
+
 ADAPTER_OWNERS = {
     "cpal": "seamone-runtime",
     "rusqlite": "seamone-runtime",
@@ -269,6 +287,11 @@ def violations(packages, workspace):
             if Path(manifest) != expected or expected.resolve() != expected:
                 yield f'{manifest}: place {name} at {expected.relative_to(workspace)}'
         for feature, enabled in package.get("features", {}).items():
+            if name == "seamone-client":
+                for item in enabled:
+                    owner, separator, _ = item.partition("/")
+                    if separator and owner.rstrip("?") in NATIVE_CLIENT_VERSIONS:
+                        yield f"{manifest}: {feature}: native client dependencies use default features only"
             if any(item == "test-support" or item.endswith("/test-support") for item in enabled):
                 yield f"{manifest}: {feature}: test-support belongs only to the host's dev-dependency"
         for dep in package["dependencies"]:
@@ -286,6 +309,8 @@ def violations(packages, workspace):
                 target in HOST_NORMAL or target.startswith("tauri-plugin-")
             ):
                 yield f"{context}: put native work in seamone-runtime and call seamone_runtime::LibraryService"
+            if name == "seamone-client" and native_client_dependency(dep):
+                continue
             if name in FL_ROUND_PATHS and target not in WORKSPACE_IMPORTS[name]:
                 yield f"{context}: keep FL round keys separate from app, storage and other services"
                 continue
