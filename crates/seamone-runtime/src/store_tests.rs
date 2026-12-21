@@ -1779,11 +1779,30 @@ fn check_local_noise(
             Ok(())
         })
         .unwrap();
+    let revoke = || {
+        let mut editor = fixture.store();
+        mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate))
+            .unwrap();
+    };
     if secure_round {
-        crate::store::public_trial::check_public_mean(store, example, round, offer, &mut trial);
+        let left = Fixture::new();
+        let right = Fixture::new();
+        let (first, first_example) = public_replica(&left, store, example, bytes);
+        let (third, third_example) = public_replica(&right, store, example, bytes);
+        crate::store::public_trial::check_public_mean(
+            [
+                (&first, &first_example),
+                (store, example),
+                (&third, &third_example),
+            ],
+            round,
+            offer,
+            &mut trial,
+            revoke,
+        );
+    } else {
+        revoke();
     }
-    let mut editor = fixture.store();
-    mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate)).unwrap();
     assert!(
         trial
             .with_local_input(store, offer, 1, now, |_| unreachable!())
@@ -1791,6 +1810,51 @@ fn check_local_noise(
     );
     assert!(Trial::sample_verified(store, example, round, offer, 1, now()).is_err());
     println!("Noisy device input reused after retry, revocation blocked local handoff");
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn public_replica(
+    target: &Fixture,
+    original: &Store,
+    example: &seamone_core::review::EligibleExample,
+    bytes: &[u8],
+) -> (Store, seamone_core::review::EligibleExample) {
+    let mut store = target.store();
+    let segment = example.segment();
+    let wav = original.audio.existing_path(&segment.recording_id).unwrap();
+    let info = store.import(&wav).unwrap();
+    let label = segment.verified.as_ref().unwrap().text();
+    let copy = store
+        .commit_transcription(
+            &info,
+            vec![seamone_core::TranscriptSegment {
+                start_ms: 0,
+                end_ms: info.samples.div_ceil(16),
+                text: label.to_owned(),
+                timing: None,
+                speaker: None,
+            }],
+            "fixture",
+            seamone_asr::SMALL_SHA256,
+        )
+        .unwrap()
+        .remove(0);
+    mutate_after_playback(
+        &mut store,
+        &request(
+            &copy,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let job = store.next_job().unwrap().unwrap();
+    store.publish_candidate(&job, bytes).unwrap();
+    (store, job)
 }
 
 #[cfg(all(

@@ -39,6 +39,10 @@ RESPONSE_FIELDS = {
 }
 
 
+class RoundExpired(ValueError):
+    """The local deadline has passed."""
+
+
 @dataclass(frozen=True)
 class TrialScope:
     """The fixture driver assigns a fresh public roster and deadline before launch."""
@@ -54,7 +58,7 @@ class TrialScope:
 
     def header(self, node: int) -> bytes:
         if time() >= self.expires:
-            raise ValueError("expired round")
+            raise RoundExpired("expired round")
         session = hashlib.sha256(b"".join(self.keys)).digest()
         return MODEL + struct.pack("<Q32sI", self.expires, session, NODES.index(node))
 

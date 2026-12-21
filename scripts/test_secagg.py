@@ -1,6 +1,7 @@
 """Cross-process tests using only synthetic or pinned public training fixtures."""
 
 import hashlib
+import io
 import json
 import multiprocessing
 import subprocess
@@ -9,9 +10,10 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from functools import cache
+from multiprocessing.connection import wait
 from pathlib import Path
 from threading import Thread
-from time import time
+from time import monotonic, time
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -27,7 +29,7 @@ from flwr.common import (
 )
 from flwr.common.secure_aggregation.secaggplus_constants import RECORD_KEY_CONFIGS, Key, Stage
 
-from client.secagg_trial import Sender, check_request, participate
+from client.secagg_trial import Checkpoint, Ineligible, Sender, check_request, participate
 from scripts.secagg_trial import (
     BOUND,
     COEFFICIENTS,
@@ -85,9 +87,10 @@ def directory():
 class CheckedPipe:
     """Examine actual outgoing frames locally without recording any payloads."""
 
-    def __init__(self, pipe, local, retry=False):
+    def __init__(self, pipe, local, attempts, retry=False):
         self.pipe = pipe
         self.local = local
+        self.attempts = attempts
         self.retry = retry
         self.stages = iter((Stage.COLLECT_MASKED_VECTORS, Stage.UNMASK) if retry else Stage.all())
 
@@ -121,12 +124,45 @@ class CheckedPipe:
                 raise AssertionError("clear vector on wire")
         if self.local.tobytes() in data or (self.local / UNITS).tobytes() in data:
             raise AssertionError("clear input in protocol frame")
+        if stage in {Stage.COLLECT_MASKED_VECTORS, Stage.UNMASK}:
+            self.attempts.append(stage)
         self.pipe.send_bytes(data)
 
 
-def device(channel, node, sample, stop, scope, key, spare):
-    retry = CheckedPipe(spare, sample, retry=True) if spare is not None else None
-    participate(CheckedPipe(channel, sample), Sender(scope, node, key, retry), sample, stop)
+def device_approval(local, point):
+    try:
+        local.send_bytes(point.value)
+        if not local.poll(STAGE_TIMEOUT):
+            raise TimeoutError("library did not respond")
+        answer = local.recv_bytes(2)
+    except (EOFError, OSError) as error:
+        raise ValueError("library check failed") from error
+    if answer not in {point.value + b"Y", point.value + b"N"}:
+        raise ValueError("unexpected library response")
+    return answer == point.value + b"Y"
+
+
+def device(channel, node, sample, stop, scope, key, spare, local, expire_at_release):
+    attempts = []
+    denied = []
+
+    def eligible(point):
+        if not device_approval(local, point):
+            denied.append(point)
+            return False
+        if expire_at_release and point == Checkpoint.RELEASE:
+            stack.enter_context(patch("scripts.secagg_trial.time", return_value=scope.expires))
+        return True
+
+    with local, ExitStack() as stack:
+        retry = CheckedPipe(spare, sample, attempts, retry=True) if spare is not None else None
+        sender = Sender(scope, node, key, retry, eligible)
+        participate(CheckedPipe(channel, sample, attempts), sender, sample, stop)
+        if denied or expire_at_release:
+            point = denied[0] if denied else Checkpoint.RELEASE
+            expected = {Checkpoint.RETRY: 1, Checkpoint.RELEASE: 1 + int(spare is not None)}
+            if attempts != [Stage.COLLECT_MASKED_VECTORS] * expected.get(point, 0):
+                raise AssertionError("unexpected writes after revocation or expiry")
 
 
 def coordinator(channels, output, intake, spares):
@@ -148,18 +184,53 @@ def coordinator(channels, output, intake, spares):
         raise AssertionError("connection was not replaced")
 
 
-def finish(workers, intake, stop):
+def finish(workers, intake, stop, denied):
     for process in workers:
         process.join(10)
         if process.exitcode != 0:
             raise AssertionError("trial process did not exit cleanly")
-    if not stop:
-        slots = {p.name for p in intake.directory.glob("*.slot")}
+    slots = {p.name for p in intake.directory.glob("*.slot")}
+    if denied:
+        stored = f"{ROUND}-1.slot" in slots
+        if stored != (denied in {Checkpoint.RETRY, Checkpoint.RELEASE}):
+            raise AssertionError("unexpected stored submission for revoked participant")
+    elif not stop:
         if slots != {f"{ROUND}-{slot}.slot" for slot in range(len(NODES))}:
             raise AssertionError("wrong number of stored submissions")
 
 
-def exchange(samples, stop, lose_ack, expires):
+def collect(result, checks, authorize, denied):
+    """Forward device checks to the local fixture only. The server never gets these pipes."""
+    deadline = monotonic() + len(Stage.all()) * STAGE_TIMEOUT + 15
+    rejected = set()
+    payload = None
+    while checks or payload is None:
+        readers = list(checks)
+        if payload is None:
+            readers.append(result)
+        ready = wait(readers, timeout=max(0, deadline - monotonic()))
+        if not ready:
+            raise TimeoutError("no round result")
+        for pipe in ready:
+            if pipe is result:
+                payload = result.recv_bytes(COEFFICIENTS * 8)
+                continue
+            try:
+                point = Checkpoint(pipe.recv_bytes(1))
+            except EOFError:
+                del checks[pipe]
+                continue
+            node = checks[pipe]
+            approved = authorize(node, point)
+            if not approved:
+                rejected.add((node, point))
+            pipe.send_bytes(point.value + (b"Y" if approved else b"N"))
+    if rejected != ({(2, denied)} if denied else set()):
+        raise AssertionError("revocation was not checked at the requested point")
+    return payload
+
+
+def exchange(samples, stop, lose_ack, expires, authorize, denied, expire_at_release):
     """Spawn rather than fork so that the server never inherits the test vectors."""
     ctx = multiprocessing.get_context("spawn")
     scope, keys = provision(expires)
@@ -182,6 +253,7 @@ def exchange(samples, stop, lose_ack, expires):
         stack.callback(reap)
         result, output = ctx.Pipe(duplex=False)
         stack.enter_context(result)
+        checks = {}
         with ExitStack() as ends:
             ends.enter_context(output)
             channels = {}
@@ -189,6 +261,8 @@ def exchange(samples, stop, lose_ack, expires):
             for node, sample in zip(NODES, samples, strict=True):
                 server_end, device_end = ctx.Pipe()
                 channels[node] = ends.enter_context(server_end)
+                library, local = ctx.Pipe()
+                checks[stack.enter_context(library)] = node
                 retry = None
                 if lose_ack and node == 2:
                     extra, replacement = ctx.Pipe()
@@ -203,17 +277,34 @@ def exchange(samples, stop, lose_ack, expires):
                     scope,
                     keys[NODES.index(node)].private_bytes_raw(),
                     retry,
+                    ends.enter_context(local),
+                    expire_at_release and node == 2,
                 )
             launch(coordinator, channels, output, intake, spares)
-        if not result.poll(len(Stage.all()) * STAGE_TIMEOUT + 15):
-            raise TimeoutError("no round result")
-        payload = result.recv_bytes(COEFFICIENTS * 8)
-        finish(workers, intake, stop)
+        payload = collect(result, checks, authorize, denied)
+        finish(workers, intake, stop, denied)
     return payload
 
 
-def run_round(samples, stop=None, *, lose_ack=False, expires=None):
-    payload = exchange(samples, stop, lose_ack, expires)
+def synthetic_approval(_node, _point):
+    return True
+
+
+def run_round(
+    samples,
+    stop=None,
+    *,
+    authorize,
+    lose_ack=False,
+    expires=None,
+    denied=None,
+    expire_at_release=False,
+):
+    payload = exchange(samples, stop, lose_ack, expires, authorize, denied, expire_at_release)
+    if expire_at_release:
+        stop = Stage.UNMASK
+    if denied:
+        stop = Stage.UNMASK if denied == Checkpoint.RELEASE else Stage.COLLECT_MASKED_VECTORS
     if stop:
         if payload != stop.encode("ascii"):
             raise AssertionError("interrupted cohort produced a result")
@@ -245,17 +336,75 @@ class TrialTests(unittest.TestCase):
         self.intake = Intake(self.scope, bridge(), Path(self.enterContext(directory())))
 
     def test_signed_sum(self):
-        run_round(fixture())
+        run_round(fixture(), authorize=synthetic_approval)
 
     def test_lost_ack(self):
-        run_round(fixture(), lose_ack=True)
+        run_round(fixture(), lose_ack=True, authorize=synthetic_approval)
+
+    def test_library_answer_must_match_device_and_checkpoint(self):
+        for answer in (b"", b"Y", b"YY", b"\x00RY", b"\x01SY", b"\x01R?"):
+            with (
+                self.subTest(answer=answer),
+                patch.object(sys, "stdin") as rx,
+                patch.object(sys, "stdout") as tx,
+            ):
+                rx.buffer = io.BytesIO(answer)
+                tx.buffer = io.BytesIO()
+                with self.assertRaises(ValueError):
+                    library_approval(2, Checkpoint.RETRY)
+                self.assertEqual(tx.buffer.getvalue(), b"\x01R")
+
+    def test_revocation_blocks_protection_submission_retry_or_release(self):
+        for point in Checkpoint:
+            with self.subTest(point=point):
+                run_round(
+                    fixture(),
+                    lose_ack=point in {Checkpoint.RETRY, Checkpoint.RELEASE},
+                    denied=point,
+                    authorize=lambda n, p, target=point: n != 2 or p != target,
+                )
+
+    def test_revoked_retry_never_writes_the_spare(self):
+        first, replacement = Mock(), Mock()
+        first.recv_bytes.side_effect = EOFError
+        review = Mock(side_effect=[True, False])
+        sender = Sender(self.scope, 1, self.keys[0].private_bytes_raw(), replacement, review)
+        with self.assertRaises(Ineligible):
+            sender.send(first, Stage.COLLECT_MASKED_VECTORS, b"trial")
+        self.assertEqual(
+            [item.args[0] for item in review.call_args_list], [Checkpoint.SUBMIT, Checkpoint.RETRY]
+        )
+        first.send_bytes.assert_called_once()
+        replacement.send_bytes.assert_not_called()
+
+    def test_no_signature_or_write_when_last_share_is_revoked(self):
+        channel = Mock()
+        sender = Sender(self.scope, 2, self.keys[1].private_bytes_raw(), None, lambda _: False)
+        sender.key = Mock(wraps=sender.key)
+        with self.assertRaises(Ineligible):
+            sender.send(channel, Stage.UNMASK, b"trial")
+        sender.key.sign.assert_not_called()
+        channel.send_bytes.assert_not_called()
+
+    def test_device_distinguishes_a_broken_check_pipe_from_denial(self):
+        for response in (b"SY", b"R?", b"", EOFError(), BrokenPipeError()):
+            with self.subTest(response=response):
+                local = Mock()
+                local.recv_bytes.side_effect = [response]
+                with self.assertRaises(ValueError):
+                    device_approval(local, Checkpoint.RETRY)
+
+    def test_expiry_on_replacement_before_last_share(self):
+        run_round(fixture(), lose_ack=True, authorize=synthetic_approval, expire_at_release=True)
 
     def test_expired_retry_does_not_write_again(self):
         first, replacement = Mock(), Mock()
         first.recv_bytes.side_effect = EOFError
-        sender = Sender(self.scope, 1, self.keys[0].private_bytes_raw(), replacement)
+        sender = Sender(
+            self.scope, 1, self.keys[0].private_bytes_raw(), replacement, lambda _: True
+        )
         end = self.scope.expires
-        with patch("scripts.secagg_trial.time", side_effect=[end - 1, end]):
+        with patch("scripts.secagg_trial.time", side_effect=[end - 1, end - 1, end - 1, end]):
             with self.assertRaisesRegex(ValueError, "expired round"):
                 sender.send(first, Stage.COLLECT_MASKED_VECTORS, b"trial")
         first.send_bytes.assert_called_once()
@@ -273,7 +422,7 @@ class TrialTests(unittest.TestCase):
     def test_participant_leaves(self):
         for stage in Stage.all():
             with self.subTest(stage=stage):
-                run_round(fixture(), stage)
+                run_round(fixture(), stage, authorize=synthetic_approval)
 
     def test_missing_or_duplicate_channel(self):
         with self.assertRaises(ValueError):
@@ -327,7 +476,9 @@ class TrialTests(unittest.TestCase):
     def test_reject_bad_local_inputs(self):
         for sample in (np.zeros(1, dtype="<i4"), np.full(COEFFICIENTS, BOUND + 1, dtype="<i4")):
             with self.assertRaises(ValueError):
-                sender = Sender(self.scope, 1, self.keys[0].private_bytes_raw(), None)
+                sender = Sender(
+                    self.scope, 1, self.keys[0].private_bytes_raw(), None, lambda _: True
+                )
                 participate(None, sender, sample, None)
 
     def test_authentication_binds_slot_stage_and_session(self):
@@ -450,7 +601,24 @@ class TrialTests(unittest.TestCase):
                 reply(request(stage), encode_reply(stage, record))
 
 
-def public_fleurs():
+def library_approval(node, point):
+    query = bytes([NODES.index(node)]) + point.value
+    sys.stdout.buffer.write(query)
+    sys.stdout.buffer.flush()
+    answer = sys.stdin.buffer.read(len(query) + 1)
+    if answer not in {query + b"Y", query + b"N"}:
+        raise ValueError("missing or mismatched library decision")
+    return answer == query + b"Y"
+
+
+def public_fleurs(scenario):
+    denied = {
+        "success": None,
+        "candidate": Checkpoint.PROTECT,
+        "source": Checkpoint.SUBMIT,
+        "revoke": Checkpoint.RETRY,
+        "expiry": None,
+    }[scenario]
     if sys.stdin.buffer.read(len(MODEL)) != MODEL:
         raise ValueError("wrong model or round")
     deadline = sys.stdin.buffer.read(8)
@@ -458,16 +626,23 @@ def public_fleurs():
     if len(deadline) != 8 or expires <= time():
         raise ValueError("invalid fixture deadline")
     length = len(NODES) * COEFFICIENTS * 4
-    data = sys.stdin.buffer.read(length + 1)
+    data = sys.stdin.buffer.read(length)
     if len(data) != length:
         raise ValueError("wrong fixture length")
     samples = np.frombuffer(data, dtype="<i4").reshape(len(NODES), COEFFICIENTS)
-    run_round(samples, lose_ack=True, expires=expires)
-    print("FLEURS SecAgg+ verified all coefficients of the three-device mean")
+    run_round(
+        samples,
+        lose_ack=scenario in {"success", "revoke", "expiry"},
+        expire_at_release=scenario == "expiry",
+        expires=expires,
+        authorize=library_approval,
+        denied=denied,
+    )
+    print(f"FLEURS SecAgg+ verified {scenario}", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--public-fleurs"]:
-        public_fleurs()
+    if sys.argv[1:2] == ["--public-fleurs"]:
+        public_fleurs(sys.argv[2])
     else:
         unittest.main()

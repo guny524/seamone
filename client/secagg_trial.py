@@ -1,6 +1,8 @@
 """Device side of the public three-participant SecAgg+ trial."""
 
+from collections.abc import Callable
 from contextlib import ExitStack
+from enum import Enum
 from multiprocessing.connection import Connection
 
 import numpy as np
@@ -33,6 +35,7 @@ from scripts.secagg_trial import (
     SETUP,
     STAGE_TIMEOUT,
     UNITS,
+    RoundExpired,
     TrialScope,
     encode_reply,
 )
@@ -62,20 +65,49 @@ def check_request(msg: Message, node: int, stage: str) -> None:
         raise ValueError("incomplete cohort")
 
 
+class Checkpoint(bytes, Enum):
+    PROTECT = b"P"
+    SUBMIT = b"S"
+    RETRY = b"R"
+    RELEASE = b"U"
+
+
+class Ineligible(Exception):
+    """The local library no longer authorizes this exact contribution."""
+
+
 class Sender:
     """Retry the already signed response on the replacement pipe after a lost receipt."""
 
-    def __init__(self, scope: TrialScope, node: int, key: bytes, spare: Connection | None):
+    def __init__(
+        self,
+        scope: TrialScope,
+        node: int,
+        key: bytes,
+        spare: Connection | None,
+        eligible: Callable[[Checkpoint], bool],
+    ):
         self.scope = scope
         self.node = node
         self.key = Ed25519PrivateKey.from_private_bytes(key)
         self.spare = spare
+        self.eligible = eligible
         if self.key.public_key().public_bytes_raw() != scope.keys[NODES.index(node)]:
             raise ValueError("wrong participant key")
 
+    def recheck(self, point: Checkpoint) -> None:
+        if not self.eligible(point):
+            raise Ineligible
+        self.scope.header(self.node)
+
     def send(self, channel: Connection, stage: str, data: bytes) -> Connection:
+        if stage == Stage.COLLECT_MASKED_VECTORS:
+            self.recheck(Checkpoint.SUBMIT)
+        elif stage == Stage.UNMASK:
+            self.recheck(Checkpoint.RELEASE)
         content = self.scope.signed_content(self.node, stage, data)
         frame = self.key.sign(content) + data
+        self.scope.header(self.node)
         channel.send_bytes(frame)
         if stage == Stage.COLLECT_MASKED_VECTORS:
             try:
@@ -84,7 +116,7 @@ class Sender:
                 if self.spare is None:
                     raise
                 channel, self.spare = self.spare, None
-                self.scope.header(self.node)
+                self.recheck(Checkpoint.RETRY)
                 channel.send_bytes(frame)
                 self.receipt(channel)
         return channel
@@ -110,6 +142,7 @@ def participate(channel: Connection, sender: Sender, sample: np.ndarray, stop: s
         raise ValueError("invalid local input")
 
     def fit(request: Message, _context: Context) -> Message:
+        sender.recheck(Checkpoint.PROTECT)
         values = ndarrays_to_parameters([sample.astype(np.float64) / UNITS])
         result = FitRes(Status(Code.OK, ""), values, 1, {})
         return Message(recorddict_compat.fitres_to_recorddict(result, False), reply_to=request)
@@ -128,10 +161,10 @@ def participate(channel: Connection, sender: Sender, sample: np.ndarray, stop: s
             check_request(request, node, stage)
             if stage == stop:
                 return
-            response = secaggplus_mod(request, context, fit)
-            record = response.content.config_records[RECORD_KEY_CONFIGS]
-            data = encode_reply(stage, record)
             try:
+                response = secaggplus_mod(request, context, fit)
+                record = response.content.config_records[RECORD_KEY_CONFIGS]
+                data = encode_reply(stage, record)
                 channel = sender.send(channel, stage, data)
-            except (ConnectionError, EOFError):
+            except (ConnectionError, EOFError, Ineligible, RoundExpired):
                 return
