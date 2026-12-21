@@ -1,4 +1,5 @@
 //! A single versioned database owns edits, verification snapshots and the durable work queue.
+mod candidates;
 use crate::audio::{AudioLibrary, StagedAudio};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 #[cfg(any(test, feature = "test-support"))]
@@ -10,8 +11,12 @@ use seamone_core::review::{
 use std::{fs, path::Path, time::Duration};
 use uuid::Uuid;
 
+const UNSUPPORTED: &str =
+    "whisper-small/output-paired-v1: 확인한 음성과 전사 전체를 처리할 수 없습니다.";
+
 pub struct Store {
     db: Connection,
+    candidates: std::path::PathBuf,
     writes: crate::write_guard::WriteAccess,
     owner: String,
     pub audio: AudioLibrary,
@@ -52,11 +57,17 @@ impl Store {
             tx.execute_batch(include_str!("schema-v4.sql"))
                 .map_err(|e| e.to_string())?;
         }
+        let candidates = root
+            .canonicalize()
+            .map_err(|e| e.to_string())?
+            .join("speech-adapters");
+        candidates::recover(&candidates, &tx)?;
         tx.commit().map_err(|e| e.to_string())?;
 
         let writes = crate::write_guard::WriteAccess::attach(&db)?;
         Ok(Self {
             db,
+            candidates,
             writes,
             owner: Uuid::new_v4().to_string(),
             audio: AudioLibrary::new(&root.join("audio"))?,
@@ -624,14 +635,62 @@ impl Store {
             .map_err(|e| e.to_string())
     }
 
-    pub fn next_job(&self) -> Result<Option<EligibleExample>, String> {
-        let mut stmt = self.db.prepare("SELECT segment_id,revision FROM training_queue WHERE status IN ('pending','retry') OR (status='running' AND lease_until<=unixepoch()) ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END,rowid LIMIT 128").map_err(|e| e.to_string())?;
+    #[cfg(all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
+    pub(super) fn training_model(&self) -> Result<Option<String>, String> {
+        if self.ready_jobs()?.is_empty() {
+            return Ok(None);
+        }
+        self.setting("whisper_model")
+    }
+
+    pub(super) fn wait_for_compatible_model(
+        &self,
+        example: &EligibleExample,
+    ) -> Result<(), String> {
+        self.retry_job(example, UNSUPPORTED)
+    }
+
+    fn ready_jobs(&self) -> Result<Vec<(String, u64)>, String> {
+        let mut stmt = self.db.prepare("SELECT segment_id,revision FROM training_queue WHERE status='pending' OR (status='retry' AND last_error IS NOT ?1) OR (status='running' AND lease_until<=unixepoch()) ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END,rowid LIMIT 128").map_err(|e| e.to_string())?;
         let jobs = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)))
+            .query_map([UNSUPPORTED], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?))
+            })
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
-        drop(stmt);
+        Ok(jobs)
+    }
+
+    pub(super) fn training_digest(&self, example: &EligibleExample) -> Result<String, String> {
+        let s = example.segment();
+        self.db
+            .query_row(
+                "SELECT sha256 FROM recordings WHERE id=?1 AND revision=?2",
+                params![s.recording_id, s.recording_revision],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    pub(super) fn renew_job(&self, example: &EligibleExample) -> Result<bool, String> {
+        let s = example.segment();
+        self.db
+            .execute(
+                "UPDATE training_queue SET lease_until=unixepoch()+300
+             WHERE segment_id=?1 AND revision=?2 AND recording_revision=?3
+             AND status='running' AND claim_owner=?4 AND lease_until>unixepoch()",
+                params![s.id, s.revision, s.recording_revision, self.owner],
+            )
+            .map(|rows| rows == 1)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn next_job(&self) -> Result<Option<EligibleExample>, String> {
+        let jobs = self.ready_jobs()?;
         for (id, revision) in jobs {
             let segment = self.segment(&id)?;
             let info = self.recording(&segment.recording_id)?;
@@ -658,8 +717,31 @@ impl Store {
         Ok(None)
     }
 
-    /// Called immediately before making a trained output visible, even after a long optimizer step.
     pub fn publish(&mut self, example: &EligibleExample, adapter_id: &str) -> Result<(), String> {
+        self.complete(example, adapter_id, None)
+    }
+
+    #[cfg(any(
+        test,
+        all(
+            feature = "desktop-whisper",
+            not(any(target_os = "android", target_os = "ios"))
+        )
+    ))]
+    pub(super) fn publish_candidate(
+        &mut self,
+        example: &EligibleExample,
+        weights: &[u8],
+    ) -> Result<(), String> {
+        self.complete(example, &candidates::id(weights), Some(weights))
+    }
+
+    fn complete(
+        &mut self,
+        example: &EligibleExample,
+        adapter_id: &str,
+        weights: Option<&[u8]>,
+    ) -> Result<(), String> {
         let s = example.segment();
         if self.eligible(&s.id, s.revision)? != *example {
             return Err(seamone_core::review::Error::StaleRevision.to_string());
@@ -668,11 +750,28 @@ impl Store {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-        let changed = tx.execute("UPDATE training_queue SET status='complete',adapter_id=?1 WHERE segment_id=?2 AND revision=?3 AND recording_revision=?4 AND status='running' AND claim_owner=?5 AND lease_until>unixepoch() AND EXISTS (SELECT 1 FROM segments WHERE id=?2 AND revision=?3)", params![adapter_id,s.id,s.revision,s.recording_revision,self.owner]).map_err(|e| e.to_string())?;
+        let changed = tx.execute("UPDATE training_queue SET status='complete',adapter_id=?1 WHERE segment_id=?2 AND revision=?3 AND recording_revision=?4 AND status='running' AND claim_owner=?5 AND lease_until>unixepoch() AND EXISTS (SELECT 1 FROM segments JOIN recordings ON segments.recording_id=recordings.id WHERE segments.id=?2 AND segments.revision=?3 AND recordings.revision=?4)", params![adapter_id,s.id,s.revision,s.recording_revision,self.owner]).map_err(|e| e.to_string())?;
         if changed != 1 {
             return Err(seamone_core::review::Error::StaleRevision.to_string());
         }
+        if let Some(weights) = weights {
+            candidates::save(&self.candidates, adapter_id, weights)?;
+        }
         tx.commit().map_err(|e| e.to_string())
+    }
+
+    #[cfg(test)]
+    pub(super) fn candidate(&self, example: &EligibleExample) -> Result<Option<Vec<u8>>, String> {
+        let s = example.segment();
+        if self.eligible(&s.id, s.revision)? != *example {
+            return Err(seamone_core::review::Error::StaleRevision.to_string());
+        }
+        let key = self.db.query_row(
+            "SELECT adapter_id FROM training_queue WHERE segment_id=?1 AND revision=?2 AND recording_revision=?3 AND status='complete'",
+            params![s.id, s.revision, s.recording_revision], |row| row.get::<_, String>(0),
+        ).optional().map_err(|e| e.to_string())?;
+        key.map(|id| candidates::read(&self.candidates, &id))
+            .transpose()
     }
 
     pub fn retry_job(&self, example: &EligibleExample, error: &str) -> Result<(), String> {

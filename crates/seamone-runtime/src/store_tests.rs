@@ -1496,3 +1496,362 @@ fn real_desktop_path() {
         assert!(error.contains("SHA-256"));
     }
 }
+
+#[test]
+fn interrupted_batches_are_discarded_then_reloaded_once_and_invalidated_by_an_edit() {
+    use crate::training::{Foreground, run_candidate};
+    use std::sync::{Arc, Mutex};
+    let fixture = Fixture::new();
+    let (mut store, original) = fixture.transcribed();
+    let saved = mutate_after_playback(
+        &mut store,
+        &request(
+            &original,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let example = store.eligible(&saved.id, saved.revision).unwrap();
+    let store = Mutex::new(store);
+    let activity = Arc::new(Foreground::default());
+    assert!(
+        !run_candidate(&store, &activity, |_, _, interrupted| {
+            assert!(store.try_lock().is_ok());
+            assert!(!interrupted());
+            drop(activity.enter());
+            assert!(interrupted());
+            Ok(Some(vec![42]))
+        })
+        .unwrap()
+    );
+    assert!(store.lock().unwrap().candidate(&example).unwrap().is_none());
+    drop(store);
+    let store = Mutex::new(fixture.store());
+    assert!(run_candidate(&store, &activity, |_, _, _| Ok(Some(vec![2, 3]))).unwrap());
+    assert!(!run_candidate(&store, &activity, |_, _, _| unreachable!()).unwrap());
+    drop(store);
+    let mut reopened = fixture.store();
+    assert_eq!(reopened.candidate(&example).unwrap(), Some(vec![2, 3]));
+    let draft = mutate_after_playback(
+        &mut reopened,
+        &request(
+            &saved,
+            Action::SaveDraft {
+                text: "교정 중".to_string(),
+            },
+        ),
+    )
+    .unwrap();
+    assert!(reopened.candidate(&example).is_err());
+    assert!(reopened.next_job().unwrap().is_none());
+    let confirmed =
+        mutate_after_playback(&mut reopened, &request(&draft, Action::ConfirmCorrection)).unwrap();
+    let next = reopened.next_job().unwrap().unwrap();
+    assert_eq!(next.segment(), &confirmed);
+    assert!(reopened.candidate(&next).unwrap().is_none());
+    reopened.publish_candidate(&next, &[5, 6]).unwrap();
+    assert_eq!(reopened.candidate(&next).unwrap(), Some(vec![5, 6]));
+}
+
+#[test]
+fn failed_adapter_save_does_not_complete_the_claim() {
+    let fixture = Fixture::new();
+    let (mut store, segment) = fixture.transcribed();
+    mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let example = store.next_job().unwrap().unwrap();
+    assert!(store.publish_candidate(&example, &[]).is_err());
+    assert_eq!(store.library(false).unwrap().pending_training, 1);
+    store.publish_candidate(&example, &[7]).unwrap();
+    assert_eq!(store.candidate(&example).unwrap(), Some(vec![7]));
+}
+
+#[cfg(all(
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+#[test]
+#[ignore = "requires pinned FLEURS Korean training fixture and official Whisper small GGML"]
+fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
+    use crate::{LibraryService, inference};
+    use sha2::{Digest, Sha256};
+    use std::time::{Duration, Instant};
+
+    let fixture = Fixture::new();
+    let model = PathBuf::from(std::env::var_os("SEAMONE_WHISPER_MODEL").unwrap());
+    let folder = PathBuf::from(std::env::var_os("SEAMONE_TRAINING_FIXTURE").unwrap());
+    let wav = folder.join("fixture.wav");
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join("fixture.json")).unwrap()).unwrap();
+    assert_eq!(manifest["split"], "train");
+    assert_eq!(manifest["source"], "google/fleurs:ko_kr");
+    assert_eq!(
+        crate::audio::digest(&wav).unwrap(),
+        "a6e728d39859d2a1cefc61de8fbb1cb69284fd7f787a71ada549707e726b6d0e"
+    );
+    let label = manifest["text"].as_str().unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(label.as_bytes())),
+        "65bd47b86b42aa804241751f0c82cc83670c6ca7cd3c06b58a7a6394eb317966"
+    );
+    let mut store = fixture.store();
+    let info = store.import(&wav).unwrap();
+    let segment = store
+        .commit_transcription(
+            &info,
+            vec![seamone_core::TranscriptSegment {
+                start_ms: 0,
+                end_ms: info.samples.div_ceil(16),
+                text: "검수 전".into(),
+                timing: None,
+                speaker: None,
+            }],
+            "fixture",
+            seamone_asr::SMALL_SHA256,
+        )
+        .unwrap()
+        .remove(0);
+    let service = LibraryService::new(store);
+    inference::select(&service, &model).unwrap();
+    let draft = service
+        .review(
+            &request(&segment, Action::SaveDraft { text: label.into() }),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        service
+            .store()
+            .unwrap()
+            .library(true)
+            .unwrap()
+            .pending_training,
+        0
+    );
+    let confirm = request(&draft, Action::ConfirmCorrection);
+    assert!(service.review(&confirm, None).is_err());
+    let playback = service.playback(&draft.id, draft.revision).unwrap();
+    service.listening.finish(&playback.session).unwrap();
+    let verified = service.review(&confirm, Some(&playback.session)).unwrap();
+    let example = service
+        .store()
+        .unwrap()
+        .eligible(&verified.id, verified.revision)
+        .unwrap();
+    let started = Instant::now();
+    let bytes = loop {
+        if let Some(bytes) = service.store().unwrap().candidate(&example).unwrap() {
+            break bytes;
+        }
+        assert_eq!(
+            service
+                .store()
+                .unwrap()
+                .library(true)
+                .unwrap()
+                .retry_training,
+            0
+        );
+        assert!(started.elapsed() < Duration::from_secs(180));
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    drop(service);
+    let reopened = fixture.store();
+    assert_eq!(
+        reopened.candidate(&example).unwrap().as_deref(),
+        Some(bytes.as_slice())
+    );
+    assert!(reopened.next_job().unwrap().is_none());
+    let adapter = seamone_asr::OutputAdapter::decode(&bytes).unwrap();
+    assert_eq!(adapter.encode(), bytes);
+    assert_eq!(
+        crate::audio::digest(&model).unwrap(),
+        seamone_asr::SMALL_SHA256
+    );
+    println!(
+        "FLEURS, simulated playback, automatic CPU update in {:?}, {} bytes, {:x}",
+        started.elapsed(),
+        bytes.len(),
+        Sha256::digest(&bytes)
+    );
+}
+
+#[test]
+fn unsupported_pair_does_not_starve_another_retry_or_poison_a_new_revision() {
+    use crate::training::{Foreground, run_candidate};
+    use std::sync::Mutex;
+
+    let fixture = Fixture::new();
+    let (mut store, first) = fixture.transcribed();
+    let second_info = store.import(&fixture.source).unwrap();
+    let second = store
+        .transcribe(
+            &second_info.id,
+            &mut FakeTranscriber::new().with_texts(vec!["두번째".into()]),
+            "test",
+            "fixture-v1",
+        )
+        .unwrap()
+        .remove(0);
+    let accept = |s| {
+        request(
+            s,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        )
+    };
+    let saved = mutate_after_playback(&mut store, &accept(&first)).unwrap();
+    mutate_after_playback(&mut store, &accept(&second)).unwrap();
+    for _ in 0..2 {
+        let job = store.next_job().unwrap().unwrap();
+        store.retry_job(&job, "일시 오류").unwrap();
+    }
+    let store = Mutex::new(store);
+    let foreground = Foreground::default();
+    assert!(
+        run_candidate(&store, &foreground, |example, _, _| {
+            assert_eq!(example.segment().id, first.id);
+            Ok(None)
+        })
+        .unwrap()
+    );
+    assert!(
+        run_candidate(&store, &foreground, |example, _, _| {
+            assert_eq!(example.segment().id, second.id);
+            Ok(Some(vec![1]))
+        })
+        .unwrap()
+    );
+    drop(store);
+    let mut store = fixture.store();
+    assert!(store.next_job().unwrap().is_none());
+    assert_eq!(store.library(false).unwrap().retry_training, 1);
+    let edited = mutate_after_playback(
+        &mut store,
+        &request(
+            &saved,
+            Action::SaveDraft {
+                text: "짧은 수정본".into(),
+            },
+        ),
+    )
+    .unwrap();
+    let corrected =
+        mutate_after_playback(&mut store, &request(&edited, Action::ConfirmCorrection)).unwrap();
+    assert_eq!(store.next_job().unwrap().unwrap().segment(), &corrected);
+}
+
+#[test]
+fn reopening_removes_only_detached_speech_updates_and_rejects_corruption() {
+    let fixture = Fixture::new();
+    let (mut store, segment) = fixture.transcribed();
+    let saved = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let example = store.next_job().unwrap().unwrap();
+    store.publish_candidate(&example, &[1, 2, 3]).unwrap();
+    drop(store);
+    let directory = fixture.root.join("app/speech-adapters");
+    let path = fs::read_dir(&directory)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let other = directory.join("user-data");
+    fs::write(&other, b"unrelated").unwrap();
+    fs::write(&path, [5, 6, 7]).unwrap();
+    let mut store = fixture.store();
+    assert!(store.candidate(&example).is_err());
+    mutate_after_playback(&mut store, &request(&saved, Action::Invalidate)).unwrap();
+    drop(store);
+    drop(fixture.store());
+    assert!(!path.exists());
+    assert_eq!(fs::read(&other).unwrap(), b"unrelated");
+}
+
+#[test]
+fn renewal_requires_the_current_owner_and_revision() {
+    let fixture = Fixture::new();
+    let (mut first, segment) = fixture.transcribed();
+    let saved = mutate_after_playback(
+        &mut first,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let example = first.next_job().unwrap().unwrap();
+    let mut second = fixture.store();
+    assert!(!second.renew_job(&example).unwrap());
+    assert!(first.renew_job(&example).unwrap());
+    mutate_after_playback(&mut second, &request(&saved, Action::Invalidate)).unwrap();
+    assert!(!first.renew_job(&example).unwrap());
+    assert!(first.publish_candidate(&example, &[1]).is_err());
+}
+
+#[test]
+fn training_reads_exactly_the_confirmed_samples_and_checks_the_entire_source() {
+    use crate::training::{Foreground, run_candidate};
+    use std::sync::Mutex;
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    let info = store.import(&fixture.source).unwrap();
+    let segment = store
+        .commit_transcription(
+            &info,
+            vec![seamone_core::TranscriptSegment {
+                start_ms: 250,
+                end_ms: 500,
+                text: "확인".into(),
+                timing: None,
+                speaker: None,
+            }],
+            "test",
+            "fixture-v1",
+        )
+        .unwrap()
+        .remove(0);
+    mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let store = Mutex::new(store);
+    let foreground = Foreground::default();
+    assert!(
+        run_candidate(&store, &foreground, |_, audio, _| {
+            assert_eq!(audio.len(), 4000);
+            let expected: Vec<_> = (4000_i16..8000).map(|v| f32::from(v) / 32_768.0).collect();
+            assert_eq!(audio, expected);
+            Ok(Some(vec![1]))
+        })
+        .unwrap()
+    );
+}
