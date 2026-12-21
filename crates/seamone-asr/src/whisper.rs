@@ -1,5 +1,7 @@
 //! Optional desktop inference. Never downloads weights or enables a local adapter.
+mod adapter;
 use crate::{TranscribeError, Transcriber, check_input};
+pub use adapter::OutputAdapter;
 use seamone_core::{
     TimedText, TranscriptSegment,
     review::{SAMPLE_RATE, SampleRange},
@@ -22,6 +24,17 @@ impl WhisperTranscriber {
     /// # Errors
     /// 모델 파일 읽기, SHA-256 검증이나 Whisper context 생성이 실패하면 `ModelUnavailable`을 돌려준다
     pub fn load(path: &Path) -> Result<Self, TranscribeError> {
+        Self::load_for_training(path, || false)?
+            .ok_or_else(|| TranscribeError::ModelUnavailable("모델 로딩이 중단됐습니다.".into()))
+    }
+
+    /// Load a verified CPU model, yielding between hash blocks when the device becomes busy.
+    /// # Errors
+    /// Returns a model error for unreadable, invalid or incompatible weights.
+    pub fn load_for_training(
+        path: &Path,
+        interrupted: impl Fn() -> bool,
+    ) -> Result<Option<Self>, TranscribeError> {
         static LOGGING: std::sync::Once = std::sync::Once::new();
         LOGGING.call_once(whisper_rs::install_logging_hooks);
         let unavailable = |e: std::io::Error| TranscribeError::ModelUnavailable(e.to_string());
@@ -29,6 +42,9 @@ impl WhisperTranscriber {
         let mut hash = Sha256::new();
         let mut buffer = vec![0_u8; 65_536];
         loop {
+            if interrupted() {
+                return Ok(None);
+            }
             let count = file.read(&mut buffer).map_err(unavailable)?;
             if count == 0 {
                 break;
@@ -40,6 +56,9 @@ impl WhisperTranscriber {
                 "공식 Whisper small GGML 모델의 SHA-256이 맞지 않습니다.".into(),
             ));
         }
+        if interrupted() {
+            return Ok(None);
+        }
         let mut params = WhisperContextParameters::default();
         params.use_gpu(false).dtw_parameters(DtwParameters {
             mode: DtwMode::ModelPreset {
@@ -49,7 +68,7 @@ impl WhisperTranscriber {
         });
         let context = WhisperContext::new_with_params(path, params)
             .map_err(|e| TranscribeError::ModelUnavailable(e.to_string()))?;
-        Ok(Self { context })
+        Ok(Some(Self { context }))
     }
 }
 

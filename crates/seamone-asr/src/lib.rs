@@ -14,7 +14,7 @@ mod whisper;
     feature = "whisper",
     not(any(target_os = "android", target_os = "ios"))
 ))]
-pub use whisper::WhisperTranscriber;
+pub use whisper::{OutputAdapter, WhisperTranscriber};
 pub mod speed;
 
 pub use fake::FakeTranscriber;
