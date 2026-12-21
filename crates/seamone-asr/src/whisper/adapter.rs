@@ -15,10 +15,14 @@ pub struct OutputAdapter {
 }
 
 impl OutputAdapter {
+    /// Byte length of this layout, including the layout tag and frozen model identity.
+    pub const ENCODED_LEN: usize =
+        LAYOUT.len() + SMALL_SHA256.len() + VOCAB * RANK * size_of::<f32>();
+
     /// Serialize the frozen model identity, projection layout and trainable factor.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(LAYOUT.len() + SMALL_SHA256.len() + VOCAB * RANK * 4);
+        let mut bytes = Vec::with_capacity(Self::ENCODED_LEN);
         bytes.extend_from_slice(LAYOUT);
         bytes.extend_from_slice(SMALL_SHA256.as_bytes());
         for value in self.rows.iter().flatten() {
@@ -34,7 +38,7 @@ impl OutputAdapter {
         let data = bytes
             .strip_prefix(LAYOUT)
             .and_then(|data| data.strip_prefix(SMALL_SHA256.as_bytes()))
-            .filter(|data| data.len() == VOCAB * RANK * 4)
+            .filter(|data| data.len() == VOCAB * RANK * size_of::<f32>())
             .ok_or("어댑터 형식이나 기준 모델이 다릅니다.")?;
         let mut rows = vec![[0.0; RANK]; VOCAB];
         for (value, bytes) in rows.iter_mut().flatten().zip(data.as_chunks::<4>().0) {
@@ -219,6 +223,7 @@ mod tests {
         gradient.observe(&logits, 21).unwrap();
         let trained = gradient.step().unwrap();
         let saved = trained.encode();
+        assert_eq!(saved.len(), OutputAdapter::ENCODED_LEN);
         let restored = OutputAdapter::decode(&saved).unwrap();
         let output = restored.corrected(&logits).unwrap();
         assert_eq!(trained.corrected(&logits).unwrap(), output);

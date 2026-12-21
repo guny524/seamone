@@ -175,7 +175,7 @@ pub fn run_next(
         store,
         foreground,
         |example, audio, _| trainer.train(example, audio).map(Some),
-        |store, example, id| store.publish(example, &id),
+        |store, example, id, _, _| store.publish(example, &id),
     )
 }
 
@@ -191,16 +191,27 @@ pub(super) fn run_candidate(
     foreground: &Foreground,
     train: impl FnOnce(&EligibleExample, &[f32], &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, String>,
 ) -> Result<bool, String> {
-    run_job(store, foreground, train, |store, example, bytes| {
-        store.publish_candidate(example, &bytes)
-    })
+    run_job(
+        store,
+        foreground,
+        train,
+        |store, example, bytes, digest, interrupted| {
+            store.commit_adapter(example, &bytes, digest, interrupted)
+        },
+    )
 }
 
 fn run_job<T>(
     store: &Mutex<Store>,
     foreground: &Foreground,
     train: impl FnOnce(&EligibleExample, &[f32], &dyn Fn() -> bool) -> Result<Option<T>, String>,
-    publish: impl FnOnce(&mut Store, &EligibleExample, T) -> Result<(), String>,
+    publish: impl FnOnce(
+        &mut Store,
+        &EligibleExample,
+        T,
+        String,
+        &dyn Fn() -> bool,
+    ) -> Result<(), String>,
 ) -> Result<bool, String> {
     let generation = foreground.generation.load(Ordering::SeqCst);
     let interrupted = || foreground.interrupted(generation);
@@ -256,7 +267,12 @@ fn run_job<T>(
     }
     match output {
         Ok(Some(weights)) => {
-            if let Err(error) = publish(&mut store, &example, weights) {
+            let stopped = || foreground.interrupted(generation);
+            if let Err(error) = publish(&mut store, &example, weights, digest, &stopped) {
+                if stopped() {
+                    store.defer_job(&example)?;
+                    return Ok(false);
+                }
                 store.retry_job(&example, &error)?;
                 return Err(error);
             }
@@ -293,9 +309,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn closing_during_training_releases_the_claim_without_committing() {
-        let fixture = Fixture::new();
+    fn confirmed(fixture: &Fixture) -> (Store, seamone_core::review::Segment) {
         let (mut store, segment) = fixture.transcribed();
         let saved = mutate_after_playback(
             &mut store,
@@ -309,6 +323,45 @@ mod tests {
             },
         )
         .unwrap();
+        (store, saved)
+    }
+
+    #[test]
+    fn foreground_arriving_during_the_final_write_rolls_back_and_requeues_once() {
+        let fixture = Fixture::new();
+        let (store, saved) = confirmed(&fixture);
+        let store = Mutex::new(store);
+        let activity = Arc::new(Foreground::default());
+        let committed = run_job(
+            &store,
+            &activity,
+            |_, _, _| Ok(Some(vec![9])),
+            |store, example, bytes, digest, stopped| {
+                store.commit_adapter(example, &bytes, digest, &|| {
+                    drop(activity.enter());
+                    stopped()
+                })
+            },
+        )
+        .unwrap();
+        assert!(!committed);
+        drop(store);
+        let reopened = fixture.store();
+        let example = reopened.eligible(&saved.id, saved.revision).unwrap();
+        assert!(reopened.candidate(&example).unwrap().is_none());
+        let store = Mutex::new(reopened);
+        assert!(run_candidate(&store, &activity, |_, _, _| Ok(Some(vec![4]))).unwrap());
+        assert!(!run_candidate(&store, &activity, |_, _, _| unreachable!()).unwrap());
+        assert_eq!(
+            store.lock().unwrap().candidate(&example).unwrap(),
+            Some(vec![4])
+        );
+    }
+
+    #[test]
+    fn closing_during_training_releases_the_claim_without_committing() {
+        let fixture = Fixture::new();
+        let (store, saved) = confirmed(&fixture);
         let store = Arc::new(Mutex::new(store));
         let (started, ready) = mpsc::channel();
         let (release, wait) = mpsc::channel();

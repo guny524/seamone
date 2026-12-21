@@ -1686,12 +1686,7 @@ fn verified_fleurs_automatically_trains_a_reloadable_local_adapter() {
     );
 }
 
-#[test]
-fn unsupported_pair_does_not_starve_another_retry_or_poison_a_new_revision() {
-    use crate::training::{Foreground, run_candidate};
-    use std::sync::Mutex;
-
-    let fixture = Fixture::new();
+fn two_retries(fixture: &Fixture) -> (Store, Segment, Segment) {
     let (mut store, first) = fixture.transcribed();
     let second_info = store.import(&fixture.source).unwrap();
     let second = store
@@ -1717,11 +1712,48 @@ fn unsupported_pair_does_not_starve_another_retry_or_poison_a_new_revision() {
         let job = store.next_job().unwrap().unwrap();
         store.retry_job(&job, "일시 오류").unwrap();
     }
+    (store, saved, second)
+}
+
+#[test]
+fn a_failing_first_retry_leaves_the_next_attempt_to_the_other_example() {
+    use crate::training::{Foreground, run_candidate};
+    use std::sync::Mutex;
+    let fixture = Fixture::new();
+    let (store, first, second) = two_retries(&fixture);
     let store = Mutex::new(store);
     let foreground = Foreground::default();
     assert!(
         run_candidate(&store, &foreground, |example, _, _| {
             assert_eq!(example.segment().id, first.id);
+            Err("학습 실패".into())
+        })
+        .is_err()
+    );
+    assert!(
+        run_candidate(&store, &foreground, |example, _, _| {
+            assert_eq!(example.segment().id, second.id);
+            Ok(Some(vec![9]))
+        })
+        .unwrap()
+    );
+    assert_eq!(
+        store.lock().unwrap().next_job().unwrap().unwrap().segment(),
+        &first
+    );
+}
+
+#[test]
+fn unsupported_pair_does_not_starve_another_retry_or_poison_a_new_revision() {
+    use crate::training::{Foreground, run_candidate};
+    use std::sync::Mutex;
+    let fixture = Fixture::new();
+    let (store, saved, second) = two_retries(&fixture);
+    let store = Mutex::new(store);
+    let foreground = Foreground::default();
+    assert!(
+        run_candidate(&store, &foreground, |example, _, _| {
+            assert_eq!(example.segment().id, saved.id);
             Ok(None)
         })
         .unwrap()
