@@ -936,3 +936,25 @@
 - [검수용 음성 11개와 시안 27개](none-2026_12_17-personal_voice_keyboard/issue_board.md#10-5-자원)를 포함한 원본 197개를 SHA-256으로 대조했다. 실험용 코드 두 묶음은 패치로, 시험 기록 33개는 로컬 경로와 터미널 색상 표시를 정리해 보관했다. 패치의 역적용 검사를 원본이 있을 때 통과했고, 정리한 뒤에는 적용 사전 검사를 통과했다
 - [공개 자료 학습과 보안 집계 시험](none-2026_12_21-device_training_fl/issue_board.md#10-5-자원)의 모델과 실행 사본, Typeless 분석 사본, 중복 내보내기와 종료한 작업의 캐시를 정리했다. 본체와 이슈 네 곳의 임시 폴더 점유량은 약 867.3 MiB에서 4.5 MiB로 줄었다. 보존 자료 약 9.1 MiB를 뺀 순감소량은 약 853.8 MiB다
 - [로컬 모델 구조 검사](0015-2026_11_27-pstack_structure_checks/issue_log.md#2026-11-27-2118-opencode와-pi로-현재-develop의-구조-검사-확인)의 [세 모델 최종 변경 비교](0015-2026_11_27-pstack_structure_checks/irreplaceable_evidence/local-models-20261127/)는 이슈 폴더에 있다. 당시 격리한 Pi와 OpenCode의 실제 세션 원본은 `.tmp/pstack-workers.JBo0ok/pi-state/sessions/`와 `.tmp/pstack-workers.JBo0ok/opencode-state/data/opencode/`에 있다. 원본 보존 규칙에 따라 손대지 않고 정리 전후 파일 해시를 대조했다. 이 경로는 일괄 삭제에서 제외한다
+
+
+## 2026-12-31 08:50 밤샘 자율 실행 마감 보고
+- 실행 기간: 2026-12-30 22:10 KST ~ 2026-12-31 09:00 KST (종료 시각 기준 마감)
+- 역할과 모델: 컨덕터 Gemini 4 Neon (Medium), 워커 Claude Opus 5.6 Extra High (8개 작업 묶음 W1~W8), 설계 조언 및 독립 검토 Codex Astra 6.3 Extra High. Gemini 한도 여유(주간 49%, 5시간 68%)로 컨덕터 교체는 필요하지 않았다.
+- 확정 결정 반영: [PD26](project_decision.md#pd26-사람이-확인하지-않은-새-함수항목-추가를-ci에서-차단하는-보호-목록base-ref-스냅샷-대조-검사를-제거한다)(스냅샷 차단 검사 제거), [PD27](project_decision.md#pd27-개인-github-저장소의-pr은-기본-draft로-만들고-github-actions-ci는-develop-merge-후push-on-develop에만-실행한다)(PR 기본 Draft, CI는 `push` on `develop`/`main`에서만 실행).
+
+### 1. `develop`에 병합하고 검증한 것
+1. **W1 + W8 (`guny524/w1-guards-layout`, `bb9ef43`)**: PD26(스냅샷 차단 스크립트·JSON·워크플로 제거, 행동·구조 경계 유지), PD27(CI/build 트리거 `develop`/`main` push 전용화), `#15`(제품 `run()`의 `register_commands` 호출 검사), `#39`/`#41`(`desktop/`, `phone/`, `client/`, `server/`, `crates/seamone-fl-contract/` 분리와 Cargo 경계 검사). Astra 1차 검토 8건 모두 W8에서 수정 완료. Astra 2차 검토에서 1차 8건 해결 확인, 파이썬 정적 검사기에 대한 추가 변이 6건(`if !cfg!(test) { return; }`, `#[cfg(test)]` catalog, `admit(&current, &current)`, `WHERE revision > 2`, `r#fetch_max`, `extern {`)은 후속 강화 항목으로 남겼다.
+2. **W2 + W5 (`guny524/w2-eval-fl-4`, `6669e33`)**: PD18(`research/` -> `model_eval/` 이동, `research/20261206_gpt_deep_research_target_speaker_extraction.md` 보존) 및 `#4` 무라벨 FL 모의실험 이식, `FL_TEACHER` 연결, 평가 사전 검증과 덮어쓰기 방지. Astra 1차 검토 4건 W5에서 수정 완료, 2차 검토 4/4 해결 확인(`make -C model_eval test` 901개 통과).
+3. **통합 `develop` 직접 검증**: `.github/workflows/ci.yml`, `scripts/lint_exceptions.json`, `scripts/check_lint_exceptions.py`(git rename 추적 추가), `README.md`의 `model_eval/` 경로와 `ADAPTERS` 설명을 맞춘 뒤 `make check-architecture LINT_BASE_REF=origin/develop`(6개 정책 검사 + 167개 Python 시험), `make check-domain`(`wasm32v1-none`), `make -C model_eval lint`(삭제 검사 19개 + ruff check/format) 모두 exit 0 확인.
+
+### 2. 원격 브랜치에 커밋·push하고 `develop` 미병합으로 남긴 것
+1. **`origin/guny524/local-keyboard-20261230` (`4fc0320`)**: 밤샘 시작 시점의 기존 로컬 미커밋 변경 209개 파일 보존.
+2. **`origin/guny524/w3-device-training-fl` (`c3708d6`)**: `device-training-fl` 7-5-4(재시작 안전 outbox), 7-5-5(기기별 평가), 7-6(LoRA 가중치 평균 검증), 7-7(서버 보안 집계 후 평가·설치·롤백) 구현 및 W6 수정. Astra 2차 검토에서 4/8 해결 확인, 4건 엣지 케이스(2-2 `MaskedRound::resume` 빈 roster, 2-5 `seal` 전 `.sample` 유실, 2-6 동시 `judge()` 경합, 2-8 `Withheld::repairable()` 마진과 학습 기준 `adapter_version` 저장) 잔여.
+3. **`origin/guny524/w4-keyboard-review` (`58cf54e`)**: 정리기 폴백 강화, `#5` 화자별 오류 표시와 `schema-v7.sql`, `#3` VAD/언어 감지 시험 추가(브라우저 76개 시나리오, Rust 400+ 시험 통과). Astra 1차 검토에서 사보타주와 재생 증거 우회 없음 확인, 결함 5건(2-4 화자별 다중 저장 부분 실패, 2-5 기존 공통 오류와 화자별 표시 겹침, 2-6 동일 화자 다중 줄 오류 막대 위치, 2-7 Silero 없는 무음 언어 감지, 2-8 정리기 시간 초과 시험 경합)과 후속 2건(실제 정리기·화자 식별 연결) 확인.
+4. **`origin/guny524/w7-mobile-handoff-40` (`6e5965e`)**: `#40` 휴대폰 읽기 전용 전송 스트림(`LibraryService::handoff_bundle`), UDP 발견, TLS 1.3 6자리 번호 확인, 데스크톱 수락·임시파일 검증 저장, 휴대폰/데스크톱 UI(브라우저 27개 시나리오, 휴대폰 모의 구성 통과). Astra 독립 검토 대기.
+
+### 3. 확인하지 못한 것과 남은 작업
+- Android/iOS 실제 컴파일과 실기기 Wi-Fi 전송, 별도 macOS 기기 단축키/마이크/자동 입력 시험은 노트북 앱 설치·실행 금지 규칙과 장비 제약으로 확인하지 못했다.
+- 노트북 고부하(loadavg 90~230) 상태에서 기존 2초 제한 녹음 시험 2개(`app/src-tauri/src/lib.rs`, `crates/seamone-runtime/src/service_tests.rs`)가 간헐적으로 시간 초과 실패한다(코드 수정 없이 원인만 기록).
+- 한도 현황(08:45 KST `rate_limit.sh all`): Codex 주간 83%, agy Gemini 주간 49% / 5시간 68%, Claude 조회는 고부하로 `exit 137` 타임아웃(워커 8명 완료까지 한도 차단 없음).

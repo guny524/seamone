@@ -280,3 +280,12 @@
 - 사용자 원문: "아, 아니야. 저거 굳이 하지 마. make check architecture 뭐 해가지고 사람이 확인하지 않은 새 함수가 늘었다면서 CI 실패시키는데, 이거 그냥 다 빼자. 왜냐면 에이전트가 지금 알아서 해야 돼. 이걸 사람이 검토를 다 할 수가 없어. 그냥 저렇게 체크하는 기능을 좀 빼자"
 - 이유: 자율 에이전트가 기능을 추가하고 병합할 때마다 사람이 보호 목록 JSON 증가분을 일일이 승인할 수 없다.
 - 영향: `Makefile`, `scripts/`의 `LINT_BASE_REF` 스냅샷 대조 및 사람 검토 차단 검사, `.github/workflows/guard-review-trusted.yml` 등 관련 워크플로와 `AGENTS.md` 규칙. Cargo 의존성 방향, `no_std` 도메인 컴파일, `clippy`/서식/단위 시험 등 코드 자체의 구조·품질 검사는 유지한다.
+
+## PD27. 개인 GitHub 저장소의 PR은 기본 Draft로 만들고, GitHub Actions CI는 `develop` merge 후(`push` on `develop`)에만 실행한다
+- 날짜: 2026-12-31 01:09 KST, 결정자: 사용자(hub bot 전달), 상태: 확정
+- 이유: GitHub `guny524` 계정의 월간 Actions 한도가 90%(2,709/3,000분, 2027-01-01 초기화)에 도달해 PR 커밋마다 CI를 돌리면 무료 시간이 소진된다.
+- 내용:
+  1. PR은 기본으로 Draft PR로 생성한다.
+  2. `.github/workflows/`에서 `pull_request` 및 작업 브랜치 `push` 트리거를 제거하고, `develop` 브랜치 `push`(병합 뒤 실행, 필요 시 수동 `workflow_dispatch`)에만 실행되도록 수정한다.
+  3. 밤샘 자동 흐름은 로컬 검증(`make lint`, `make check-architecture`, `make check-domain`, `make test`)과 교차 검토(Astra 6.3 Extra High) 통과 후 `develop` merge 뒤 CI를 확인한다.
+- 영향: `.github/workflows/ci.yml`, `.github/workflows/build.yml`, `AGENTS.md`, 밤샘 컨덕터와 모든 워커(전파: W1 즉시 전달).
