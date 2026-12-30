@@ -140,7 +140,7 @@ CXXFLAGS="-isystem $(xcrun --sdk macosx --show-sdk-path)/usr/include/c++/v1" mak
 - `make test`: runtime에서 합성 녹음 수명과 저장 복구, WAV·MP3·M4A 변환, 실제 SQLite 저장과 검수 증거를 확인한다. public 서비스와 비공개 저장소의 통과/컴파일 거절 doctest도 실행한다. host는 dev 의존에서만 켜는 runtime `test-support`로 보관함을 준비하고 등록 IPC로 재생 완료, 검수 저장과 내보내기, 오류 위치, 녹음 상태의 JSON과 창 닫기 차단을 확인한다. host의 const assert는 녹음 지원 플랫폼을 제품 컴파일에서도 대조한다. fixture는 runtime에 두며 실제 마이크나 OS 파일 선택기는 열지 않는다. `make test CARGO_FEATURES=desktop-whisper`는 host feature만 켜서 runtime 엔진까지 전달되는지도 확인한다
 - 같은 crate 안의 증거 경계도 `make test`로 확인한다, 실제 Store와 증거 모듈 소스를 함께 컴파일하는 compile_fail 예제마다 금지 줄 하나를 허용 호출로 바꾼 정상 짝을 둔다, 증거 없는 저장 호출, 증거와 승인 값의 직접 생성, Default 생성 및 output 밖의 PlayedRun·Heard 생성을 거절한다, 오류 번호는 예상 번호이며 rustdoc이 번호 자체를 검증하지는 않는다, `make check-playback-boundary`는 재생 준비, 승인, 출력 함수를 부르는 곳, 실시간 callback의 lock과 할당, 출력 진행 상태를 쓰는 함수와 가짜 장치의 cfg 경계를 확인한다, 검사할 함수의 이름이 바뀌면 검사 대상을 잃지 않도록 실패한다
 - `make check-research-deletions`는 research 소스와 시험의 직접 삭제, HF cache 삭제, 경로 이름 변경과 Make recipe의 rm을 확인한다. 삭제는 cache.remove_inside, 같은 폴더의 일반 .part 파일 공개는 cache.publish_partial에서만 한다. 타입을 모르는 값도 위치 인자가 하나인 replace는 경로 교체로 거절하고, old/new 두 인자를 주는 문자열 replace는 허용한다. builtins의 동적 getattr도 거절한다. eval/exec/compile은 거절한다. subprocess와 os 실행 명령은 현재 쓰는 곳이 없어 모두 거절하며, git/ffmpeg 같은 실행을 허용할지는 사람이 정할 정책으로 남긴다. path와 공유 hub 보존, symlink 거절은 행동 시험으로 확인한다. 임의의 외부 라이브러리 부작용을 모두 분석하는 sandbox는 아니다
-- `make check-unsafe`는 unsafe를 runtime에서 `target_os`를 지정해 컴파일하는 함수나 모듈로 제한한다. 재생 증거 폴더에서는 `output/native/` 아래만 허용한다. capture의 저장소·증거 접근, runtime의 transmute와 include!는 거절한다. 조건을 지킨 새 플랫폼 함수는 목록을 고치지 않고 더한다
+- `make check-unsafe`는 unsafe를 runtime의 플랫폼 adapter(`access`, `capture`, `insert`, `playback_evidence/output/native/`)에서 `target_os`를 지정해 컴파일하는 함수나 모듈로 제한한다. capture의 저장소·증거 접근, runtime의 transmute와 include!는 거절한다. 조건을 지킨 새 플랫폼 함수는 목록을 고치지 않고 더한다
 - `make check-review-writes`는 보호 SQL을 `write_guard.rs`의 비공개 WritePermit 메서드로 제한한다. 이 메서드가 확인 전사를 저장하거나 학습 대기열에 넣으려면 먼저 AuthorizedReview의 admit을 거쳐야 하고, 승인 없는 저장은 확인 전사를 지우거나 없는지 확인해야 한다. 호출자에게 열린 permit을 돌려주지 않으며, 메서드 안에서 실제 저장값을 검사하고 직렬화한다. 검수 저장은 DB의 현재 값과 승인된 요청의 core 전이를 대조하고, 새 확인 전사에는 Played 승인을 요구한다. SQLite authorizer는 메서드 밖의 보호 쓰기, training_queue 대상·revision 열 UPDATE, trigger를 통한 보호 쓰기를 거절한다. 정적 검사는 SQL 인자의 리터럴 전체를 EXPLAIN하고, prepare*로 만든 Statement의 실행 인자는 데이터로 구분한다. 동적 SQL과 메서드 참조, Batch/raw API와 외부 소스 경로(cfg_attr 포함)를 막고, 시험 외의 Connection::open*은 Store::open으로 제한한다. authorizer/hooks 변경도 Store::open과 저장 module로 제한하며, migration 뒤 DDL과 writable_schema를 거절한다. migration은 Store::open이 적용하는 순서대로 실행하며 trigger와 view 생성, segments의 확인 전사 쓰기, 교체하는 옛 대기열에서 복사하지 않은 학습 대기열 추가를 거절한다. 그 밖의 새 migration은 목록을 고치지 않고 더한다. 임의의 외부 프로그램까지 막는 sandbox는 아니다
 - CI는 `develop`에 push된 커밋을 검사하고 `LINT_BASE_REF`로 그 커밋의 첫 parent를 쓴다. 이 기준은 lint 설정과 예외 목록을 비교할 때만 쓴다. CI에서 기준이 HEAD와 같거나 기준을 읽지 못하면 실패하고, 로컬에서는 HEAD와 같아도 된다
 - `make test-ui-state`는 native에서 빠른 검수의 준비 중 Space, 화면 전환 때 재생 차단과 실패 위치 보존을 확인한다, 시험 executor는 실제 IPC future를 실행하지 않고 상태 전이만 확인한다, `make test-ui-fixture`는 브라우저 없이 Node로 command가 callback 전에 ready/playing을 반환하는 것과 preview의 검수 권한 거절을 확인하며 `make test`에도 포함된다
@@ -149,8 +149,8 @@ CXXFLAGS="-isystem $(xcrun --sdk macosx --show-sdk-path)/usr/include/c++/v1" mak
 - macOS 패키지 CI는 업로드할 DMG를 읽기 전용으로 열어 체크섬, 앱 식별자, CPU 종류와 마이크 권한 안내를 검사한다. Whisper 빌드에서는 Mach-O와 Info.plist의 최소 macOS 버전을 빌드 설정과 대조한다
 - `CARGO_BUILD_JOBS=2 make playback-device-proof`: 기본 출력 장치로 1초의 작은 400Hz tone을 내고 장치 시계와 들은 범위를 확인한다, 기본 시험에서는 ignored이며 실제 장치가 있는 macOS·Windows·Linux에서 사람이 별도로 실행한다, 소리가 나므로 자동 CI와 worker에서는 실행하지 않는다
 - `make desktop-proof`: 실제 Whisper small과 공개 음성 파일로 가져오기, 받아쓰기와 DTW 시간 저장, 짧은 구간 듣기, 오류 위치 저장, 전체 조각 교정 확인, 학습 자격과 다시 열기를 확인한다. 시험에서 학습은 실행하지 않는다
-- `make -C research test`: 연구 규칙과 optimizer 계산의 회귀시험, 실제 모델 optimizer 증명은 별도 `verified-step` target이다
-- `make fmt`와 `make -C research fmt`: 소스 형식을 맞춘다
+- `make -C model_eval test`: 모델 평가 규칙과 optimizer 계산의 회귀시험, 실제 모델 optimizer 증명은 별도 `verified-step` target이다
+- `make fmt`와 `make -C model_eval fmt`: 소스 형식을 맞춘다
 
 UI 시험 의존성은 시험 폴더에만 설치한다, 기존 Chrome을 사용하면 브라우저를 따로 내려받지 않는다.
 ```sh
@@ -166,7 +166,7 @@ SEAMONE_WHISPER_MODEL=/path/to/ggml-small.bin SEAMONE_TEST_WAV=/path/to/public-k
 `SEAMONE_TEST_WAV`에는 공개 한국어 WAV, MP3 또는 AAC-LC M4A 파일을 지정할 수 있다. macOS에서 위 C++ header 오류가 나면 같은 `CXXFLAGS`를 이 명령에도 지정한다. `CARGO_TARGET_DIR`을 지정하면 각 make target이 같은 Cargo cache를 쓴다.
 
 ### 3-4. CI 설치 파일
-- `.github/workflows/ci.yml`은 `develop` push와 수동 실행에서만 `make lint`, `make test`, `make ui-test`, `make -C research test`를 실행한다, UI 시험은 runner에 설치된 Chrome/Chromium을 찾고 없으면 실패한다
+- `.github/workflows/ci.yml`은 `develop` push와 수동 실행에서만 `make lint`, `make test`, `make ui-test`, `make -C model_eval test-offline`를 실행한다, UI 시험은 runner에 설치된 Chrome/Chromium을 찾고 없으면 실패한다
 - `.github/workflows/build.yml`은 `main` push와 수동 실행에서만 macOS arm64와 x86_64 dmg, Windows exe와 msi, Linux deb와 AppImage, Android debug apk, iOS simulator app을 만든다
 - 기본 다섯 플랫폼 빌드는 유지한다, Actions의 build를 수동 실행할 때 `desktop-whisper`를 선택하면 데스크톱 설치본에만 실제 엔진을 포함한다, 모델 파일은 포함하지 않는다
 - Whisper를 포함한 macOS 설치본만 macOS 11.0 이상을 요구한다, CI가 전용 config를 병합하면 Tauri CLI가 컴파일 deployment target과 bundle 최소 version에 함께 적용한다

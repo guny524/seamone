@@ -149,7 +149,7 @@ jobs:
         run: python3 -m pip install --user uv==0.13.7
 
       - name: Install locked research dependencies
-        run: uv sync --locked --project research
+        run: uv sync --locked --project model_eval
 
       - name: Research regression in an isolated network namespace
-        run: make -C research test-offline
+        run: make -C model_eval test-offline

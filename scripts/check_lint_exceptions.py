@@ -136,8 +136,8 @@ def contains_allow(value):
     return isinstance(value, str) and bool(re.search(r"(?:^|[\s\x1f])(?:-A|--allow|--cap-lints)", value))
 
 
-def relocated(root, commit, entries):
-    """Carry an existing allowance only when Git identifies a file move, never a copy."""
+def renamed_paths(root, commit):
+    """Map tracked file paths across Git renames (never copies)."""
     fields = git(root, "diff", "--find-renames=50%", "--name-status", "-z", commit).split("\0")
     renames = {}
     index = 0
@@ -147,6 +147,12 @@ def relocated(root, commit, entries):
         if status.startswith("R"):
             renames[fields[index + 1]] = fields[index + 2]
         index += count
+    return renames
+
+
+def relocated(root, commit, entries):
+    """Carry an existing allowance only when Git identifies a file move, never a copy."""
+    renames = renamed_paths(root, commit)
     return [[renames.get(path, path), entry] for path, entry in entries]
 
 
@@ -227,6 +233,9 @@ def check(root, ref):
     ]:
         for (path, entry), count in sorted(additions(current, previous).items()):
             errors.append(f"{label}: {path}: {count} new lint suppression(s): {entry}; remove the suppression and fix the code")
+    renames = renamed_paths(root, commit)
+    base_config = {renames.get(path, path): value for path, value in base_config.items()}
+    base_ruff = {renames.get(path, path): value for path, value in base_ruff.items()}
     read_current = lambda name: (root / name).read_text(encoding="utf-8")
     actual_config = config_snapshots(root, [p.relative_to(root).as_posix() for p in paths], read_current)
     for label, current, previous, new_members in [
