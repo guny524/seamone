@@ -4018,12 +4018,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "seamone-client"
+version = "0.1.0"
+dependencies = [
+ "seamone-fl-contract",
+]
+
+[[package]]
 name = "seamone-core"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "seamone-fl-contract"
+version = "0.1.0"
 
 [[package]]
 name = "seamone-runtime"
@@ -4048,6 +4059,13 @@ dependencies = [
  "tempfile",
  "uuid",
  "windows 0.54.0",
+]
+
+[[package]]
+name = "seamone-server"
+version = "0.1.0"
+dependencies = [
+ "seamone-fl-contract",
 ]
 
 [[package]]

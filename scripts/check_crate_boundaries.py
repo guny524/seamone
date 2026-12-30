@@ -15,10 +15,20 @@ from ui_entry import UI_DIST, UI_INDEX, tauri_config_errors, trunk_config_errors
 
 WORKSPACE_IMPORTS = {
     "seamone-core": set(),
+    "seamone-fl-contract": set(),
+    "seamone-client": {"seamone-fl-contract"},
+    "seamone-server": {"seamone-fl-contract"},
     "seamone-ui": {"seamone-core"},
     "seamone-asr": {"seamone-core"},
     "seamone-runtime": {"seamone-core", "seamone-asr"},
     "seamone": {"seamone-core", "seamone-runtime"},
+}
+
+
+FL_ROUND_PATHS = {
+    "seamone-fl-contract": "crates/seamone-fl-contract",
+    "seamone-client": "client",
+    "seamone-server": "server",
 }
 
 
@@ -254,6 +264,10 @@ def violations(packages, workspace):
             yield from ui_source_errors(Path(manifest).parent, package['targets'])
         elif name == "seamone":
             yield from host_source_errors(Path(manifest).parent, package['targets'])
+        if name in FL_ROUND_PATHS:
+            expected = workspace / FL_ROUND_PATHS[name] / 'Cargo.toml'
+            if Path(manifest) != expected or expected.resolve() != expected:
+                yield f'{manifest}: place {name} at {expected.relative_to(workspace)}'
         for feature, enabled in package.get("features", {}).items():
             if any(item == "test-support" or item.endswith("/test-support") for item in enabled):
                 yield f"{manifest}: {feature}: test-support belongs only to the host's dev-dependency"
@@ -272,7 +286,10 @@ def violations(packages, workspace):
                 target in HOST_NORMAL or target.startswith("tauri-plugin-")
             ):
                 yield f"{context}: put native work in seamone-runtime and call seamone_runtime::LibraryService"
-            if target in members or dep.get("path"):
+            if name in FL_ROUND_PATHS and target not in WORKSPACE_IMPORTS[name]:
+                yield f"{context}: keep FL round keys separate from app, storage and other services"
+                continue
+            if target in WORKSPACE_IMPORTS or dep.get("path"):
                 if target not in WORKSPACE_IMPORTS[name]:
                     yield f"{context}: use seamone_runtime::LibraryService in the host, or the shared domain in other crates"
                 elif not dep.get("path") or Path(dep["path"]) != members.get(target):
