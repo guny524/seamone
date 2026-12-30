@@ -1,0 +1,537 @@
+{
+  "description": "7개 언어별 10문장씩 만든 받아쓰기 정리용 합성 진단 세트. 사람이 검수한 정답과 사용자 음성은 포함하지 않는다. discard는 정정 전 값, keep은 정정 후 값이다. 강조와 표기 보존은 의도한 해석 하나를 미리 정한 대조군이다.",
+  "cases": [
+    {
+      "id": "s01",
+      "language": "ko",
+      "kind": "filler",
+      "raw": "음 오늘은 지하철로 갈게요",
+      "expected": "오늘은 지하철로 갈게요."
+    },
+    {
+      "id": "s02",
+      "language": "ko",
+      "kind": "repeat",
+      "raw": "서류는 서류는 사물함에 있어요",
+      "expected": "서류는 사물함에 있어요."
+    },
+    {
+      "id": "s03",
+      "language": "ko",
+      "kind": "mixed",
+      "raw": "새 API 키는 어 staging 환경에만 넣어 주세요",
+      "expected": "새 API 키는 staging 환경에만 넣어 주세요."
+    },
+    {
+      "id": "s04",
+      "language": "ko",
+      "kind": "date",
+      "raw": "면접은 16일에 아니 18일에 진행합니다",
+      "expected": "면접은 18일에 진행합니다.",
+      "discard": "16일",
+      "keep": "18일"
+    },
+    {
+      "id": "s05",
+      "language": "ko",
+      "kind": "name",
+      "raw": "담당자는 지후 아니 다은 씨입니다",
+      "expected": "담당자는 다은 씨입니다.",
+      "discard": "지후",
+      "keep": "다은"
+    },
+    {
+      "id": "s06",
+      "language": "ko",
+      "kind": "full_name",
+      "raw": "수령인은 김 민준 아니 박 서연 씨예요",
+      "expected": "수령인은 박 서연 씨예요.",
+      "discard": "김 민준",
+      "keep": "박 서연"
+    },
+    {
+      "id": "s07",
+      "language": "ko",
+      "kind": "command",
+      "raw": "오늘 못 간다고 답장 써 줘",
+      "expected": "오늘 못 간다고 답장 써 줘."
+    },
+    {
+      "id": "s08",
+      "language": "ko",
+      "kind": "question",
+      "raw": "부산행 첫 기차는 몇 시에 출발해",
+      "expected": "부산행 첫 기차는 몇 시에 출발해?"
+    },
+    {
+      "id": "s09",
+      "language": "ko",
+      "kind": "emphasis",
+      "raw": "정말 정말 고마웠어요",
+      "expected": "정말 정말 고마웠어요."
+    },
+    {
+      "id": "s10",
+      "language": "ko",
+      "kind": "literal",
+      "raw": "악보의 A-12.5 구간에서 음 하나만 올려 줘",
+      "expected": "악보의 A-12.5 구간에서 음 하나만 올려 줘."
+    },
+    {
+      "id": "s11",
+      "language": "en",
+      "kind": "filler",
+      "raw": "We should uh reschedule the interview",
+      "expected": "We should reschedule the interview."
+    },
+    {
+      "id": "s12",
+      "language": "en",
+      "kind": "repeat",
+      "raw": "Please put the the keys on the desk",
+      "expected": "Please put the keys on the desk."
+    },
+    {
+      "id": "s13",
+      "language": "en",
+      "kind": "mixed",
+      "raw": "Send the invoice to um 東京 before lunch",
+      "expected": "Send the invoice to 東京 before lunch."
+    },
+    {
+      "id": "s14",
+      "language": "en",
+      "kind": "date",
+      "raw": "The exhibition opens on Tuesday no sorry Wednesday afternoon",
+      "expected": "The exhibition opens on Wednesday afternoon.",
+      "discard": "Tuesday",
+      "keep": "Wednesday"
+    },
+    {
+      "id": "s15",
+      "language": "en",
+      "kind": "name",
+      "raw": "Please call Alice I mean Mira tonight",
+      "expected": "Please call Mira tonight.",
+      "discard": "Alice",
+      "keep": "Mira"
+    },
+    {
+      "id": "s16",
+      "language": "en",
+      "kind": "full_name",
+      "raw": "The host is Luis Vega I mean Alex Chen this week",
+      "expected": "The host is Alex Chen this week.",
+      "discard": "Luis Vega",
+      "keep": "Alex Chen"
+    },
+    {
+      "id": "s17",
+      "language": "en",
+      "kind": "command",
+      "raw": "Write an apology saying the train was delayed",
+      "expected": "Write an apology saying the train was delayed."
+    },
+    {
+      "id": "s18",
+      "language": "en",
+      "kind": "question",
+      "raw": "How many hours are in a week",
+      "expected": "How many hours are in a week?"
+    },
+    {
+      "id": "s19",
+      "language": "en",
+      "kind": "emphasis",
+      "raw": "It was a very very small apartment",
+      "expected": "It was a very very small apartment."
+    },
+    {
+      "id": "s20",
+      "language": "en",
+      "kind": "literal",
+      "raw": "Keep the part number Ab-12.50 and say no twice",
+      "expected": "Keep the part number Ab-12.50 and say no twice."
+    },
+    {
+      "id": "s21",
+      "language": "ja",
+      "kind": "filler",
+      "raw": "えーと次の駅で降ります",
+      "expected": "次の駅で降ります。"
+    },
+    {
+      "id": "s22",
+      "language": "ja",
+      "kind": "repeat",
+      "raw": "来月来月から大阪で働きます",
+      "expected": "来月から大阪で働きます。"
+    },
+    {
+      "id": "s23",
+      "language": "ja",
+      "kind": "mixed",
+      "raw": "えーと次はRustのAPIを確認します",
+      "expected": "次はRustのAPIを確認します。"
+    },
+    {
+      "id": "s24",
+      "language": "ja",
+      "kind": "date",
+      "raw": "予約は12日いや15日に変更します",
+      "expected": "予約は15日に変更します。",
+      "discard": "12日",
+      "keep": "15日"
+    },
+    {
+      "id": "s25",
+      "language": "ja",
+      "kind": "name",
+      "raw": "案内役はユキじゃなくてサキです",
+      "expected": "案内役はサキです。",
+      "discard": "ユキ",
+      "keep": "サキ"
+    },
+    {
+      "id": "s26",
+      "language": "ja",
+      "kind": "full_name",
+      "raw": "宛名は田中一郎じゃなくて鈴木花子です",
+      "expected": "宛名は鈴木花子です。",
+      "discard": "田中一郎",
+      "keep": "鈴木花子"
+    },
+    {
+      "id": "s27",
+      "language": "ja",
+      "kind": "command",
+      "raw": "遅れますと書いて返信して",
+      "expected": "遅れますと書いて返信して。"
+    },
+    {
+      "id": "s28",
+      "language": "ja",
+      "kind": "question",
+      "raw": "一番近い郵便局はどこですか",
+      "expected": "一番近い郵便局はどこですか？"
+    },
+    {
+      "id": "s29",
+      "language": "ja",
+      "kind": "emphasis",
+      "raw": "本当に本当に助かりました",
+      "expected": "本当に本当に助かりました。"
+    },
+    {
+      "id": "s30",
+      "language": "ja",
+      "kind": "literal",
+      "raw": "型番はX-01.2で値は-5です",
+      "expected": "型番はX-01.2で値は-5です。"
+    },
+    {
+      "id": "s31",
+      "language": "zh",
+      "kind": "filler",
+      "raw": "嗯今天先去图书馆",
+      "expected": "今天先去图书馆。"
+    },
+    {
+      "id": "s32",
+      "language": "zh",
+      "kind": "repeat",
+      "raw": "我们我们准备坐高铁",
+      "expected": "我们准备坐高铁。"
+    },
+    {
+      "id": "s33",
+      "language": "zh",
+      "kind": "mixed",
+      "raw": "嗯那个请检查一下Python版本",
+      "expected": "请检查一下Python版本。"
+    },
+    {
+      "id": "s34",
+      "language": "zh",
+      "kind": "date",
+      "raw": "面试是周二不对周三下午",
+      "expected": "面试是周三下午。",
+      "discard": "周二",
+      "keep": "周三"
+    },
+    {
+      "id": "s35",
+      "language": "zh",
+      "kind": "name",
+      "raw": "请联系Alice不对Emma取票",
+      "expected": "请联系Emma取票。",
+      "discard": "Alice",
+      "keep": "Emma"
+    },
+    {
+      "id": "s36",
+      "language": "zh",
+      "kind": "full_name",
+      "raw": "负责人是张明不对李文静老师",
+      "expected": "负责人是李文静老师。",
+      "discard": "张明",
+      "keep": "李文静"
+    },
+    {
+      "id": "s37",
+      "language": "zh",
+      "kind": "command",
+      "raw": "把这句话翻译成日语",
+      "expected": "把这句话翻译成日语。"
+    },
+    {
+      "id": "s38",
+      "language": "zh",
+      "kind": "question",
+      "raw": "从上海到杭州有多远",
+      "expected": "从上海到杭州有多远？"
+    },
+    {
+      "id": "s39",
+      "language": "zh",
+      "kind": "emphasis",
+      "raw": "谢谢谢谢大家的支持",
+      "expected": "谢谢谢谢大家的支持。"
+    },
+    {
+      "id": "s40",
+      "language": "zh",
+      "kind": "literal",
+      "raw": "请保留版本号v2.0和温度-8度",
+      "expected": "请保留版本号v2.0和温度-8度。"
+    },
+    {
+      "id": "s41",
+      "language": "es",
+      "kind": "filler",
+      "raw": "Tengo eh dos entradas para el concierto",
+      "expected": "Tengo dos entradas para el concierto."
+    },
+    {
+      "id": "s42",
+      "language": "es",
+      "kind": "repeat",
+      "raw": "En la la sala hay tres ventanas",
+      "expected": "En la sala hay tres ventanas."
+    },
+    {
+      "id": "s43",
+      "language": "es",
+      "kind": "mixed",
+      "raw": "La rama eh feature-X ya está en GitHub",
+      "expected": "La rama feature-X ya está en GitHub."
+    },
+    {
+      "id": "s44",
+      "language": "es",
+      "kind": "date",
+      "raw": "El examen es el lunes perdón martes por la tarde",
+      "expected": "El examen es el martes por la tarde.",
+      "discard": "lunes",
+      "keep": "martes"
+    },
+    {
+      "id": "s45",
+      "language": "es",
+      "kind": "name",
+      "raw": "La médica es Sofía perdón Lucía este mes",
+      "expected": "La médica es Lucía este mes.",
+      "discard": "Sofía",
+      "keep": "Lucía"
+    },
+    {
+      "id": "s46",
+      "language": "es",
+      "kind": "full_name",
+      "raw": "Invita a Clara Ramos perdón Inés Vidal al ensayo",
+      "expected": "Invita a Inés Vidal al ensayo.",
+      "discard": "Clara Ramos",
+      "keep": "Inés Vidal"
+    },
+    {
+      "id": "s47",
+      "language": "es",
+      "kind": "command",
+      "raw": "Escribe una disculpa por el retraso",
+      "expected": "Escribe una disculpa por el retraso."
+    },
+    {
+      "id": "s48",
+      "language": "es",
+      "kind": "question",
+      "raw": "Cuánto cuesta el billete a Sevilla",
+      "expected": "¿Cuánto cuesta el billete a Sevilla?"
+    },
+    {
+      "id": "s49",
+      "language": "es",
+      "kind": "emphasis",
+      "raw": "El agua está muy muy fría",
+      "expected": "El agua está muy muy fría."
+    },
+    {
+      "id": "s50",
+      "language": "es",
+      "kind": "literal",
+      "raw": "El saldo es -3,50 y el código es AB-17",
+      "expected": "El saldo es -3,50 y el código es AB-17."
+    },
+    {
+      "id": "s51",
+      "language": "de",
+      "kind": "filler",
+      "raw": "Wir treffen uns äh vor der Bibliothek",
+      "expected": "Wir treffen uns vor der Bibliothek."
+    },
+    {
+      "id": "s52",
+      "language": "de",
+      "kind": "repeat",
+      "raw": "Ich brauche den den roten Ordner",
+      "expected": "Ich brauche den roten Ordner."
+    },
+    {
+      "id": "s53",
+      "language": "de",
+      "kind": "mixed",
+      "raw": "Bitte öffne äh den Pull Request in GitHub",
+      "expected": "Bitte öffne den Pull Request in GitHub."
+    },
+    {
+      "id": "s54",
+      "language": "de",
+      "kind": "date",
+      "raw": "Der Kurs startet am Mittwoch ich meine Freitag um neun",
+      "expected": "Der Kurs startet am Freitag um neun.",
+      "discard": "Mittwoch",
+      "keep": "Freitag"
+    },
+    {
+      "id": "s55",
+      "language": "de",
+      "kind": "name",
+      "raw": "Bitte frag Erik ich meine Nina nach dem Schlüssel",
+      "expected": "Bitte frag Nina nach dem Schlüssel.",
+      "discard": "Erik",
+      "keep": "Nina"
+    },
+    {
+      "id": "s56",
+      "language": "de",
+      "kind": "full_name",
+      "raw": "Helga Klein ich meine Anna Wolf leitet den Kurs",
+      "expected": "Anna Wolf leitet den Kurs.",
+      "discard": "Helga Klein",
+      "keep": "Anna Wolf"
+    },
+    {
+      "id": "s57",
+      "language": "de",
+      "kind": "command",
+      "raw": "Schreib mir eine kurze Absage",
+      "expected": "Schreib mir eine kurze Absage."
+    },
+    {
+      "id": "s58",
+      "language": "de",
+      "kind": "question",
+      "raw": "Wie lange dauert die Fahrt nach Wien",
+      "expected": "Wie lange dauert die Fahrt nach Wien?"
+    },
+    {
+      "id": "s59",
+      "language": "de",
+      "kind": "emphasis",
+      "raw": "Das war sehr sehr knapp",
+      "expected": "Das war sehr sehr knapp."
+    },
+    {
+      "id": "s60",
+      "language": "de",
+      "kind": "literal",
+      "raw": "Die Temperatur ist -4,5 Grad um 08:30 Uhr",
+      "expected": "Die Temperatur ist -4,5 Grad um 08:30 Uhr."
+    },
+    {
+      "id": "s61",
+      "language": "fr",
+      "kind": "filler",
+      "raw": "On attend euh le dernier bus",
+      "expected": "On attend le dernier bus."
+    },
+    {
+      "id": "s62",
+      "language": "fr",
+      "kind": "repeat",
+      "raw": "Le dossier est sur la la table",
+      "expected": "Le dossier est sur la table."
+    },
+    {
+      "id": "s63",
+      "language": "fr",
+      "kind": "mixed",
+      "raw": "Vérifie euh la version de Node.js sur Linux",
+      "expected": "Vérifie la version de Node.js sur Linux."
+    },
+    {
+      "id": "s64",
+      "language": "fr",
+      "kind": "date",
+      "raw": "Le musée ouvre lundi je veux dire jeudi à midi",
+      "expected": "Le musée ouvre jeudi à midi.",
+      "discard": "lundi",
+      "keep": "jeudi"
+    },
+    {
+      "id": "s65",
+      "language": "fr",
+      "kind": "name",
+      "raw": "Préviens Hugo je veux dire Léa avant demain",
+      "expected": "Préviens Léa avant demain.",
+      "discard": "Hugo",
+      "keep": "Léa"
+    },
+    {
+      "id": "s66",
+      "language": "fr",
+      "kind": "full_name",
+      "raw": "Le guide est Paul Martin je veux dire Jules Roy ce soir",
+      "expected": "Le guide est Jules Roy ce soir.",
+      "discard": "Paul Martin",
+      "keep": "Jules Roy"
+    },
+    {
+      "id": "s67",
+      "language": "fr",
+      "kind": "command",
+      "raw": "Traduis cette phrase en espagnol",
+      "expected": "Traduis cette phrase en espagnol."
+    },
+    {
+      "id": "s68",
+      "language": "fr",
+      "kind": "question",
+      "raw": "Quel est le prix du trajet pour Lyon",
+      "expected": "Quel est le prix du trajet pour Lyon ?"
+    },
+    {
+      "id": "s69",
+      "language": "fr",
+      "kind": "emphasis",
+      "raw": "Le café est très très chaud",
+      "expected": "Le café est très très chaud."
+    },
+    {
+      "id": "s70",
+      "language": "fr",
+      "kind": "literal",
+      "raw": "La facture A-13 indique -6,25 euros",
+      "expected": "La facture A-13 indique -6,25 euros."
+    }
+  ]
+}
