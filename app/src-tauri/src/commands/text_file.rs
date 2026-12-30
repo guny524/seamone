@@ -103,6 +103,61 @@ mod tests {
     }
 
     #[test]
+    fn saved_speakers_reopen_and_export_without_naming_the_unconfirmed_line() {
+        use seamone_core::TranscriptSegment;
+
+        let temp = folder();
+        let data = temp.path().join("library");
+        let line = |end_ms, text: &str, speaker: Option<&str>| TranscriptSegment {
+            start_ms: 200,
+            end_ms,
+            text: text.into(),
+            speaker: speaker.map(str::to_owned),
+            timing: None,
+        };
+        let (library, saved) = seamone_runtime::test_support::with_lines(
+            &data,
+            vec![
+                line(800, "잠깐만요.", Some("B")),
+                line(500, "둘 다 아닙니다.", None),
+                line(900, "다음 회의는 금요일입니다.", Some("A")),
+            ],
+        )
+        .unwrap();
+        library
+            .review(
+                &Request {
+                    event_id: "speaker-draft".into(),
+                    segment_id: saved[0].id.clone(),
+                    expected_revision: saved[0].revision,
+                    action: Action::SaveDraft {
+                        text: "잠깐만요,\n목요일이요.".into(),
+                    },
+                },
+                None,
+            )
+            .unwrap();
+        drop(library);
+
+        let library = seamone_runtime::test_support::open(&data).unwrap();
+        let id = &saved[0].recording_id;
+        assert_eq!(
+            contents(&library, id, &Custom(TIMED.into()))
+                .unwrap()
+                .unwrap(),
+            "[00:00:00.200–00:00:00.900] [화자 A] 다음 회의는 금요일입니다.\n\
+             [00:00:00.200–00:00:00.800] [화자 B] 잠깐만요, 목요일이요.\n\
+             [00:00:00.200–00:00:00.500] [화자 미확정] 둘 다 아닙니다."
+        );
+        assert_eq!(
+            contents(&library, id, &Custom(PLAIN.into()))
+                .unwrap()
+                .unwrap(),
+            "잠깐만요,\n목요일이요.\n둘 다 아닙니다.\n다음 회의는 금요일입니다."
+        );
+    }
+
+    #[test]
     fn cancelling_the_picker_or_getting_an_unrecognized_button_does_not_export() {
         let root = folder();
         let library = seamone_runtime::test_support::open(root.path()).unwrap();

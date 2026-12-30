@@ -934,6 +934,7 @@ mod tests {
                     end: 10_000,
                 },
             ],
+            speaker: None,
         };
         let args = json!({ "batch": batch });
         assert!(invoke(&other, "save_error_marks", args.clone()).is_err());
@@ -952,6 +953,42 @@ mod tests {
             page.marks.iter().map(|mark| mark.range).collect::<Vec<_>>(),
             batch.ranges
         );
+        let chosen = |id: &str, speaker: serde_json::Value| {
+            json!({"batch":{
+                "id":id,"recording_id":segment.recording_id,
+                "recording_revision":segment.recording_revision,
+                "ranges":[{"start":12_000,"end":14_000}],"speaker":speaker,
+            }})
+        };
+        assert_eq!(
+            invoke(
+                &window,
+                "save_error_marks",
+                chosen("absent", json!({"named":"A"}))
+            )
+            .unwrap_err(),
+            "고른 화자의 전사가 이 녹음에 없습니다. 목록을 새로 불러오세요."
+        );
+        assert!(invoke(&window, "save_error_marks", chosen("invalid", json!("A"))).is_err());
+        invoke(
+            &window,
+            "save_error_marks",
+            chosen("unknown", json!("unknown")),
+        )
+        .unwrap();
+        let marks = invoke(
+            &window,
+            "get_error_marks",
+            json!({"recordingId":segment.recording_id, "offset":0}),
+        )
+        .unwrap();
+        let speakers: Vec<_> = marks["marks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|mark| mark.get("speaker").cloned())
+            .collect();
+        assert_eq!(speakers, [None, None, Some(json!("unknown"))]);
     }
 
     #[cfg(native_capture)]
@@ -1162,6 +1199,7 @@ mod tests {
                 start: segment.range.start,
                 end: segment.range.start + 16,
             },
+            speaker: None,
         };
         let preview_args = json!({
             "recordingId":mark.recording_id,"revision":mark.recording_revision,"range":mark.range

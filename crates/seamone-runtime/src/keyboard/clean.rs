@@ -3,6 +3,7 @@ use seamone_asr::{CleanError, Cleaner};
 use seamone_core::{
     cleanup::{Outcome, check},
     dictation::Transcript,
+    review::validate_text,
     speech::LanguageChoice,
 };
 use std::{
@@ -36,10 +37,8 @@ impl Cleanup {
                 LanguageChoice::Auto => None,
                 LanguageChoice::Fixed(language) => Some(language.code()),
             };
-            candidate(Arc::clone(engine), raw.clone(), hint, self.timeout).and_then(|text| {
-                check(&raw, &text).map_err(|_| Outcome::Rejected)?;
-                Ok(text)
-            })
+            candidate(Arc::clone(engine), raw.clone(), hint, self.timeout)
+                .and_then(|text| accept(&raw, &text).ok_or(Outcome::Rejected))
         } else {
             Err(Outcome::Unavailable)
         };
@@ -53,6 +52,15 @@ impl Cleanup {
             outcome,
         }
     }
+}
+
+/// 입력하고 보관할 수 있는 글만 앞뒤 공백 없이 채택한다. 빈 글과 보관 한도를 넘은 글, 줄바꿈과 탭 이외의 제어 문자는 입력칸에 넣지 않는다.
+fn accept(raw: &str, reply: &str) -> Option<String> {
+    let text = reply.trim();
+    let printable = !text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\t'));
+    (printable && validate_text(text).is_ok() && check(raw, text).is_ok()).then(|| text.to_owned())
 }
 
 fn candidate(
@@ -88,7 +96,7 @@ fn candidate(
     })
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Cleanup {
     pub(super) fn with_engine(
         engine: impl Cleaner + Send + 'static,
@@ -98,5 +106,10 @@ impl Cleanup {
             engine: Some(Arc::new(Mutex::new(Box::new(engine)))),
             timeout,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn set_timeout(&mut self, timeout: Option<Duration>) {
+        self.timeout = timeout;
     }
 }

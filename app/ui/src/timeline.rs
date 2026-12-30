@@ -1,16 +1,31 @@
 use crate::{
-    quick_review::{QuickReview, position_label, range_label},
+    quick_review::{
+        QuickReview, line_label, names_speakers, position_label, range_label, speaker_label,
+    },
     spectrum::{BINS, wav_spectrum},
 };
 use leptos::prelude::*;
 use seamone_core::{
     TimedText,
-    error_marks::{ErrorMark, overlaps},
+    error_marks::{ErrorMark, SpeakerLine, overlaps},
     review::{SampleRange, Segment},
     sample_count_as_f64,
 };
 use wasm_bindgen::{Clamped, JsCast};
 use web_sys::{CanvasRenderingContext2d, ImageData};
+
+#[derive(Clone, PartialEq)]
+struct Row {
+    speaker: Option<SpeakerLine>,
+    lines: Vec<Segment>,
+    marks: Vec<SampleRange>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Rows {
+    lines: Vec<Row>,
+    shared: Vec<ErrorMark>,
+}
 
 #[component]
 pub fn ReviewTimeline(
@@ -34,8 +49,11 @@ pub fn ReviewTimeline(
             visible
         })
     });
-    let rows = Memo::new(move |_| visible_rows(lines.get(), range));
-    let ranges = Memo::new(move |_| {
+    let named = Memo::new(move |_| segments.with(|lines| names_speakers(lines)));
+    let marks = Memo::new(move |_| {
+        if searching {
+            return quick.parked_marks();
+        }
         marks.with(|marks| {
             marks
                 .iter()
@@ -43,16 +61,25 @@ pub fn ReviewTimeline(
                 .filter(|mark| {
                     quick.is_current_recording(&mark.recording_id, mark.recording_revision)
                 })
-                .map(|mark| mark.range)
+                .cloned()
                 .collect::<Vec<_>>()
         })
     });
+    let rows = Memo::new(move |_| timeline_rows(lines.get(), marks.get(), range, named.get()));
+    let mark_name = if searching {
+        "보관한 오류"
+    } else {
+        "저장한 오류"
+    };
     view! {
         <div class=if searching { "sample-timeline candidate-timeline" } else { "sample-timeline scan-timeline" }
             data-start=range.start data-end=range.end>
             <TimeRuler range/>
             <RecordingSpectrum wav range empty="원본 음성을 읽는 중입니다."/>
-            <AlignedTranscript rows range cursor highlight=!searching/>
+            <AlignedTranscript rows range cursor mark_name highlight=!searching/>
+            <Show when=move || searching && named.get()>
+                <p class="timeline-target">{move || format!("{} · 좁히는 구간", quick.target_label())}</p>
+            </Show>
             {move || searching.then(|| quick.narrowing.with(|search| search.as_ref().map(|search| {
                 let retained = search.retained();
                 let active_depth = search.depth();
@@ -81,23 +108,21 @@ pub fn ReviewTimeline(
                     }
                 }).collect_view()
             }))).flatten()}
-            <Show when=move || !searching>
-                <SavedMarks range ranges/>
-            </Show>
+            <SharedMarks range rows name=mark_name/>
             <Playhead range cursor/>
         </div>
         <Show when=move || searching && lines.with(|lines| !lines.is_empty())>
             <div class="timeline-context" aria-label="전사 줄 전체">
                 <For each=move || lines.get() key=|line| (line.id.clone(), line.revision)
-                    children=|line| view! {
-                        <p><small>{range_label(line.range)}</small>" "{line.text}</p>
+                    children=move |line| view! {
+                        <p><small>{line_label(&line, named.get_untracked())}</small>" "{line.text}</p>
                     }/>
             </div>
         </Show>
     }
 }
 
-fn correction_rows(selected: &Segment, segments: &[Segment]) -> Vec<Vec<Segment>> {
+fn correction_rows(selected: &Segment, segments: &[Segment], marks: Vec<ErrorMark>) -> Rows {
     let mut lines = vec![selected.clone()];
     lines.extend(
         segments
@@ -111,12 +136,37 @@ fn correction_rows(selected: &Segment, segments: &[Segment]) -> Vec<Vec<Segment>
             .cloned(),
     );
     lines[1..].sort_by_key(|line| line.range.start);
-    visible_rows(lines, selected.range)
+    timeline_rows(lines, marks, selected.range, names_speakers(segments))
 }
 
-fn visible_rows(lines: Vec<Segment>, range: SampleRange) -> Vec<Vec<Segment>> {
-    let mut rows: Vec<Vec<Segment>> = Vec::new();
+fn timeline_rows(
+    lines: Vec<Segment>,
+    marks: Vec<ErrorMark>,
+    range: SampleRange,
+    named: bool,
+) -> Rows {
+    let mut rows = visible_rows(lines, range, named);
+    let mut shared = Vec::new();
+    for mark in marks {
+        if let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.speaker.is_some() && row.speaker == mark.speaker)
+        {
+            row.marks.push(mark.range);
+        } else {
+            shared.push(mark);
+        }
+    }
+    Rows {
+        lines: rows,
+        shared,
+    }
+}
+
+fn visible_rows(lines: Vec<Segment>, range: SampleRange, named: bool) -> Vec<Row> {
+    let mut rows: Vec<Row> = Vec::new();
     for line in lines {
+        let speaker = named.then(|| SpeakerLine::of(&line));
         if line
             .display_timing()
             .is_some_and(|timing| !timing.iter().any(|span| overlaps(span.range, range)))
@@ -124,12 +174,19 @@ fn visible_rows(lines: Vec<Segment>, range: SampleRange) -> Vec<Vec<Segment>> {
             continue;
         }
         if let Some(row) = rows.iter_mut().find(|row| {
-            row.last()
-                .is_some_and(|last| last.range.end <= line.range.start)
+            row.speaker == speaker
+                && row
+                    .lines
+                    .last()
+                    .is_some_and(|last| last.range.end <= line.range.start)
         }) {
-            row.push(line);
+            row.lines.push(line);
         } else {
-            rows.push(vec![line]);
+            rows.push(Row {
+                speaker,
+                lines: vec![line],
+                marks: Vec::new(),
+            });
         }
     }
     rows
@@ -139,37 +196,46 @@ fn visible_rows(lines: Vec<Segment>, range: SampleRange) -> Vec<Vec<Segment>> {
 pub(crate) fn CorrectionTimeline(
     selected: Segment,
     segments: RwSignal<Vec<Segment>>,
-    ranges: Memo<Vec<SampleRange>>,
+    marks: Memo<Vec<ErrorMark>>,
     wav: Signal<Option<Result<String, String>>>,
     cursor: Signal<Option<u64>>,
 ) -> impl IntoView {
     let range = selected.range;
     let selected_id = selected.id.clone();
-    let rows = Memo::new(move |_| segments.with(|all| correction_rows(&selected, all)));
+    let rows =
+        Memo::new(move |_| segments.with(|all| correction_rows(&selected, all, marks.get())));
     view! {
-        <Show when=move || rows.with(|rows| rows.len() > 1)>
+        <Show when=move || rows.with(|rows| rows.lines.len() > 1)>
             <p class="editor-help">"첫 줄이 교정할 전사입니다. 아래 줄은 같은 시간대의 다른 전사입니다."</p>
         </Show>
         <div class="sample-timeline correction-timeline" data-start=range.start data-end=range.end>
             <TimeRuler range/>
             <RecordingSpectrum wav range empty="구간을 재생하면 스펙트로그램이 표시됩니다."/>
-            <AlignedTranscript rows range cursor highlight=true selected_id/>
-            <SavedMarks range ranges/>
+            <AlignedTranscript rows range cursor mark_name="저장한 오류" highlight=true selected_id/>
+            <SharedMarks range rows name="저장한 오류"/>
             <Playhead range cursor/>
         </div>
     }
 }
 
 #[component]
-fn SavedMarks(range: SampleRange, ranges: Memo<Vec<SampleRange>>) -> impl IntoView {
+fn SharedMarks(range: SampleRange, rows: Memo<Rows>, name: &'static str) -> impl IntoView {
     view! {
-        <Show when=move || !ranges.with(Vec::is_empty)>
-            <div class="timeline-depth" aria-label="저장한 오류 구간">
-                {move || ranges.get().into_iter()
-                    .map(|span| bar(range, span, "retained", "저장한 오류")).collect_view()}
+        <Show when=move || rows.with(|rows| !rows.shared.is_empty())>
+            <div class="timeline-depth" aria-label=format!("{name} 구간")>
+                {move || rows.with(|rows| rows.shared.iter()
+                    .map(|mark| bar(range, mark.range, "retained", &mark_name(mark.speaker.as_ref(), name)))
+                    .collect_view())}
             </div>
         </Show>
     }
+}
+
+fn mark_name(speaker: Option<&SpeakerLine>, name: &str) -> String {
+    speaker.map_or_else(
+        || name.into(),
+        |speaker| format!("{}의 {name}", speaker_label(speaker)),
+    )
 }
 
 #[component]
@@ -199,21 +265,39 @@ fn Playhead(range: SampleRange, cursor: Signal<Option<u64>>) -> impl IntoView {
 
 #[component]
 fn AlignedTranscript(
-    rows: Memo<Vec<Vec<Segment>>>,
+    rows: Memo<Rows>,
     range: SampleRange,
     cursor: Signal<Option<u64>>,
+    mark_name: &'static str,
     highlight: bool,
     #[prop(optional)] selected_id: Option<String>,
 ) -> impl IntoView {
     view! {
         <div class="timeline-transcript" role="group" aria-label="원본 시각에 맞춘 전사">
-            <For each=move || rows.get()
-                key={|row| row.iter().map(|line| (line.id.clone(), line.revision)).collect::<Vec<_>>()}
+            <For each=move || rows.with(|rows| rows.lines.clone())
+                key={|row| (
+                    row.speaker.clone(),
+                    row.lines.iter().map(|line| (line.id.clone(), line.revision)).collect::<Vec<_>>(),
+                    row.marks.iter().map(|mark| (mark.start, mark.end)).collect::<Vec<_>>(),
+                )}
                 children=move |row| {
-                    let label = selected_id.as_ref().map(|id| {
-                        if row.iter().any(|line| line.id == *id) { "교정할 전사" } else { "같은 시간대의 전사" }
+                    let role = selected_id.as_ref().map(|id| {
+                        if row.lines.iter().any(|line| line.id == *id) { "교정할 전사" } else { "같은 시간대의 전사" }
                     });
-                    let words = row.into_iter().flat_map(|line| {
+                    let speaker = row.speaker.as_ref().map(speaker_label);
+                    let label = match (&speaker, role) {
+                        (Some(speaker), role) => Some(format!("{speaker} · {}", role.unwrap_or("전사"))),
+                        (None, role) => role.map(str::to_owned),
+                    };
+                    let errors = (!row.marks.is_empty()).then(|| {
+                        let name = self::mark_name(row.speaker.as_ref(), mark_name);
+                        view! {
+                            <div class="timeline-depth" aria-label=format!("{name} 구간")>
+                                {row.marks.iter().map(|mark| bar(range, *mark, "retained", &name)).collect_view()}
+                            </div>
+                        }
+                    });
+                    let words = row.lines.into_iter().flat_map(|line| {
                         let timing = line.display_timing();
                         let fallback = timing.is_none();
                         let spans = timing.map_or_else(
@@ -234,10 +318,12 @@ fn AlignedTranscript(
                         })
                     }).collect_view();
                     view! {
-                        <div class="timeline-line" role=label.map(|_| "group") aria-label=label>{words}</div>
+                        {speaker.map(|speaker| view! { <p class="timeline-speaker">{speaker}</p> })}
+                        <div class="timeline-line" role=label.as_ref().map(|_| "group") aria-label=label>{words}</div>
+                        {errors}
                     }
                 }/>
-            <Show when=move || rows.with(Vec::is_empty)>
+            <Show when=move || rows.with(|rows| rows.lines.is_empty())>
                 <p>"이 범위에 전사문이 없습니다."</p>
             </Show>
         </div>
@@ -297,7 +383,7 @@ fn RecordingSpectrum(
     }
 }
 
-fn bar(viewport: SampleRange, span: SampleRange, kind: &str, name: &str) -> impl IntoView {
+fn bar(viewport: SampleRange, span: SampleRange, kind: &str, name: &str) -> impl IntoView + use<> {
     let label = format!("{name} {}", range_label(span));
     view! {
         <span class=format!("timeline-bar {kind}") style=span_style(viewport, span)

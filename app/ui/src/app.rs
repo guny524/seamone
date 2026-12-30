@@ -6,7 +6,7 @@ use crate::{
     library::{Recordings, duration_label},
     model::ModelCard,
     onboarding::{PrivacyButton, PrivacyInfo},
-    quick_review::{QuickReviewPanel, range_label},
+    quick_review::{QuickReviewPanel, line_label, mark_label, names_speakers, range_label},
     setup::{KeyboardSettings, SetupScreen},
     timeline::CorrectionTimeline,
     workspace::{LibraryState, Playback, TranscriptionState, Workspace},
@@ -14,8 +14,8 @@ use crate::{
 use dictation_review::DictationReview;
 use leptos::{ev, prelude::*, task::spawn_local};
 use seamone_core::{
-    error_marks::{ErrorMark, Half, overlaps},
-    review::{Action, SampleRange, Segment, Verdict},
+    error_marks::{Half, overlaps},
+    review::{Action, SampleRange, Verdict},
     review_flow::{Frame, ReviewFlow, ReviewMode, Ticket},
 };
 use std::{collections::HashSet, time::Duration};
@@ -252,10 +252,23 @@ fn quick_keydown(
     if key == "Enter" && !narrowing {
         return;
     }
-    if !matches!(
-        key.as_str(),
-        " " | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "Backspace" | "Escape" | "n" | "N"
-    ) {
+    let target = key
+        .parse::<usize>()
+        .ok()
+        .filter(|_| narrowing && key.len() == 1);
+    if target.is_none()
+        && !matches!(
+            key.as_str(),
+            " " | "Enter"
+                | "ArrowLeft"
+                | "ArrowRight"
+                | "ArrowUp"
+                | "Backspace"
+                | "Escape"
+                | "n"
+                | "N"
+        )
+    {
         return;
     }
 
@@ -281,7 +294,11 @@ fn quick_keydown(
         "n" | "N" if !narrowing => quick.skip(workspace.segments),
         "Escape" if narrowing => workspace.confirm_quick(),
         "Escape" => workspace.leave_quick(),
-        _ => {}
+        _ => {
+            if let Some(index) = target {
+                quick.choose_target_at(workspace.segments, index);
+            }
+        }
     }
 }
 
@@ -361,12 +378,6 @@ fn Library(
             </Show>
         </section>
     }
-}
-
-fn mark_overlaps_segment(mark: &ErrorMark, segment: &Segment) -> bool {
-    mark.recording_id == segment.recording_id
-        && mark.recording_revision == segment.recording_revision
-        && overlaps(mark.range, segment.range)
 }
 
 #[component]
@@ -476,6 +487,7 @@ fn CompletedLines(workspace: Workspace) -> impl IntoView {
 
 #[component]
 fn SavedTranscript(workspace: Workspace) -> impl IntoView {
+    let named = Memo::new(move |_| workspace.segments.with(|lines| names_speakers(lines)));
     view! {
         <Show when=move || workspace.selected_recording().is_some()>
             <section class="detail" aria-labelledby="transcript-heading"
@@ -529,8 +541,8 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                     <ul>
                         <For each=move || workspace.marks.get() key=|mark| mark.id.clone()
                             children=move |mark| view! {
-                                <li>{range_label(mark.range)}{move || workspace.segments.with(|segments| {
-                                    (!segments.iter().any(|s| mark_overlaps_segment(&mark, s)))
+                                <li>{mark_label(&mark)}{move || workspace.segments.with(|segments| {
+                                    (!segments.iter().any(|s| mark.applies_to(s)))
                                         .then_some(" · 겹치는 전사 조각 없음")
                                 })}</li>
                             }/>
@@ -551,7 +563,7 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                             let text = s.text.clone();
                             let state = if s.verified.is_some() { "사람이 확인한 정답" } else if s.needs_review() { "수정본 확인 필요" } else { "미검증" };
                             let verdict = match s.verdict { Some(Verdict::Yes) => "자동 전사문 판정: Yes", Some(Verdict::No) => "자동 전사문 판정: No", None => "자동 전사문 판정 없음" };
-                            let start = range_label(s.range);
+                            let start = line_label(&s, named.get_untracked());
                             view! { <li><span class="line-time">{start}</span><div class="line-body"><p class="transcript">{text}</p><p class="line-state">{state}" / "{verdict}</p></div><button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Browse,std::slice::from_ref(&s))>"이 조각 재생, 편집"</button></li> }
                         }/>
                 </ol>
@@ -605,9 +617,9 @@ fn CorrectionQueue(workspace: Workspace) -> impl IntoView {
                             .is_current_recording(&mark.recording_id, mark.recording_revision)
                     })
                     .filter(|mark| {
-                        segments.iter().any(|segment| {
-                            segment.awaits_correction() && mark_overlaps_segment(mark, segment)
-                        })
+                        segments
+                            .iter()
+                            .any(|segment| segment.awaits_correction() && mark.applies_to(segment))
                     })
                     .cloned()
                     .collect::<Vec<_>>()
@@ -629,7 +641,7 @@ fn CorrectionQueue(workspace: Workspace) -> impl IntoView {
                     <p class="queue-count">{move || format!("오류 {}개",pending.with(Vec::len))}</p>
                     <ol class="correction-marks">
                         <For each=move || pending.get() key=|mark| mark.id.clone() children=|mark| view! {
-                            <li><span>{range_label(mark.range)}</span></li>
+                            <li><span>{mark_label(&mark)}</span></li>
                         }/>
                     </ol>
                     <button disabled=move || !workspace.can_open_quick_correction() on:click=move |_| workspace.open_quick_correction()>
@@ -655,11 +667,12 @@ fn CorrectionProgress(workspace: Workspace) -> impl IntoView {
                 .map(|frame| (frame.id.as_str(), frame.revision))
                 .collect();
             workspace.segments.with(|segments| {
+                let named = names_speakers(segments);
                 segments
                     .iter()
                     .enumerate()
                     .filter(|(_, s)| pending.contains(&(s.id.as_str(), s.revision)))
-                    .map(|(i, s)| (Frame::from(s), i + 1, s.range, s.text.clone()))
+                    .map(|(i, s)| (Frame::from(s), i + 1, line_label(s, named), s.text.clone()))
                     .collect::<Vec<_>>()
             })
         })
@@ -677,14 +690,14 @@ fn CorrectionProgress(workspace: Workspace) -> impl IntoView {
                 }
             }>
                 <For each=choices key=|(frame, ..)| (frame.id.clone(), frame.revision)
-                    children=move |(frame, number, range, text)| {
+                    children=move |(frame, number, label, text)| {
                         let target = frame.clone();
                         let active = Memo::new(move |_| current.with(|f| f.as_ref() == Some(&target)));
                         view! {
                             <li aria-current=move || active.get().to_string()>
                                 <button type="button" disabled=move || active.get() || !selectable.get()
                                     on:click=move |_| workspace.select_correction(&frame)>
-                                    <small>{format!("{number}번 · {}", range_label(range))}</small>
+                                    <small>{format!("{number}번 · {label}")}</small>
                                     <span>{text}</span>
                                 </button>
                             </li>
@@ -698,7 +711,8 @@ fn CorrectionProgress(workspace: Workspace) -> impl IntoView {
 #[component]
 fn ReviewPanel(workspace: Workspace) -> impl IntoView {
     let current = Memo::new(move |_| workspace.current());
-    let ranges = Memo::new(move |_| {
+    let named = Memo::new(move |_| workspace.segments.with(|lines| names_speakers(lines)));
+    let marks = Memo::new(move |_| {
         current.with(|current| {
             let Some(segment) = current else {
                 return Vec::new();
@@ -706,7 +720,25 @@ fn ReviewPanel(workspace: Workspace) -> impl IntoView {
             workspace.marks.with(|marks| {
                 marks
                     .iter()
-                    .filter(|mark| mark_overlaps_segment(mark, segment))
+                    .filter(|mark| {
+                        mark.recording_id == segment.recording_id
+                            && mark.recording_revision == segment.recording_revision
+                            && overlaps(mark.range, segment.range)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
+    let ranges = Memo::new(move |_| {
+        current.with(|current| {
+            let Some(segment) = current else {
+                return Vec::new();
+            };
+            marks.with(|marks| {
+                marks
+                    .iter()
+                    .filter(|mark| mark.applies_to(segment))
                     .map(|mark| mark.range)
                     .collect::<Vec<_>>()
             })
@@ -758,10 +790,10 @@ fn ReviewPanel(workspace: Workspace) -> impl IntoView {
                 }>
                     <div class="review-state">
                         <h3>"전체 조각 음성"</h3>
-                        <span class="position">{move || current.get().map(|s| range_label(s.range))}</span>
+                        <span class="position">{move || current.get().map(|s| line_label(&s, named.get()))}</span>
                     </div>
                     {move || current.get().filter(|s| s.range.end > s.range.start).map(|s| view! {
-                        <CorrectionTimeline selected=s segments=workspace.segments ranges wav cursor/>
+                        <CorrectionTimeline selected=s segments=workspace.segments marks wav cursor/>
                     })}
                 </Show>
                 <Show when=move || workspace.preparation_pending() && !workspace.flow.with(ReviewFlow::busy)>
@@ -940,7 +972,10 @@ fn RuntimePlayback(
 mod tests {
     use super::*;
     use crate::{test_view::owner, timeline::ReviewTimeline};
-    use seamone_core::review::{LibraryPage, RecordingInfo};
+    use seamone_core::{
+        error_marks::ErrorMark,
+        review::{LibraryPage, RecordingInfo, Segment},
+    };
     use serde_json::json;
 
     fn render_library(&workspace: &Workspace) -> String {
@@ -1280,10 +1315,10 @@ mod tests {
     fn render_timeline(selected: Segment, mut context: Vec<Segment>, at: u64) -> String {
         context.push(selected.clone());
         let segments = RwSignal::new(context);
-        let ranges = Memo::new(|_| Vec::new());
+        let marks = Memo::new(|_| Vec::new());
         let wav = Signal::derive(|| None);
         let cursor = Signal::derive(move || Some(at));
-        untrack(|| view! { <CorrectionTimeline selected segments ranges wav cursor/> }.to_html())
+        untrack(|| view! { <CorrectionTimeline selected segments marks wav cursor/> }.to_html())
     }
 
     fn trailing_silence() -> Segment {
@@ -1498,6 +1533,7 @@ mod tests {
                             start: 208_000,
                             end,
                         },
+                        speaker: None,
                     };
                     workspace.segments.set(reloaded_after_mark(&lines, &mark));
                     workspace.marks.set(vec![mark]);
@@ -1548,6 +1584,84 @@ mod tests {
                 });
             });
         }
+    }
+
+    #[test]
+    fn a_speaker_mark_stays_under_that_speaker_and_leaves_the_overlapping_speaker_alone() {
+        owner().with(|| {
+            untrack(|| {
+                let workspace = Workspace::new();
+                let first = Segment {
+                    speaker: Some("A".into()),
+                    ..timed_line()
+                };
+                let second = Segment {
+                    speaker: Some("B".into()),
+                    ..edited_line()
+                };
+                workspace.segments.set(vec![first.clone(), second.clone()]);
+                workspace.marks.set(
+                    serde_json::from_value(json!([{
+                        "id":"m","recording_id":"r","recording_revision":1,
+                        "range":{"start":208_000,"end":212_800},"speaker":{"named":"B"}
+                    }]))
+                    .unwrap(),
+                );
+                let scan = render_review(&workspace, first.range, false);
+                let (_, rows) = scan.split_once("aria-label=\"화자 A · 전사\"").unwrap();
+                let (above, below) = rows.split_once("aria-label=\"화자 B · 전사\"").unwrap();
+                assert!(!above.contains("timeline-bar"));
+                assert!(below.contains("aria-label=\"화자 B의 저장한 오류 구간\""));
+                assert_eq!(below.matches("timeline-bar retained").count(), 1);
+                workspace.review_loaded.set(true);
+                let queue = view! { <CorrectionQueue workspace/> }.to_html();
+                assert!(queue.contains("<span>화자 B · 0:13.000 ~ 0:13.300</span>"));
+
+                workspace.quick.exit();
+                workspace.start(ReviewMode::Correction, &workspace.segments.get());
+                for (line, role, marked) in [
+                    (&first, "화자 A · 교정할 전사", false),
+                    (&second, "화자 B · 교정할 전사", true),
+                ] {
+                    workspace.select_correction(&Frame::from(line));
+                    assert_eq!(workspace.current().as_ref(), Some(line));
+                    let html = view! { <ReviewPanel workspace/> }.to_html();
+                    assert!(html.contains(role));
+                    assert_eq!(html.contains("표시한 오류 구간 "), marked);
+                    assert!(html.contains("화자 B의 저장한 오류 구간"));
+                }
+            });
+        });
+    }
+
+    #[test]
+    fn different_speakers_never_share_a_row_even_when_they_take_turns() {
+        owner().with(|| {
+            let turn = |speaker: &str, start, end| Segment {
+                id: format!("{speaker}{start}"),
+                speaker: Some(speaker.into()),
+                machine_timing: None,
+                range: SampleRange { start, end },
+                ..timed_line()
+            };
+            let context = vec![
+                turn("B", 192_000, 200_000),
+                turn("A", 200_000, 208_000),
+                turn("B", 208_000, 220_800),
+            ];
+            let selected = turn("A", 192_000, 200_000);
+            let html = render_timeline(
+                Segment {
+                    range: timed_line().range,
+                    ..selected
+                },
+                context,
+                192_000,
+            );
+            assert_eq!(html.matches("화자 A · 교정할 전사").count(), 1);
+            assert_eq!(html.matches("화자 A · 같은 시간대의 전사").count(), 1);
+            assert_eq!(html.matches("화자 B · 같은 시간대의 전사").count(), 1);
+        });
     }
 
     #[test]

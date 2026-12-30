@@ -1,5 +1,5 @@
 export const installReviewFixture = ({
-  wav, infoSeen, invalidFirst, quick, long, branch, microphone, keyboard,
+  wav, infoSeen, invalidFirst, quick, long, branch, overlap, microphone, keyboard,
   firstTranscription, emptyLibrary, inferenceAvailable = false, failInitialLibrary, holdInitialLibrary, model,
   language = {kind:'fixed',language:'ko'}, setup, permissions, failInitialSetup, failInitialPermissions,
 }) => {
@@ -44,6 +44,11 @@ export const installReviewFixture = ({
       segments[0].needs_correction = true;
       segments[1].range = {start:27200,end:52800};
       segments[2].range = long ? {start:473600,end:505600} : {start:64000,end:80000};
+    }
+    if (overlap) {
+      Object.assign(segments[0], {speaker:'A',range:{start:0,end:24000}});
+      Object.assign(segments[1], {speaker:'B',range:{start:8000,end:32000}});
+      segments[2].range = {start:16000,end:40000};
     }
     if (branch) {
       // The latest line starts 20000 samples in, so the 1-second lookback starts at 4000.
@@ -340,8 +345,11 @@ export const installReviewFixture = ({
         batch.ranges.toSorted((a,b) => a.start-b.start).forEach((range, i) => state.marks.push({
           id:`${batch.id}-${i}`, range, recording_id:batch.recording_id,
           recording_revision:batch.recording_revision,
+          ...(batch.speaker ? {speaker:batch.speaker} : {}),
         }));
-        for (const s of segments.filter(s => s.recording_id === batch.recording_id && s.recording_revision === batch.recording_revision
+        const chosen = s => !batch.speaker
+          || (batch.speaker === 'unknown' ? !s.speaker : s.speaker === batch.speaker.named);
+        for (const s of segments.filter(s => chosen(s) && s.recording_id === batch.recording_id && s.recording_revision === batch.recording_revision
             && batch.ranges.some(range => s.range.start < range.end && range.start < s.range.end))) {
           s.error_marked_text = s.text; s.verified = null; s.revision++;
         }

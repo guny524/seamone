@@ -228,10 +228,11 @@ fn a_late_reply_cannot_insert_twice_or_replace_the_original() {
     let fixture = Fixture::new();
     let mut service = service(&fixture);
     let (release, released) = mpsc::channel();
-    let (late, returned) = mpsc::channel();
+    let mut blocked = true;
     let engine = fake(move |_, _| {
-        released.recv_timeout(Duration::from_secs(5)).unwrap();
-        late.send(()).unwrap();
+        if std::mem::take(&mut blocked) {
+            released.recv_timeout(Duration::from_secs(60)).unwrap();
+        }
         Ok(CLEAN.into())
     });
     service.keyboard.cleanup = Cleanup::with_engine(engine, Some(Duration::ZERO));
@@ -247,13 +248,120 @@ fn a_late_reply_cannot_insert_twice_or_replace_the_original() {
     assert_eq!(delivery, Delivery::Inserted);
     assert_eq!(result.outcome, Outcome::TimedOut);
     assert_eq!(texts.try_recv().unwrap(), RAW);
+    let before = service.cleanup_label(&id).unwrap();
+    assert_eq!(before.transcript.as_ref(), Some(&result));
+    assert_eq!(before.delivery, Some(Delivery::Inserted));
+
+    service.keyboard.cleanup.set_timeout(None);
+    let busy = record(&service);
+    let (waiting, _) = service.transcribe_dictation(&busy, || {}).unwrap();
+    assert_eq!(waiting.outcome, Outcome::Failed);
+    assert_eq!(waiting.text(), RAW);
+
     release.send(()).unwrap();
-    returned.recv_timeout(Duration::from_secs(5)).unwrap();
+    wait_until_free(&service.keyboard.cleanup);
     assert_eq!(texts.try_recv(), Err(mpsc::TryRecvError::Disconnected));
-    assert_eq!(
-        service.store().unwrap().segments(&id).unwrap()[0].machine_text,
-        RAW
+    assert_eq!(service.cleanup_label(&id).unwrap(), before);
+    let next = record(&service);
+    let (cleaned, _) = service.transcribe_dictation(&next, || {}).unwrap();
+    assert_eq!(cleaned.outcome, Outcome::Cleaned);
+    assert_eq!(cleaned.text(), CLEAN);
+    drop(service);
+    let store = fixture.store();
+    assert_eq!(store.cleanup_label(&id).unwrap(), before);
+    for (id, saved) in [(&busy, waiting), (&next, cleaned)] {
+        assert_eq!(store.cleanup_label(id).unwrap().transcript, Some(saved));
+    }
+    assert_eq!(store.segments(&id).unwrap()[0].machine_text, RAW);
+}
+
+fn wait_until_free(cleanup: &Cleanup) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while cleanup
+        .choose(RAW.into(), &LanguageChoice::Auto, false, || {})
+        .outcome
+        != Outcome::Cleaned
+    {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn every_failed_cleaner_stores_and_inserts_the_original_once() {
+    for (response, outcome) in [
+        (Err(CleanError::Truncated), Outcome::Truncated),
+        (Err(CleanError::Failed), Outcome::Failed),
+        (Err(CleanError::Unavailable), Outcome::Unavailable),
+        (Ok("Translated reply".to_owned()), Outcome::Rejected),
+    ] {
+        let fixture = Fixture::new();
+        let mut service = service(&fixture);
+        let engine = fake(move |_, _| response.clone());
+        service.keyboard.cleanup = Cleanup::with_engine(engine, None);
+        let id = record(&service);
+        let (inserted, texts) = mpsc::channel();
+        if let Some(Request::Saved { input, .. }) = service.keyboard.lock().as_mut() {
+            *input = Box::new(move |text, _| {
+                inserted.send(text.to_owned()).unwrap();
+                (Delivery::Inserted, None)
+            });
+        }
+        let (result, _) = service.transcribe_dictation(&id, || {}).unwrap();
+        assert_eq!(result.outcome, outcome);
+        assert_eq!(texts.iter().collect::<Vec<_>>(), [RAW]);
+        drop(service);
+        let store = fixture.store();
+        let label = store.cleanup_label(&id).unwrap();
+        assert_eq!(label.transcript, Some(result));
+        assert_eq!(label.delivery, Some(Delivery::Inserted));
+        let summary = &store.library(false).unwrap().summaries[&id];
+        assert_eq!(summary.preview.as_deref(), Some(RAW));
+    }
+}
+
+#[test]
+fn a_crashed_cleaner_leaves_every_later_dictation_on_the_original() {
+    let fixture = Fixture::new();
+    let mut service = service(&fixture);
+    let engine = fake(|_, _| panic!("cleaner crashed"));
+    service.keyboard.cleanup = Cleanup::with_engine(engine, None);
+    for _ in 0..2 {
+        let id = record(&service);
+        let (result, delivery) = service.transcribe_dictation(&id, || {}).unwrap();
+        assert_eq!(result.outcome, Outcome::Failed);
+        assert_eq!(result.text(), RAW);
+        assert_eq!(delivery, Delivery::Inserted);
+    }
+}
+
+#[test]
+fn unusable_replies_keep_the_original_and_edge_whitespace_is_removed() {
+    let choose = |raw: &str, reply: String| {
+        let engine = fake(move |_, _| Ok(reply.clone()));
+        Cleanup::with_engine(engine, None).choose(raw.into(), &LanguageChoice::Auto, false, || {})
+    };
+    let long = format!(
+        "{CLEAN}{}",
+        "!".repeat(seamone_core::review::MAX_TEXT_BYTES)
     );
+    for (raw, reply) in [
+        ("...", String::new()),
+        ("...", " \n".into()),
+        (RAW, long),
+        (RAW, format!("{CLEAN}\0")),
+        (RAW, format!("\u{1b}[2J{CLEAN}")),
+        (RAW, format!("{CLEAN}\r{CLEAN}")),
+    ] {
+        let result = choose(raw, reply);
+        assert_eq!(result.outcome, Outcome::Rejected);
+        assert_eq!(result.text(), raw);
+    }
+    let result = choose(RAW, format!("\n {CLEAN}\n\n"));
+    assert_eq!(result.outcome, Outcome::Cleaned);
+    assert_eq!(result.text(), CLEAN);
+    let list = choose("우유 그리고 빵", "- 우유\n- 빵".into());
+    assert_eq!(list.text(), "- 우유\n- 빵");
 }
 
 #[test]

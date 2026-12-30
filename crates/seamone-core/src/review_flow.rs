@@ -263,6 +263,7 @@ mod tests {
             needs_correction: false,
             error_marked_text: None,
             verified: None,
+            speaker: None,
         }
     }
     #[test]

@@ -714,6 +714,106 @@ mod tests {
         session_id
     }
 
+    fn held(dictation: &Dictation, service: &LibraryService) -> String {
+        assert_eq!(
+            dictation.key(service, Key::Pressed, 0, &Download::Ready),
+            Effect::Listen
+        );
+        recording(service);
+        release(dictation, service)
+    }
+
+    #[test]
+    fn cleaning_is_visible_and_ignores_other_requests_until_its_text_is_inserted() {
+        use seamone_core::{cleanup::Outcome, insert::Delivery};
+
+        let folder = tempfile::tempdir().unwrap();
+        let (reply, replies) = std::sync::mpsc::channel::<String>();
+        let service = seamone_runtime::test_support::cleaned_by(folder.path(), None, move |_| {
+            replies.recv().ok()
+        })
+        .unwrap();
+        let dictation = Dictation::new();
+        let id = held(&dictation, &service);
+        let generation = std::thread::scope(|scope| {
+            let reply = reply;
+            let finishing = scope.spawn(|| dictation.finish(&service, &id, true));
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while dictation.phase(&service) != Phase::Cleaning {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            for key in [Key::Pressed, Key::Released, Key::Cancel] {
+                assert_eq!(
+                    dictation.key(&service, key, 5_000, &Download::Ready),
+                    Effect::None
+                );
+            }
+            assert!(!dictation.close());
+            assert_eq!(dictation.paste_last(&service), None);
+            assert_eq!(dictation.last_text(), None);
+            assert_eq!(dictation.shown_for(), None);
+            assert_eq!(dictation.phase(&service), Phase::Cleaning);
+            reply.send("회의를 시작합니다.".into()).unwrap();
+            finishing.join().unwrap()
+        });
+        assert_eq!(
+            dictation.phase(&service),
+            Phase::Done {
+                text: "회의를 시작합니다.".into(),
+                delivery: Delivery::Inserted,
+                token: Some(generation),
+                original: Some("회의를 시작합니다".into()),
+                outcome: Some(Outcome::Cleaned),
+            }
+        );
+        assert_eq!(dictation.last_text().as_deref(), Some("회의를 시작합니다."));
+    }
+
+    #[test]
+    fn a_reply_after_the_time_limit_changes_neither_the_result_nor_the_text_to_paste_again() {
+        use seamone_core::{cleanup::Outcome, insert::Delivery};
+
+        let folder = tempfile::tempdir().unwrap();
+        let (reply, replies) = std::sync::mpsc::channel::<String>();
+        let (answer, answered) = std::sync::mpsc::channel();
+        let service = seamone_runtime::test_support::cleaned_by(
+            folder.path(),
+            Some(Duration::from_millis(50)),
+            move |_| {
+                let text = replies.recv().ok();
+                let _ = answer.send(());
+                text
+            },
+        )
+        .unwrap();
+        let dictation = Dictation::new();
+        let id = held(&dictation, &service);
+        let generation = dictation.finish(&service, &id, true);
+        let shown = dictation.phase(&service);
+        assert_eq!(
+            shown,
+            Phase::Done {
+                text: "회의를 시작합니다".into(),
+                delivery: Delivery::Inserted,
+                token: Some(generation),
+                original: None,
+                outcome: Some(Outcome::TimedOut),
+            }
+        );
+        reply.send("회의를 시작합니다.".into()).unwrap();
+        answered.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(dictation.phase(&service), shown);
+        assert_eq!(dictation.last_text().as_deref(), Some("회의를 시작합니다"));
+        assert!(dictation.expire(generation));
+        let pasted = dictation.paste_last(&service).unwrap();
+        assert!(matches!(
+            dictation.phase(&service),
+            Phase::Done { text, token: Some(token), .. }
+                if text == "회의를 시작합니다" && token == pasted
+        ));
+    }
+
     #[test]
     fn listening_reports_the_input_level_and_an_unavailable_cancel_shortcut() {
         let folder = tempfile::tempdir().unwrap();

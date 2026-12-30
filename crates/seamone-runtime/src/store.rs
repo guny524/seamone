@@ -5,7 +5,7 @@ use crate::audio::{AudioLibrary, StagedAudio};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 #[cfg(any(test, feature = "test-support"))]
 use seamone_asr::Transcriber;
-use seamone_core::error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage, overlaps};
+use seamone_core::error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage, SpeakerLine, overlaps};
 use seamone_core::review::{
     EligibleExample, Error, Evidence, LibraryPage, RecordingInfo, RecordingKind, Request,
     SampleRange, Segment,
@@ -37,7 +37,7 @@ impl Store {
         let version: u32 = tx
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(|e| e.to_string())?;
-        if version > 6 {
+        if version > 7 {
             return Err("이 앱보다 새 version의 보관함입니다. 앱을 업데이트하세요.".into());
         }
         if version == 0 {
@@ -62,6 +62,10 @@ impl Store {
         }
         if version < 6 {
             tx.execute_batch(include_str!("schema-v6.sql"))
+                .map_err(|e| e.to_string())?;
+        }
+        if version < 7 {
+            tx.execute_batch(include_str!("schema-v7.sql"))
                 .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
@@ -305,12 +309,14 @@ impl Store {
                 let machine_timing = s
                     .timing
                     .filter(|timing| seamone_core::valid_alignment(timing, &s.text, range));
+                let speaker = speaker_name(s.speaker)?;
                 Ok(Segment {
                     id: Uuid::new_v4().to_string(),
                     recording_id: info.id.clone(),
                     recording_revision: info.revision,
                     revision: 1,
                     range,
+                    speaker,
                     machine_timing,
                     machine_text: s.text.clone(),
                     text: s.text,
@@ -388,7 +394,7 @@ impl Store {
         let mut stmt = self
             .db
             .prepare(
-                "SELECT id,recording_id,recording_revision,start_sample,end_sample
+                "SELECT id,recording_id,recording_revision,start_sample,end_sample,speaker
                 FROM error_marks WHERE recording_id=?1 ORDER BY rowid LIMIT 33 OFFSET ?2",
             )
             .map_err(|e| e.to_string())?;
@@ -417,7 +423,7 @@ impl Store {
             .map_err(|e| e.to_string())?;
         let existing = tx
             .query_row(
-                "SELECT id,recording_id,recording_revision,start_sample,end_sample
+                "SELECT id,recording_id,recording_revision,start_sample,end_sample,speaker
                 FROM error_marks WHERE id=?1",
                 [&mark.id],
                 read_error_mark,
@@ -443,6 +449,7 @@ impl Store {
             &mark.recording_id,
             mark.recording_revision,
             &[mark.range],
+            mark.speaker.as_ref(),
         )?;
         insert_error_mark(&tx, mark)?;
         tx.commit().map_err(|e| e.to_string())
@@ -483,10 +490,12 @@ impl Store {
             batch.recording_revision,
             &request.ranges,
         )?;
+        let speaker = batch.speaker.as_ref().map(encode).transpose()?;
         let covered = {
             let mut query = tx.prepare(
                 "SELECT start_sample,end_sample FROM error_marks
                  WHERE recording_id=?1 AND recording_revision=?2 AND end_sample>?3 AND start_sample<?4
+                 AND (speaker IS NULL OR speaker=?5)
                  ORDER BY start_sample,end_sample",
             ).map_err(|e| e.to_string())?;
             let end = request
@@ -501,7 +510,8 @@ impl Store {
                         batch.recording_id,
                         batch.recording_revision,
                         request.ranges[0].start,
-                        end
+                        end,
+                        speaker
                     ],
                     |row| {
                         Ok(SampleRange {
@@ -521,6 +531,7 @@ impl Store {
             &batch.recording_id,
             batch.recording_revision,
             &request.ranges,
+            batch.speaker.as_ref(),
         )?;
         for range in ranges {
             insert_error_mark(
@@ -530,6 +541,7 @@ impl Store {
                     recording_id: batch.recording_id.clone(),
                     recording_revision: batch.recording_revision,
                     range,
+                    speaker: batch.speaker.clone(),
                 },
             )?;
         }
@@ -773,6 +785,24 @@ impl Store {
     }
 }
 
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
+fn speaker_name(name: Option<String>) -> Result<Option<String>, String> {
+    let name = name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    if name.as_ref().is_some_and(|name| name.len() > 128) {
+        return Err("화자 이름은 UTF-8 기준 128바이트를 넘길 수 없습니다.".into());
+    }
+    Ok(name)
+}
+
 fn validate_error_ranges(
     tx: &Transaction<'_>,
     recording_id: &str,
@@ -852,6 +882,7 @@ fn flag_overlapping_segments(
     recording_id: &str,
     revision: u64,
     ranges: &[SampleRange],
+    speaker: Option<&SpeakerLine>,
 ) -> Result<(), String> {
     let mut stmt = tx
         .prepare("SELECT body FROM segments WHERE recording_id=?1 ORDER BY rowid")
@@ -860,28 +891,37 @@ fn flag_overlapping_segments(
         .query_map([recording_id], |r| r.get::<_, String>(0))
         .map_err(|e| e.to_string())?;
     let mut affected = Vec::new();
+    let mut known = speaker.is_none();
     for row in rows {
         let segment: Segment = decode(&row.map_err(|e| e.to_string())?)?;
-        if segment.recording_revision == revision
-            && ranges.iter().any(|&range| overlaps(segment.range, range))
+        if segment.recording_revision != revision
+            || speaker.is_some_and(|speaker| !speaker.contains(&segment))
         {
+            continue;
+        }
+        known = true;
+        if ranges.iter().any(|&range| overlaps(segment.range, range)) {
             affected.push(segment);
         }
     }
     drop(stmt);
+    if !known {
+        return Err("고른 화자의 전사가 이 녹음에 없습니다. 목록을 새로 불러오세요.".into());
+    }
     writes.clear_verification(tx, affected)
 }
 
 fn insert_error_mark(tx: &Transaction<'_>, mark: &ErrorMark) -> Result<(), String> {
     tx.execute(
-        "INSERT INTO error_marks(id,recording_id,recording_revision,start_sample,end_sample)
-         VALUES (?1,?2,?3,?4,?5)",
+        "INSERT INTO error_marks(id,recording_id,recording_revision,start_sample,end_sample,speaker)
+         VALUES (?1,?2,?3,?4,?5,?6)",
         params![
             mark.id,
             mark.recording_id,
             mark.recording_revision,
             mark.range.start,
-            mark.range.end
+            mark.range.end,
+            mark.speaker.as_ref().map(encode).transpose()?
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -889,7 +929,20 @@ fn insert_error_mark(tx: &Transaction<'_>, mark: &ErrorMark) -> Result<(), Strin
 }
 
 fn read_error_mark(row: &rusqlite::Row<'_>) -> rusqlite::Result<ErrorMark> {
+    let speaker = row
+        .get::<_, Option<String>>(5)?
+        .map(|text| {
+            serde_json::from_str(&text).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    5,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })
+        })
+        .transpose()?;
     Ok(ErrorMark {
+        speaker,
         id: row.get(0)?,
         recording_id: row.get(1)?,
         recording_revision: row.get(2)?,

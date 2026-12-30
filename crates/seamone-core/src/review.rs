@@ -123,6 +123,9 @@ pub struct Segment {
     pub recording_revision: u64,
     pub revision: u64,
     pub range: SampleRange,
+    /// 전사기가 알려 준 화자, 확인하지 못했으면 비어 있고 화면과 파일에는 미확정으로 보인다
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
     pub machine_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_timing: Option<Vec<TimedText>>,
@@ -512,6 +515,7 @@ mod tests {
             needs_correction: false,
             error_marked_text: None,
             verified: None,
+            speaker: None,
         }
     }
     fn request(s: &Segment, action: Action) -> Request {

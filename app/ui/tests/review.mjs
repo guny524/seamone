@@ -47,12 +47,12 @@ async function captureReview(page, state) {
     await page.screenshot({ path:resolve(process.env.SEAMONE_UI_SCREENSHOTS,`seamone-${state}.png`) });
   }
 }
-async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, microphone = false, keyboard = false, phone = false, openRecording = true, firstTranscription = false, emptyLibrary = false, inferenceAvailable = false, failInitialLibrary = false, holdInitialLibrary = false, model, language, setup, permissions, failInitialSetup, failInitialPermissions, locale, hash = '' } = {}) {
+async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, overlap = false, microphone = false, keyboard = false, phone = false, openRecording = true, firstTranscription = false, emptyLibrary = false, inferenceAvailable = false, failInitialLibrary = false, holdInitialLibrary = false, model, language, setup, permissions, failInitialSetup, failInitialPermissions, locale, hash = '' } = {}) {
   const page = await browser.newPage({...(phone ? {viewport:{width:390,height:844},hasTouch:true,isMobile:true} : firstTranscription ? {viewport:{width:800,height:600}} : {}), ...(locale ? {locale} : {})});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type()==='error') errors.push(message.text()); });
-  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, microphone, keyboard, firstTranscription, emptyLibrary, inferenceAvailable, failInitialLibrary, holdInitialLibrary, model, language, setup, permissions, failInitialSetup, failInitialPermissions });
+  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, overlap, microphone, keyboard, firstTranscription, emptyLibrary, inferenceAvailable, failInitialLibrary, holdInitialLibrary, model, language, setup, permissions, failInitialSetup, failInitialPermissions });
   await page.goto(url + hash);
   if (!openRecording) return { page, errors };
   try { await page.getByRole('button', { name: '시험 녹음.wav', exact: true }).click({timeout:10000}); }
@@ -1390,6 +1390,62 @@ try {
     await expect(yes).toBeDisabled(); await page.keyboard.press('Space'); await expect(yes).toBeEnabled(); await page.keyboard.press('1');
     await expect.poll(()=>page.evaluate(()=>window.__REVIEW_TEST__.segments.find(s=>s.id==='s1').verified?.source)).toBe('accepted');
     await finish(page,errors,'unchanged or whitespace-only No cannot confirm; explicit reset requires a new binary playback and Yes');
+  }
+  for (const phone of [false, true]) {
+    const { page, errors } = await fixture({ quick:true, overlap:true, phone });
+    await expect(page.locator('.segments .line-time')).toHaveText([
+      '화자 A · 0:00.000 ~ 0:01.500','화자 B · 0:00.500 ~ 0:02.000','화자 미확정 · 0:01.000 ~ 0:02.500',
+    ]);
+    await startQuick(page);
+    await seekAndPause(page,1.5);
+    await expect(page.locator('.scan-timeline .timeline-speaker')).toHaveText(['화자 A','화자 B','화자 미확정']);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone ? 390 : 1280);
+    await captureReview(page,phone ? 'speakers-mobile' : 'speakers-listen');
+    await page.getByRole('button',{name:phone ? '오류 표시' : '오류 표시 (Space)',exact:true}).click();
+    await expect(page.locator('.candidate-timeline .timeline-speaker')).toHaveText(['화자 A','화자 B','화자 미확정']);
+    const targets = page.getByRole('group',{name:'오류를 표시할 화자',exact:true});
+    if (phone) {
+      await expect(targets).toHaveCount(0);
+      await page.getByRole('button',{name:'이어듣기',exact:true}).click();
+      expect(await readState(page,'markCalls')).toEqual([]);
+      await finish(page,errors,'휴대폰에서는 겹친 세 화자의 전사를 나눠 읽고 화자별 오류 선택은 보이지 않는다');
+      continue;
+    }
+    await expect(targets.getByRole('button')).toHaveCount(4);
+    await expect(targets.getByRole('button',{name:/^모든 화자/})).toHaveAttribute('aria-pressed','true');
+    const select = async (name, key) => {
+      await page.keyboard.press(key);
+      await expect(targets.getByRole('button',{name})).toHaveAttribute('aria-pressed','true');
+    };
+    const target = page.locator('.candidate-timeline .timeline-target');
+    await expect(target).toHaveText('모든 화자 · 좁히는 구간');
+    await select(/^화자 B/,'2');
+    await expect(target).toHaveText('화자 B · 좁히는 구간');
+    await page.keyboard.press('ArrowRight');
+    await expect(bar(page,'candidate',12000,24000)).toBeVisible();
+    await select(/^화자 A/,'1');
+    await expect(target).toHaveText('화자 A · 좁히는 구간');
+    await expect(bar(page,'candidate',0,12000)).toBeVisible();
+    await expect(bar(page,'retained',12000,24000)).toHaveAttribute('aria-label','화자 B의 보관한 오류 0:00.750 ~ 0:01.500');
+    await page.keyboard.press('ArrowLeft');
+    await captureReview(page,'speakers-narrow');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.correction-marks li')).toHaveText([
+      '화자 B · 0:00.750 ~ 0:01.500','화자 A · 0:00.000 ~ 0:00.750',
+    ]);
+    expect((await readState(page,'markCalls')).map(({speaker,ranges})=>({speaker,ranges}))).toEqual([
+      {speaker:{named:'B'},ranges:[{start:12000,end:24000}]},
+      {speaker:{named:'A'},ranges:[{start:0,end:12000}]},
+    ]);
+    expect((await readState(page,'segments')).map(s=>Boolean(s.error_marked_text))).toEqual([true,true,false]);
+    await page.getByRole('button',{name:'교정 목록 열기',exact:true}).click();
+    await expect(page.locator('.correction-choices small')).toHaveText([
+      '1번 · 화자 A · 0:00.000 ~ 0:01.500','2번 · 화자 B · 0:00.500 ~ 0:02.000',
+    ]);
+    await expect(page.getByRole('group',{name:'화자 A · 교정할 전사',exact:true})).toContainText('첫 번째 최신전사문');
+    await expect(page.getByLabel('화자 A의 저장한 오류 구간',{exact:true}).locator('.timeline-bar')).toHaveCount(1);
+    await expect(page.getByText('표시한 오류 구간 0:00.000 ~ 0:00.750',{exact:true})).toBeVisible();
+    await finish(page,errors,'겹친 세 화자 가운데 고른 두 화자에게만 오류를 표시하고 교정한다');
   }
   {
     const { page, errors } = await fixture({ quick:true, branch:true });

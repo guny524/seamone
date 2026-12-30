@@ -274,6 +274,7 @@ fn preview_and_error_mark_require_new_full_playback_for_correction() {
             start: segment.range.start,
             end: segment.range.start + 16,
         },
+        speaker: None,
     };
     let preview = service
         .recording_playback(&mark.recording_id, mark.recording_revision, mark.range)
@@ -405,6 +406,7 @@ fn overlapping_correction_requires_its_own_playback_and_keeps_both_lines_on_reop
                 start: 6_400,
                 end: 9_600,
             },
+            speaker: None,
         })
         .unwrap();
     let lines = service.segments(&info.id, 0).unwrap().segments;
@@ -487,6 +489,7 @@ fn batch_saves_disjoint_ranges_idempotently() {
                 end: 10_000,
             },
         ],
+        speaker: None,
     };
     service.save_error_marks(&batch).unwrap();
     service.save_error_marks(&batch).unwrap();

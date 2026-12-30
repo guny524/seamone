@@ -154,21 +154,34 @@ impl Transcriber for WhisperTranscriber {
         } else {
             std::iter::once(0..samples).collect()
         };
-        let mut speech = Vec::new();
-        for range in ranges {
-            let room = crate::MAX_WINDOW_SAMPLES.saturating_sub(speech.len());
-            if room == 0 {
-                break;
-            }
-            let end = range.end.min(range.start.saturating_add(room));
-            speech.extend(read(range.start..end)?);
-        }
-        check_input(&speech, None)?;
-        if speech.len() < MIN_WINDOW_SAMPLES {
-            return Ok(None);
-        }
-        self.detect(&speech).map(Some)
+        first_speech(ranges, read)?
+            .map(|speech| self.detect(&speech))
+            .transpose()
     }
+}
+
+/// 말소리 구간을 앞에서부터 한 창까지만 모은다. 말소리가 없거나 Whisper가 처리할 수 있는 길이보다 짧으면 `None`이다.
+fn first_speech(
+    ranges: Vec<Range<usize>>,
+    read: &mut crate::RecordingReader<'_>,
+) -> Result<Option<Vec<f32>>, TranscribeError> {
+    let mut speech = Vec::new();
+    for range in ranges {
+        let room = crate::MAX_WINDOW_SAMPLES.saturating_sub(speech.len());
+        if room == 0 {
+            break;
+        }
+        let end = range.end.min(range.start.saturating_add(room));
+        let part = read(range.start..end)?;
+        check_input(&part, None)?;
+        if part.len() != end - range.start {
+            return Err(TranscribeError::Failed(
+                "녹음의 길이가 바뀌었습니다.".into(),
+            ));
+        }
+        speech.extend(part);
+    }
+    Ok((speech.len() >= MIN_WINDOW_SAMPLES).then_some(speech))
 }
 
 fn decode_window(
@@ -410,6 +423,55 @@ mod tests {
                 Err(TranscribeError::Failed("decoder".into()))
             });
             assert!(matches!(result, Err(TranscribeError::Failed(_))));
+        }
+    }
+
+    #[test]
+    fn language_detection_skips_silence_and_reads_only_the_first_minute_of_speech() {
+        let silent = first_speech(Vec::new(), &mut |_| unreachable!()).unwrap();
+        assert_eq!(silent, None);
+        let mut reads = Vec::new();
+        let mut collect = |ranges: Vec<Range<usize>>| {
+            reads.clear();
+            let speech = first_speech(ranges, &mut |range| {
+                reads.push(range.clone());
+                Ok(vec![0.001; range.len()])
+            })
+            .unwrap();
+            (speech.map(|speech| speech.len()), reads.clone())
+        };
+        let short = vec![160..1_000, 32_000..32_799];
+        assert_eq!(collect(short.clone()), (None, short));
+        let enough = vec![160..1_000, 32_000..32_800];
+        assert_eq!(collect(enough.clone()), (Some(1640), enough));
+        let minute = crate::MAX_WINDOW_SAMPLES;
+        assert_eq!(
+            collect(vec![
+                0..16_000,
+                32_000..32_000 + minute,
+                2 * minute..3 * minute
+            ]),
+            (Some(minute), vec![0..16_000, 32_000..16_000 + minute])
+        );
+    }
+
+    #[test]
+    fn language_detection_stops_on_a_read_error_or_a_changed_recording() {
+        let ranges = || vec![0..1640, 3200..4800];
+        let failed = TranscribeError::Failed("원본 읽기 실패".into());
+        assert_eq!(
+            first_speech(ranges(), &mut |_| Err(failed.clone())),
+            Err(failed)
+        );
+        assert!(matches!(
+            first_speech(ranges(), &mut |_| Ok(vec![0.1; 1639])),
+            Err(TranscribeError::Failed(message)) if message.contains("길이")
+        ));
+        for invalid in [vec![], vec![f32::NAN; 1640]] {
+            assert!(matches!(
+                first_speech(ranges(), &mut |_| Ok(invalid.clone())),
+                Err(TranscribeError::InvalidInput(_))
+            ));
         }
     }
 

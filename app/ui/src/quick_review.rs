@@ -1,7 +1,10 @@
 use crate::{api, timeline::ReviewTimeline};
 use leptos::{prelude::*, task::spawn_local};
 use seamone_core::{
-    error_marks::{ErrorMark, ErrorMarkBatch, Half, MIN_PREVIEW_SAMPLES, Narrowing, candidate},
+    error_marks::{
+        ErrorMark, ErrorMarkBatch, Half, MIN_PREVIEW_SAMPLES, Narrowing, SpeakerLine, candidate,
+        overlaps,
+    },
     ipc::{
         ControlPlaybackArgs, EmptyArgs, PreviewArgs, RecordingPlaybackArgs, SaveErrorMarksArgs,
         command,
@@ -11,9 +14,12 @@ use seamone_core::{
     },
     review::{RecordingInfo, SAMPLE_RATE, SampleFraction, SampleRange, Segment},
 };
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
+
+type Target = Option<SpeakerLine>;
 
 const SCAN_CHUNK: u64 = 30 * SAMPLE_RATE;
+const ALL_SPEAKERS: &str = "모든 화자";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pending {
@@ -59,6 +65,20 @@ impl Clip {
     }
 }
 
+/// 오류를 표시할 화자 줄, 다른 화자 줄에서 좁히던 상태, 응답을 받지 못해 같은 요청으로 다시 보낼 표시
+#[derive(Clone, Default)]
+struct Marking {
+    target: Target,
+    parked: Vec<(Target, Narrowing)>,
+    attempt: Option<Vec<ErrorMarkBatch>>,
+}
+
+impl Marking {
+    const fn attempted(&self) -> bool {
+        self.attempt.is_some()
+    }
+}
+
 #[derive(Default)]
 struct Requests {
     last: u64,
@@ -73,7 +93,7 @@ pub struct QuickReview {
     cursor: RwSignal<u64>,
     speed: RwSignal<PreviewSpeed>,
     with_waveform: bool,
-    attempt: RwSignal<Option<ErrorMarkBatch>>,
+    marking: RwSignal<Marking>,
     pub analysis_wav: RwSignal<Option<Result<String, String>>>,
     pub preview_cursor: RwSignal<Option<u64>>,
     heard_from: RwSignal<u64>,
@@ -93,7 +113,7 @@ impl QuickReview {
             speed: RwSignal::new(PreviewSpeed::Normal),
             with_waveform: true,
             narrowing: RwSignal::new(None),
-            attempt: RwSignal::new(None),
+            marking: RwSignal::new(Marking::default()),
             analysis_wav: RwSignal::new(None),
             preview_cursor: RwSignal::new(None),
             saving: RwSignal::new(false),
@@ -549,9 +569,116 @@ impl QuickReview {
     }
 
     fn clear_search(self) {
-        self.attempt.set(None);
         self.narrowing.set(None);
+        self.marking.set(Marking::default());
         self.analysis_wav.set(None);
+    }
+
+    fn targets(self, segments: RwSignal<Vec<Segment>>) -> Vec<Target> {
+        let Some(range) = self
+            .narrowing
+            .with(|search| search.as_ref().map(|search| search.path()[0]))
+        else {
+            return Vec::new();
+        };
+        let speakers = segments.with(|lines| {
+            lines
+                .iter()
+                .filter(|line| overlaps(line.range, range) && self.is_current_line(line))
+                .map(SpeakerLine::of)
+                .collect::<BTreeSet<_>>()
+        });
+        if speakers.len() < 2 {
+            return Vec::new();
+        }
+        std::iter::once(None)
+            .chain(speakers.into_iter().map(Some))
+            .collect()
+    }
+
+    pub fn choose_target_at(self, segments: RwSignal<Vec<Segment>>, index: usize) {
+        if let Some(target) = untrack(|| self.targets(segments)).into_iter().nth(index) {
+            self.choose_target(target);
+        }
+    }
+
+    fn choose_target(self, target: Target) {
+        if self
+            .marking
+            .with_untracked(|marking| marking.attempted() || marking.target == target)
+        {
+            return;
+        }
+        let Some(current) = self.narrowing.get_untracked() else {
+            return;
+        };
+        let root = current.path()[0];
+        let Marking {
+            target: previous,
+            mut parked,
+            attempt,
+        } = self.marking.get_untracked();
+        parked.push((previous, current));
+        let next = parked
+            .iter()
+            .position(|(speaker, _)| *speaker == target)
+            .map_or_else(|| Narrowing::new(root), |index| parked.remove(index).1);
+        self.marking.set(Marking {
+            target,
+            parked,
+            attempt,
+        });
+        self.narrowing.set(Some(next));
+        self.stop_audio();
+        self.error.set(String::new());
+    }
+
+    fn marked(self) -> Vec<(Target, Vec<SampleRange>)> {
+        let current = self
+            .narrowing
+            .with(|search| search.as_ref().map(Narrowing::final_ranges));
+        self.marking.with(|marking| {
+            marking
+                .parked
+                .iter()
+                .map(|(target, search)| (target.clone(), search.final_ranges()))
+                .chain(current.map(|ranges| (marking.target.clone(), ranges)))
+                .filter(|(_, ranges)| !ranges.is_empty())
+                .collect()
+        })
+    }
+
+    /// 지금 좁히는 구간이 누구의 줄에 표시되는지 보인다
+    pub(super) fn target_label(self) -> String {
+        self.marking.with(|marking| {
+            marking
+                .target
+                .as_ref()
+                .map_or_else(|| ALL_SPEAKERS.into(), speaker_label)
+        })
+    }
+
+    pub(super) fn parked_marks(self) -> Vec<ErrorMark> {
+        self.recording.with(|recording| {
+            let Some(recording) = recording else {
+                return Vec::new();
+            };
+            self.marking.with(|marking| {
+                marking
+                    .parked
+                    .iter()
+                    .flat_map(|(speaker, search)| {
+                        search.final_ranges().into_iter().map(|range| ErrorMark {
+                            id: String::new(),
+                            recording_id: recording.id.clone(),
+                            recording_revision: recording.revision,
+                            range,
+                            speaker: speaker.clone(),
+                        })
+                    })
+                    .collect()
+            })
+        })
     }
 
     fn cancel_search(self) {
@@ -581,19 +708,20 @@ impl QuickReview {
         if self.saving.get_untracked() {
             return;
         }
-        self.attempt.set(None);
+        self.marking.update(|marking| marking.attempt = None);
         self.change_selection(Narrowing::cancel_step);
         if self.narrowing.with_untracked(|search| {
             search
                 .as_ref()
                 .is_some_and(|search| search.selection().is_none() && search.retained().is_empty())
-        }) {
+        }) && untrack(|| self.marked()).is_empty()
+        {
             self.cancel_search();
         }
     }
 
     fn change_selection(self, change: impl FnOnce(&mut Narrowing)) {
-        if self.attempt.with_untracked(Option::is_some) {
+        if self.marking.with_untracked(Marking::attempted) {
             return;
         }
         self.narrowing.update(|search| {
@@ -621,6 +749,23 @@ impl QuickReview {
         }
     }
 
+    fn batches(
+        self,
+        recording: &RecordingInfo,
+        mut new_id: impl FnMut() -> String,
+    ) -> Vec<ErrorMarkBatch> {
+        untrack(|| self.marked())
+            .into_iter()
+            .map(|(speaker, ranges)| ErrorMarkBatch {
+                id: new_id(),
+                recording_id: recording.id.clone(),
+                recording_revision: recording.revision,
+                ranges,
+                speaker,
+            })
+            .collect()
+    }
+
     pub fn confirm(self, on_saved: Callback<()>) {
         if self.saving.get_untracked() {
             return;
@@ -628,29 +773,33 @@ impl QuickReview {
         let Some(recording) = self.recording.get_untracked() else {
             return;
         };
-        let Some(batch) = self.attempt.get_untracked().or_else(|| {
-            let ranges = self
-                .narrowing
-                .with_untracked(|search| search.as_ref().map(Narrowing::final_ranges))?;
-            (!ranges.is_empty()).then(|| ErrorMarkBatch {
-                id: api::event_id(),
-                recording_id: recording.id,
-                recording_revision: recording.revision,
-                ranges,
-            })
-        }) else {
+        let batches = self
+            .marking
+            .with_untracked(|marking| marking.attempt.clone())
+            .unwrap_or_else(|| self.batches(&recording, api::event_id));
+        if batches.is_empty() {
             self.cancel_search();
             return;
-        };
+        }
 
-        self.attempt.set(Some(batch.clone()));
+        self.marking
+            .update(|marking| marking.attempt = Some(batches.clone()));
         self.saving.set(true);
         self.stop_audio();
         self.error.set(String::new());
         spawn_local(async move {
-            let result =
-                api::call_typed::<command::SaveErrorMarks>(SaveErrorMarksArgs { batch }).await;
-            self.receive_save(result, on_saved);
+            for (index, batch) in batches.into_iter().enumerate() {
+                let result =
+                    api::call_typed::<command::SaveErrorMarks>(SaveErrorMarksArgs { batch }).await;
+                if result.is_err() {
+                    self.receive_save(result, on_saved);
+                    if index > 0 {
+                        on_saved.run(());
+                    }
+                    return;
+                }
+            }
+            self.receive_save(Ok(()), on_saved);
         });
     }
 
@@ -745,6 +894,32 @@ pub fn range_label(range: SampleRange) -> String {
         )
     };
     format!("{} ~ {}", time(range.start), time(range.end))
+}
+
+pub fn speaker_label(speaker: &SpeakerLine) -> String {
+    match speaker {
+        SpeakerLine::Named(name) => format!("화자 {name}"),
+        SpeakerLine::Unknown => "화자 미확정".into(),
+    }
+}
+
+pub fn names_speakers(segments: &[Segment]) -> bool {
+    segments.iter().any(|line| line.speaker.is_some())
+}
+
+pub fn line_label(line: &Segment, named: bool) -> String {
+    labelled_range(named.then(|| SpeakerLine::of(line)).as_ref(), line.range)
+}
+
+pub fn mark_label(mark: &ErrorMark) -> String {
+    labelled_range(mark.speaker.as_ref(), mark.range)
+}
+
+fn labelled_range(speaker: Option<&SpeakerLine>, range: SampleRange) -> String {
+    speaker.map_or_else(
+        || range_label(range),
+        |speaker| format!("{} · {}", speaker_label(speaker), range_label(range)),
+    )
 }
 
 pub fn position_label(sample: u64) -> String {
@@ -873,6 +1048,7 @@ fn NarrowingPanel(
             )
             }))}</p>
         </div>
+        <TargetButtons quick segments/>
         {move || candidate_range.get().map(|range| view! {
             <ReviewTimeline quick segments marks range wav=preview_wav cursor=preview_cursor searching=true/>
         })}
@@ -893,7 +1069,7 @@ fn NarrowingPanel(
                 <ErrorHalf quick half=Half::Back/>
             </div>
         </Show>
-        <Show when=move || quick.attempt.with(Option::is_some) && !quick.saving.get()
+        <Show when=move || quick.marking.with(Marking::attempted) && !quick.saving.get()
             fallback=|| view! {
                 <div class="review-controls key-guide">
                     <span><kbd>"←"</kbd> <kbd>"→"</kbd>" 후보 선택"</span>
@@ -910,9 +1086,33 @@ fn NarrowingPanel(
 }
 
 #[component]
+fn TargetButtons(quick: QuickReview, segments: RwSignal<Vec<Segment>>) -> impl IntoView {
+    let targets = Memo::new(move |_| quick.targets(segments));
+    view! {
+        <Show when=move || targets.with(|targets| !targets.is_empty())>
+            <div class="speed-controls target-controls" role="group" aria-label="오류를 표시할 화자">
+                {move || targets.get().into_iter().enumerate().map(|(index, target)| {
+                    let label = target.as_ref().map_or_else(|| ALL_SPEAKERS.into(), speaker_label);
+                    let selected = target.clone();
+                    view! {
+                        <button type="button" disabled=move || quick.marking.with(Marking::attempted)
+                            aria-pressed=move || quick.marking.with(|marking| marking.target == selected).to_string()
+                            on:click=move |_| quick.choose_target(target.clone())>
+                            {label}{(index < 10).then(|| view! {
+                                <span class="desktop-shortcut">{format!(" ({index})")}</span>
+                            })}
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        </Show>
+    }
+}
+
+#[component]
 fn TouchNarrowingActions(quick: QuickReview, on_confirm: Callback<()>) -> impl IntoView {
     let can_descend = move || {
-        quick.attempt.with(Option::is_none)
+        !quick.marking.with(Marking::attempted)
             && quick.narrowing.with(|search| {
                 search
                     .as_ref()
@@ -928,16 +1128,16 @@ fn TouchNarrowingActions(quick: QuickReview, on_confirm: Callback<()>) -> impl I
                     "더 좁히기"
                 }}
             </button>
-            <button disabled=move || quick.attempt.with(Option::is_some) ||
+            <button disabled=move || quick.marking.with(Marking::attempted) ||
                 quick.narrowing.with(|search| search.as_ref().is_none_or(|s| s.path().len() < 2))
                 on:click=move |_| quick.up()>"보관 후 올라가기"</button>
             <button disabled=move || quick.saving.get() on:click=move |_| quick.cancel_step()>"선택 취소"</button>
             <button class="primary" disabled=move || quick.saving.get() on:click=move |_| on_confirm.run(())>
                 {move || if quick.saving.get() {
                     "저장 중"
-                } else if quick.attempt.with(Option::is_some) {
+                } else if quick.marking.with(Marking::attempted) {
                     "저장 다시 시도"
-                } else if quick.narrowing.with(|search| search.as_ref().is_some_and(|s| !s.final_ranges().is_empty())) {
+                } else if !quick.marked().is_empty() {
                     "저장 후 이어듣기"
                 } else {
                     "이어듣기"
@@ -975,6 +1175,7 @@ fn context_rows(quick: QuickReview, lines: &[Segment]) -> Vec<usize> {
 #[component]
 fn TranscriptContext(quick: QuickReview, segments: RwSignal<Vec<Segment>>) -> impl IntoView {
     let rows = Memo::new(move |_| segments.with(|lines| context_rows(quick, lines)));
+    let named = Memo::new(move |_| segments.with(|lines| names_speakers(lines)));
     let visible = move || {
         rows.with(|rows| {
             segments.with(|lines| {
@@ -989,7 +1190,7 @@ fn TranscriptContext(quick: QuickReview, segments: RwSignal<Vec<Segment>>) -> im
             <For each=visible key=|line| (line.id.clone(), line.revision)
                 children=move |line| view! {
                     <div class:playing-line=move || (line.range.start..line.range.end).contains(&quick.cursor.get())>
-                        <small>{range_label(line.range)}</small>
+                        <small>{line_label(&line, named.get_untracked())}</small>
                         <p class="transcript">{line.text}</p>
                     </div>
                 }/>
@@ -1013,7 +1214,7 @@ fn ErrorHalf(quick: QuickReview, half: Half) -> impl IntoView {
             <p>{move || quick.narrowing.with(|s| s.as_ref().and_then(|s| s.half(half)).map(range_label))}</p>
             <button aria-pressed=move || quick.narrowing.with(|s| s.as_ref().is_some_and(|s| s.selection().is_some()
                     && s.selection() == s.half(half))).to_string()
-                disabled=move || quick.attempt.with(Option::is_some) on:click=move |_| quick.choose(half)>
+                disabled=move || quick.marking.with(Marking::attempted) on:click=move |_| quick.choose(half)>
                 {select}<span class="desktop-shortcut">{shortcut}</span>
             </button>
             <button disabled=move || quick.saving.get() on:click=move |_| quick.preview(Some(half))>{listen}</button>
@@ -1542,23 +1743,27 @@ mod tests {
                 quick.choose(Half::Back);
                 let ranges = quick.narrowing.get_untracked().unwrap().final_ranges();
                 assert_eq!(ranges.len(), 1);
-                quick.attempt.set(Some(ErrorMarkBatch {
+                let attempt = vec![ErrorMarkBatch {
                     id: "attempt".into(),
                     recording_id: "r".into(),
                     recording_revision: 1,
                     ranges,
-                }));
+                    speaker: None,
+                }];
+                quick
+                    .marking
+                    .update(|marking| marking.attempt = Some(attempt));
                 quick.saving.set(true);
                 quick.cancel_step();
-                assert!(quick.attempt.with_untracked(Option::is_some));
+                assert!(quick.marking.with_untracked(Marking::attempted));
                 quick.receive_save(result, on_saved);
                 if saves.get_untracked() == 0 {
                     assert_eq!(quick.error.get_untracked(), "저장 실패");
-                    assert!(quick.attempt.with_untracked(Option::is_some));
+                    assert!(quick.marking.with_untracked(Marking::attempted));
                     quick.cancel_step();
                     assert_eq!(quick.error.get_untracked(), "");
                 }
-                assert!(quick.attempt.with_untracked(Option::is_none));
+                assert!(!quick.marking.with_untracked(Marking::attempted));
                 assert!(quick.narrowing.with_untracked(Option::is_none));
                 assert!(quick.clip.with_untracked(Option::is_none));
             }
@@ -1692,6 +1897,136 @@ mod tests {
                     quick.narrowing.get_untracked().unwrap().path()[0],
                     SampleRange { start, end }
                 );
+            }
+        });
+    }
+
+    fn speaking(speaker: Option<&str>, start: u64, end: u64) -> Segment {
+        Segment {
+            speaker: speaker.map(str::to_owned),
+            ..line(speaker.unwrap_or("모름"), start, end)
+        }
+    }
+
+    fn searching_overlap(lines: Vec<Segment>) -> (QuickReview, RwSignal<Vec<Segment>>) {
+        let quick = scanning();
+        let segments = RwSignal::new(lines);
+        let id = ready_scan(quick, "preview");
+        quick.flag(segments);
+        quick.receive_pause(id, segments, Ok(status(32_000, PlaybackState::Paused)));
+        assert_eq!(
+            quick.narrowing.get_untracked().unwrap().path(),
+            &[SampleRange {
+                start: 0,
+                end: 32_000
+            }]
+        );
+        (quick, segments)
+    }
+
+    #[test]
+    fn overlapping_speakers_keep_separate_searches_and_are_saved_together() {
+        owner().with(|| {
+            let (quick, segments) = searching_overlap(vec![
+                speaking(Some("B"), 8_000, 40_000),
+                speaking(None, 16_000, 40_000),
+                speaking(Some("A"), 0, 32_000),
+                speaking(Some("C"), 32_000, 64_000),
+            ]);
+            let a = Some(SpeakerLine::Named("A".into()));
+            let b = Some(SpeakerLine::Named("B".into()));
+            assert_eq!(
+                untrack(|| quick.targets(segments)),
+                [None, a.clone(), b.clone(), Some(SpeakerLine::Unknown)]
+            );
+            let front = SampleRange {
+                start: 0,
+                end: 16_000,
+            };
+            let back = SampleRange {
+                start: 16_000,
+                end: 32_000,
+            };
+            quick.choose_target_at(segments, 1);
+            quick.choose(Half::Back);
+            quick.choose_target_at(segments, 2);
+            assert_eq!(quick.narrowing.get_untracked().unwrap().final_ranges(), []);
+            quick.choose(Half::Front);
+            quick.choose_target_at(segments, 1);
+            assert_eq!(
+                quick.narrowing.get_untracked().unwrap().final_ranges(),
+                [back]
+            );
+            quick.choose_target_at(segments, 9);
+            assert_eq!(quick.marking.get_untracked().target, a);
+            quick.choose_target_at(segments, 3);
+            quick.cancel_step();
+            assert!(quick.narrowing.with_untracked(Option::is_some));
+
+            let recording = quick.recording.get_untracked().unwrap();
+            let mut ids = ["first", "second"].map(String::from).into_iter();
+            let attempt = quick.batches(&recording, || ids.next().unwrap());
+            assert_eq!(
+                attempt
+                    .iter()
+                    .map(|batch| (
+                        batch.id.as_str(),
+                        batch.speaker.clone(),
+                        batch.ranges.clone()
+                    ))
+                    .collect::<Vec<_>>(),
+                [("first", b, vec![front]), ("second", a, vec![back])]
+            );
+            quick
+                .marking
+                .update(|marking| marking.attempt = Some(attempt.clone()));
+            quick.saving.set(true);
+            quick.receive_save(Err("저장 실패".into()), Callback::new(|()| {}));
+            quick.choose_target_at(segments, 0);
+            assert_eq!(
+                quick.marking.get_untracked().target,
+                Some(SpeakerLine::Unknown)
+            );
+            assert_eq!(quick.marking.get_untracked().attempt, Some(attempt));
+            quick.receive_save(Ok(()), Callback::new(|()| {}));
+            assert_eq!(quick.marking.get_untracked().target, None);
+            assert_eq!(untrack(|| quick.marked()), []);
+        });
+    }
+
+    #[test]
+    fn speaker_choices_appear_only_when_two_speakers_share_the_candidate() {
+        owner().with(|| {
+            for (lines, shown) in [
+                (
+                    vec![speaking(None, 0, 32_000), speaking(None, 8_000, 32_000)],
+                    false,
+                ),
+                (
+                    vec![
+                        speaking(Some("A"), 0, 32_000),
+                        speaking(Some("B"), 32_000, 64_000),
+                    ],
+                    false,
+                ),
+                (
+                    vec![
+                        speaking(Some("A"), 0, 32_000),
+                        speaking(None, 8_000, 32_000),
+                    ],
+                    true,
+                ),
+            ] {
+                let (quick, segments) = searching_overlap(lines);
+                let marks = RwSignal::new(Vec::new());
+                let on_confirm = Callback::new(|()| {});
+                quick.choose_target_at(segments, 1);
+                assert_eq!(quick.marking.get_untracked().target.is_some(), shown);
+                let html = untrack(|| {
+                    view! { <NarrowingPanel quick segments marks on_confirm/> }.to_html()
+                });
+                assert_eq!(html.contains("오류를 표시할 화자"), shown);
+                assert_eq!(html.contains("화자 미확정"), shown);
             }
         });
     }

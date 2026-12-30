@@ -13,7 +13,7 @@ impl From<Segment> for Line {
         Self {
             id: segment.id,
             range: segment.range,
-            speaker: None,
+            speaker: segment.speaker,
             text: segment.text,
         }
     }
@@ -180,6 +180,7 @@ mod tests {
             needs_correction: true,
             error_marked_text: None,
             verified: None,
+            speaker: None,
         }
     }
 

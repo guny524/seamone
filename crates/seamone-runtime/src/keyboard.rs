@@ -35,6 +35,19 @@ pub(crate) struct Keyboard {
     generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+#[cfg(feature = "test-support")]
+impl Keyboard {
+    pub(crate) fn with_cleaner(
+        engine: impl seamone_asr::Cleaner + Send + 'static,
+        timeout: Option<std::time::Duration>,
+    ) -> Self {
+        Self {
+            cleanup: clean::Cleanup::with_engine(engine, timeout),
+            ..Self::default()
+        }
+    }
+}
+
 impl Keyboard {
     fn lock(&self) -> MutexGuard<'_, Option<Request>> {
         self.request.lock().unwrap_or_else(PoisonError::into_inner)

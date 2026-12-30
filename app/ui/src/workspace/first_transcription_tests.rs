@@ -332,6 +332,7 @@ fn a_failed_mark_reload_cannot_open_an_outdated_correction_queue() {
             recording_id: info.id.clone(),
             recording_revision: info.revision,
             range: pending.range,
+            speaker: None,
         };
         let workspace = opened(&info, vec![pending.clone()]);
         workspace.quick.recording.set(Some(info.clone()));

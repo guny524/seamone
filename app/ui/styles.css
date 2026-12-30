@@ -314,7 +314,7 @@ button.primary .record-dot { background: #fff; margin-inline-end: .4rem; }
 .timeline-spectrum > span:last-of-type { bottom: 0; }
 .timeline-spectrum > p { position: absolute; inset: 1.4rem .75rem auto; margin: 0; pointer-events: none; font-size: .85rem; }
 .timeline-transcript { background: var(--card); }
-.timeline-transcript > p { margin: 0; padding: .3rem .5rem; color: var(--muted); font-size: .8rem; }
+.timeline-transcript > p, .timeline-target { background: var(--card); margin: 0; padding: .3rem .5rem; color: var(--muted); font-size: .8rem; }
 .timeline-line { position: relative; min-height: 2.2rem; border-bottom: 1px solid var(--line); }
 .timeline-text { position: absolute; overflow: hidden; text-overflow: ellipsis; white-space: pre; padding-block: .3rem; text-indent: .3rem; color: var(--ink); box-shadow: inset 1px 0 var(--line); height: 100%; font-size: .9rem; font-weight: 500; }
 .timeline-text.line-time { border-block-end: 1px dashed var(--outline); }
@@ -356,8 +356,8 @@ button.primary .record-dot { background: #fff; margin-inline-end: .4rem; }
 .correction-choices [aria-current="true"] button { opacity: 1; color: var(--on-primary-wash); }
 .correction-marks li[aria-current="true"] { border-color: var(--primary); border-inline-start-color: var(--primary); background: var(--primary-wash); }
 .correction-timeline .timeline-spectrum { height: clamp(6rem, 17vh, 11rem); }
-.correction-timeline .timeline-line:first-child { background: var(--card); }
-.correction-timeline .timeline-line:not(:first-child) .timeline-text:not(.active-token) { color: var(--muted); }
+.correction-timeline .timeline-line:first-of-type { background: var(--card); }
+.correction-timeline .timeline-line:not(:first-of-type) .timeline-text:not(.active-token) { color: var(--muted); }
 .segment-transport { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin: .9rem 0; }
 .segment-transport p { margin: 0; color: var(--muted); font-size: .86rem; }
 .segment-transport p.listened { color: var(--primary); font-weight: 600; }
@@ -385,6 +385,10 @@ button.primary .record-dot { background: #fff; margin-inline-end: .4rem; }
   .desktop-shortcut, .quick-review .key-guide { display: none; }
   .touch-narrowing { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .85rem; }
   .touch-narrowing button, .error-half button { min-height: 44px; }
+}
+
+@media (pointer: coarse) and (hover: none) {
+  .quick-review .target-controls { display: none; }
 }
 
 @media (max-width: 810px) {

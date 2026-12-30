@@ -86,53 +86,71 @@ impl Detector {
     pub(crate) fn ranges_from<Buffer: AsRef<[f32]>>(
         &mut self,
         samples: usize,
-        mut read: impl FnMut(Range<usize>) -> Result<Buffer, TranscribeError>,
+        read: impl FnMut(Range<usize>) -> Result<Buffer, TranscribeError>,
     ) -> Result<Vec<Range<usize>>, TranscribeError> {
-        if samples == 0 {
-            return Err(TranscribeError::InvalidInput("음성이 비어 있다".into()));
-        }
-        let mut ranges = Vec::new();
-        for left in (0..samples).step_by(BLOCK) {
-            let right = left.saturating_add(BLOCK).min(samples);
-            let origin = left.saturating_sub(CONTEXT);
-            let limit = right.saturating_add(CONTEXT).min(samples);
-            let buffer = read(origin..limit)?;
-            let audio = buffer.as_ref();
-            if audio.len() != limit - origin {
-                return Err(TranscribeError::Failed(
-                    "녹음의 길이가 바뀌었습니다.".into(),
-                ));
-            }
-            check_input(audio, None)?;
-            if audio.iter().any(|x| x.abs() > 1.0) {
-                return Err(TranscribeError::InvalidInput(
-                    "16 kHz mono 정규화 PCM이 필요합니다".into(),
-                ));
-            }
-            self.0.reset();
-            for frame in audio.chunks(512) {
-                self.0.accept_waveform(frame);
-            }
-            self.0.flush();
-            while let Some(segment) = self.0.front() {
-                let start = usize::try_from(segment.start())
-                    .map_err(|e| TranscribeError::Failed(e.to_string()))?;
-                let end = start
-                    .checked_add(segment.samples().len())
-                    .filter(|&end| end <= limit - origin)
-                    .ok_or_else(|| {
-                        TranscribeError::Failed("VAD 구간이 입력 범위를 벗어났습니다".into())
-                    })?;
-                let from = (origin + start).saturating_sub(4_800);
-                let to = (origin + end).saturating_add(1_920).min(samples);
-                if from < to {
-                    ranges.push((from / 16 * 16)..to);
-                }
-                self.0.pop();
-            }
-        }
-        Ok(merge_ranges(ranges))
+        ranges_in_blocks(samples, read, |audio| self.speech_in(audio))
     }
+
+    /// Speech ranges relative to the start of one bounded block.
+    fn speech_in(&mut self, audio: &[f32]) -> Result<Vec<Range<usize>>, TranscribeError> {
+        self.0.reset();
+        for frame in audio.chunks(512) {
+            self.0.accept_waveform(frame);
+        }
+        self.0.flush();
+        let mut found = Vec::new();
+        while let Some(segment) = self.0.front() {
+            let start = usize::try_from(segment.start())
+                .map_err(|e| TranscribeError::Failed(e.to_string()))?;
+            found.push(start..start.saturating_add(segment.samples().len()));
+            self.0.pop();
+        }
+        Ok(found)
+    }
+}
+
+/// Detects speech in 20-second blocks with a second of context on either side, then places the
+/// padded ranges on the recording clock.
+fn ranges_in_blocks<Buffer: AsRef<[f32]>>(
+    samples: usize,
+    mut read: impl FnMut(Range<usize>) -> Result<Buffer, TranscribeError>,
+    mut detect: impl FnMut(&[f32]) -> Result<Vec<Range<usize>>, TranscribeError>,
+) -> Result<Vec<Range<usize>>, TranscribeError> {
+    if samples == 0 {
+        return Err(TranscribeError::InvalidInput("음성이 비어 있다".into()));
+    }
+    let mut ranges = Vec::new();
+    for left in (0..samples).step_by(BLOCK) {
+        let right = left.saturating_add(BLOCK).min(samples);
+        let origin = left.saturating_sub(CONTEXT);
+        let limit = right.saturating_add(CONTEXT).min(samples);
+        let buffer = read(origin..limit)?;
+        let audio = buffer.as_ref();
+        if audio.len() != limit - origin {
+            return Err(TranscribeError::Failed(
+                "녹음의 길이가 바뀌었습니다.".into(),
+            ));
+        }
+        check_input(audio, None)?;
+        if audio.iter().any(|x| x.abs() > 1.0) {
+            return Err(TranscribeError::InvalidInput(
+                "16 kHz mono 정규화 PCM이 필요합니다".into(),
+            ));
+        }
+        for speech in detect(audio)? {
+            if speech.end > audio.len() {
+                return Err(TranscribeError::Failed(
+                    "VAD 구간이 입력 범위를 벗어났습니다".into(),
+                ));
+            }
+            let from = (origin + speech.start).saturating_sub(4_800);
+            let to = (origin + speech.end).saturating_add(1_920).min(samples);
+            if from < to {
+                ranges.push((from / 16 * 16)..to);
+            }
+        }
+    }
+    Ok(merge_ranges(ranges))
 }
 
 fn merge_ranges(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
@@ -254,6 +272,111 @@ mod tests {
             480..640,
         ];
         assert_eq!(merge_ranges(detected), [160..800, 1000..1200]);
+    }
+
+    fn nonzero_runs(audio: &[f32]) -> Vec<Range<usize>> {
+        let mut at = 0;
+        audio
+            .chunk_by(|a, b| (a.abs() > 0.0) == (b.abs() > 0.0))
+            .filter_map(|run| {
+                let start = at;
+                at += run.len();
+                (run[0].abs() > 0.0).then_some(start..at)
+            })
+            .collect()
+    }
+
+    fn detected(samples: usize, speech: &[Range<usize>]) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+        let mut audio = vec![0.0; samples];
+        for range in speech {
+            audio[range.clone()].fill(1.0 / 32_768.0);
+        }
+        let mut reads = Vec::new();
+        let ranges = ranges_in_blocks(
+            samples,
+            |range| {
+                reads.push(range.clone());
+                Ok(&audio[range])
+            },
+            |block| Ok(nonzero_runs(block)),
+        )
+        .unwrap();
+        (ranges, reads)
+    }
+
+    #[test]
+    fn quiet_speech_across_a_block_boundary_is_one_range_on_the_recording_clock() {
+        let quiet = BLOCK - 4_000..BLOCK + 4_000;
+        let samples = 2 * BLOCK + 1;
+        let (ranges, reads) = detected(samples, std::slice::from_ref(&quiet));
+        let padded = quiet.start - 4_800..quiet.end + 1_920;
+        assert_eq!(ranges, [padded]);
+        assert_eq!(
+            reads,
+            [
+                0..BLOCK + CONTEXT,
+                BLOCK - CONTEXT..samples,
+                2 * BLOCK - CONTEXT..samples
+            ]
+        );
+        let whole = 0..samples;
+        assert_eq!(detected(samples, std::slice::from_ref(&whole)).0, [whole]);
+    }
+
+    #[test]
+    fn short_speech_at_either_end_stays_inside_the_recording_and_silence_has_no_range() {
+        let samples = BLOCK + 17;
+        let last = samples - 1..samples;
+        let (ranges, _) = detected(samples, &[0..1, 40_001..40_002, last]);
+        assert_eq!(
+            ranges,
+            [
+                0..1_921,
+                35_200..41_922,
+                (samples - 1 - 4_800) / 16 * 16..samples
+            ]
+        );
+        assert_eq!(detected(samples, &[]).0, [] as [Range<usize>; 0]);
+        let one = 0..1;
+        assert_eq!(detected(1, std::slice::from_ref(&one)).0, [one]);
+    }
+
+    #[test]
+    fn a_changed_recording_or_invalid_block_never_reaches_the_detector() {
+        let scan = |samples, part: &[f32]| {
+            ranges_in_blocks(
+                samples,
+                |_| Ok(part.to_vec()),
+                |_| -> Result<Vec<Range<usize>>, TranscribeError> { unreachable!() },
+            )
+        };
+        assert!(matches!(
+            scan(0, &[]),
+            Err(TranscribeError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            scan(3, &[0.0; 2]),
+            Err(TranscribeError::Failed(_))
+        ));
+        for invalid in [f32::NAN, 1.01, -1.01] {
+            assert!(matches!(
+                scan(2, &[0.0, invalid]),
+                Err(TranscribeError::InvalidInput(_))
+            ));
+        }
+        let outside = ranges_in_blocks(2, |_| Ok([0.1; 2]), |_| Ok(vec![0..1, 1..3]));
+        assert!(
+            matches!(outside, Err(TranscribeError::Failed(message)) if message.contains("범위"))
+        );
+        let failed = TranscribeError::Failed("읽기 실패".into());
+        assert_eq!(
+            ranges_in_blocks(
+                2,
+                |_| Err::<Vec<f32>, _>(failed.clone()),
+                |_| Ok(Vec::new())
+            ),
+            Err(failed)
+        );
     }
 
     #[test]
