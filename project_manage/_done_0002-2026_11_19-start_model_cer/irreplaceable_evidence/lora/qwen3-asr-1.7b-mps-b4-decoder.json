@@ -1,0 +1,17 @@
+{
+ "model": "qwen3-asr-1.7b",
+ "device": "mps",
+ "dtype": "float16",
+ "ok": false,
+ "scope": "decoder",
+ "batch_size": 4,
+ "loss": null,
+ "forward_seconds": null,
+ "backward_seconds": null,
+ "trainable_params": 1605632,
+ "total_params": 2039658112,
+ "grads_finite": null,
+ "device_mib": null,
+ "process_rss_mib_peak": null,
+ "error": "RuntimeError: MPS backend out of memory (MPS allocated: 11.80 GiB, other allocations: 640.00 KiB, max allowed: 11.84 GiB). Tried to allocate 768.00 MiB on shared pool. Use PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0 to disable upper limit for memory allocations (may cause system failure)."
+}

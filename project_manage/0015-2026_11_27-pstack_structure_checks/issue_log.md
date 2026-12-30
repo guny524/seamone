@@ -300,3 +300,11 @@
 - D4 의 확인자로서 메인이 Opus 검토(세션 `7a7e4e8c`)와 고침, 메인의 시험 대조(175개, 구조 시험, 정책 대조)를 근거로 merge 했다(`feba022`), worker 탭, worktree, 로컬과 원격 브랜치를 정리했다(디스크 여유 37Gi)
 - 재생 확인의 근본 해결(D6, D7)은 PR #22, #23 으로 develop 에 들어갔다, 남은 것은 사람 몫의 실기기 시험(이슈 board 7-9)
 - 16:11 PR #23 merge 커밋 `feba022` 의 develop push CI(ci, guard-integrity)가 통과했다
+
+## 2026-11-27 21:18 OpenCode와 Pi로 현재 develop의 구조 검사 확인
+- Claude 세션 `439670f3-5fd7-41ca-af7f-55aad6c46908`의 마지막 기록과 GitHub의 `develop`을 대조했다. 이전 세션은 웹뷰 재생 제거(PR #23)의 병합 후 CI와 이슈 체크박스를 확인했고, 실제 출력 장치 시험을 남겼다
+- 사용자 지시 “user space 단위로 설정하거나 ~/llms 에 설정하거나 그러면 안되고, 프로젝트 단위로 임시 폴더에 이 seamone 프로젝트에 임시폴더를 만들고 그 안에서 pstack 을 설정하고 그 안에서 agent 를 소환해서 실행하거나 그런건 괜찮아”. `445eb4b`의 독립 복제본과 pstack `correct` 원문, 하네스별 임시 설정을 Seamone의 `.tmp/` 안에 뒀다. Pi와 OpenCode는 01serving의 같은 Swift 1.5 Qwen3.8-27B 모델을 썼다. [pstack correct 원문](https://github.com/cursor/plugins/blob/41e400932eca14f289e7db717a70455256b6d388/pstack/skills/correct/SKILL.md)
+- 똑같은 후보 변경에서 `make check-architecture`가 iOS 한정 별칭 의존성(UI에서 받아쓰기 엔진으로 직접 연결), 허용 목록에 없는 Rust 주석, 이유를 붙인 `#[expect]`를 각각 거절했다. Codex 대조본, Pi, OpenCode에서 동일한 세 진단을 확인했다
+- 정상 대조본은 두 곳에 쓰인 16을 기존 `SAMPLE_RATE`에서 계산하는 값으로 바꿨다. 기존 overflow 검사와 범위 자르기를 보존했다. 구조 시험 144개와 `make check-domain`을 통과했다
+- Pi(`01a21ce8-ac24-77ec-afa9-1e2d57838706`)는 세 위반을 제거하고 `review.rs`에 같은 계산만 남겼다. 구조 시험 144개 뒤 7분 제한에 닿았고, Codex가 그 diff에서 `make check-domain` 통과를 확인했다. OpenCode(`ses_de315ea95ffeZlJvmrcZFNXexs`)는 검사 진단을 받았지만 수정 전 7분 제한에 닿았다. 첫 OpenCode 실행이 원본 폴더를 읽는 문제는 중단한 뒤 `--dir`로 복제본을 지정해 바로잡았다
+- 실험용 제품 diff는 기준 브랜치에 넣지 않았다. 이 시험은 세 가지 위반의 거절과 정상 변경의 통과를 확인했다. 실제 출력 장치에서 재생 증거가 생성되는지는 기존 시험 항목에서 확인한다

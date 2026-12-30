@@ -1,0 +1,20 @@
+diff --git a/crates/seamone-core/src/review.rs b/crates/seamone-core/src/review.rs
+index acfa105..ee8ed4d 100644
+--- a/crates/seamone-core/src/review.rs
++++ b/crates/seamone-core/src/review.rs
+@@ -20,8 +20,13 @@ impl SampleRange {
+     /// # Errors
+     /// Returns `InvalidRange` when converting either millisecond offset overflows.
+     pub fn from_millis(start: u64, end: u64, samples: u64) -> Result<Self, Error> {
+-        let start = start.checked_mul(16).ok_or(Error::InvalidRange)?;
+-        let end = end.checked_mul(16).ok_or(Error::InvalidRange)?;
++        const SAMPLES_PER_MILLISECOND: u64 = SAMPLE_RATE / 1000;
++        let start = start
++            .checked_mul(SAMPLES_PER_MILLISECOND)
++            .ok_or(Error::InvalidRange)?;
++        let end = end
++            .checked_mul(SAMPLES_PER_MILLISECOND)
++            .ok_or(Error::InvalidRange)?;
+         Ok(Self {
+             start: start.min(samples),
+             end: end.min(samples),

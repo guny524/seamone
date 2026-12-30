@@ -1,0 +1,40 @@
+0 verbose cli $HOME/.nvm/versions/node/v22.23.4/bin/node $HOME/.nvm/versions/node/v22.23.4/bin/npm
+1 info using npm@11.21.1
+2 info using node@v22.23.4
+3 silly config load:file:$HOME/.nvm/versions/node/v22.23.4/lib/node_modules/npm/npmrc
+4 silly config load:file:$HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/ui/tests/.npmrc
+5 silly config load:file:$HOME/.npmrc
+6 silly config load:file:$HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/ui/tests/etc/npmrc
+7 verbose title npm ci
+8 verbose argv "ci" "--prefix" "app/ui/tests" "--ignore-scripts" "--no-audit" "--no-fund" "--cache" "$HOME/orca/workspaces/seamone/40-mobile-lan-handoff/.tmp/npm"
+9 verbose logfile logs-max:10 dir:$HOME/orca/workspaces/seamone/40-mobile-lan-handoff/.tmp/npm/_logs/2026-12-02T10_18_28_019Z-
+10 verbose logfile $HOME/orca/workspaces/seamone/40-mobile-lan-handoff/.tmp/npm/_logs/2026-12-02T10_18_28_019Z-debug-0.log
+11 silly logfile done cleaning log files
+12 silly packumentCache heap:4345298944 maxSize:1086324736 maxEntrySize:543162368
+13 silly packumentCache heap:4345298944 maxSize:1086324736 maxEntrySize:543162368
+14 silly idealTree buildDeps
+15 silly reify moves {}
+16 http cache playwright-core@https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz 0ms (cache hit)
+17 http cache playwright@https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz 0ms (cache hit)
+18 http cache @playwright/test@https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz 0ms (cache hit)
+19 silly tarball no local data for playwright-core@https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz. Extracting by manifest.
+20 silly tarball no local data for playwright@https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz. Extracting by manifest.
+21 silly tarball no local data for @playwright/test@https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz. Extracting by manifest.
+22 http fetch GET 200 https://registry.npmjs.org/npm 119ms
+23 http fetch GET 200 https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz 86ms (cache miss)
+24 http fetch GET 200 https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz 131ms (cache miss)
+25 http fetch GET 200 https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz 174ms (cache miss)
+26 silly ADD node_modules/playwright-core
+27 silly ADD node_modules/playwright
+28 silly ADD node_modules/@playwright/test
+29 verbose cwd $HOME/orca/workspaces/seamone/40-mobile-lan-handoff
+30 verbose os Darwin 25.5.0
+31 verbose node v22.23.4
+32 verbose npm  v11.21.1
+33 notice
+33 notice New major version of npm available! 11.21.1 -> 12.2.3
+33 notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+33 notice To update run: npm install -g npm@12.2.3
+33 notice  { force: true, [Symbol(proc-log.meta)]: true }
+34 verbose exit 0
+35 info ok

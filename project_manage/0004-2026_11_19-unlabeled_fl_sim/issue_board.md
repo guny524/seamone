@@ -135,6 +135,14 @@
 #### 작업 위치와 선행 조건
 `guny524/4-unlabeled-fl-sim`의 `research/Makefile`, `research/seamone_research/{fl_data,fedavg,fl_train,fl_sim}.py`, `research/results/`에서 시작한다. #2의 공개 평가 세트를 재사용한다. 실제 사용자 데이터로 학습하는 앱 기능과 서버 통신은 후속 작업이다.
 
+### 7-10. 무라벨 기기 학습 뒤 중앙에서 전사를 학습하는 비교 실험
+
+- [ ] 서버가 같은 기기 계층에 인코더 기준 버전, 어댑터 구조, 라운드 동안 고정할 교사와 층별 코드북을 배포한다. 기기에서는 같은 음성의 원본으로 교사의 프레임별 군집 번호를 계산하고, 일부 프레임을 가린 학생이 번호를 예측한다. 클라이언트마다 각자 군집 번호를 새로 붙이면 집계 결과를 해석하기 어렵다. 라운드 중 고정하는 방식은 원 논문의 온라인 코드북을 FL에 맞춘 실험안이다. [DinoSR 원 논문](https://proceedings.neurips.cc/paper_files/paper/2023/hash/b6404bf461c3c3186bdf5f55756af908-Abstract.html)
+- [ ] 인코더 본체는 동결하고 로컬에서는 LoRA만 갱신한다. 음성, 전사, CAM++ 벡터, 프레임별 군집 번호는 기기에 둔다. 호환되는 인코더의 어댑터 변경분만 서버에 보낸다. LoRA의 두 행렬을 따로 평균하면 각 클라이언트의 유효 가중치 변화 평균과 다를 수 있으므로, 집계 방식과 재분해 오차를 작은 행렬로 먼저 검사한다
+- [ ] 같은 초기값, 중앙의 같은 사용 권한이 있는 라벨 음성과 같은 미세조정 예산으로 ① 중앙 지도 학습만 ② 무라벨 FL 뒤 중앙 지도 학습 ③ 기존 사람 확인 전사 학습을 비교한다. 화자·회의가 겹치지 않는 고정 시험에서 한국어 겹말과 짧은 응답의 누락, 언어별 CER/WER, 단말 배터리와 학습 중단 지연을 잰다. 군집 예측 손실만 줄어든 업데이트를 배포하지 않는다
+- [ ] 자동 전사가 틀린 예와 사람이 확인한 예를 분리한다. 사용자 녹음의 무라벨 경로에는 전사 정답이 필요 없다. Qwen으로 공개 훈련 음성을 증류할 때에는 무음 환각·반복·변형에 민감한 전사를 거르고, 사람 정답만 사용한 학생과 비교한다. 제품의 확인 전사 자격과 재생 증거는 기존 규칙을 따른다
+- [ ] 배경 학습은 녹음·가져오기·전사 요청 시 다음 배치 전에 자리를 내준다. 미완료 작업의 재시도와 중복 반영 방지를 시험한다. 앱이 쉬는 상태와 기기의 CPU 여유·충전·발열은 각각 측정한다. 기기별 시작 기준과 실제 학습 엔진 연결은 미완료다
+
 ## 8. 수정 요약
 - `research/seamone_research/fl_data.py`: 새 파일, 기기 데이터(Zeroth-Korean train 조각 하나에서 시험 세트 화자를 뺀 화자를 기기로 뽑고 wav 를 꺼낸다, 전용 cache 에 받고 그 폴더만 지운다)
 - `research/seamone_research/fedavg.py`: 새 파일, FedAvg(발화 수 가중 평균), 라운드마다 기기 뽑기, 업데이트 크기
@@ -147,7 +155,7 @@
 - `research/tests/test_fedavg.py`, `test_pseudo_label.py`, `test_fl_data.py`, `test_fl_train.py`: 새 파일, 단위 시험 28개(13, 6, 6, 3)
 - `research/results/2026_11_19_unlabeled_fl_sim.md`: 새 파일, 결과 문서
 - 시작 모델 이슈의 검토 지적 반영(그 이슈 7-9 에서 7-14)에서 고친 함수를 부르는 곳을 맞췄다: `fl_data.py` 의 전용 cache, `fl_train.py` 와 `pseudo_label.py` 가 쓰는 `resolve_model_path`(revision 으로 고정한 snapshot 폴더)
-- 이 이슈 기록: 이 board 의 4, 5, 7, 8절, `issue_decision.md` D1 에서 D7, `issue_log.md` 의 보고, `.tmp/report-1.md`
+- 이 이슈 기록: 이 board 의 4, 5, 7, 8절, `issue_decision.md` D1 에서 D7, [실험 보고](issue_log.md)
 - 지운 것: 만든 직후 지운 Zeroth-Korean train 조각 약 500MB(전용 cache `.tmp/hf/fl-raw`), `.tmp/research/` 의 이어 돌리기 script 와 임시 log 와 보고 초안
 
 ## 9. 지금 상태
@@ -164,7 +172,7 @@
 ### 10-4. 사람 시험
 - 해당 없음: 측정 결과는 명령으로 확인한다
 ### 10-5. 자원
-- TODO
+- [방법별 전사 결과](irreplaceable_evidence/hyp/)와 [라운드별 학습 수치](irreplaceable_evidence/fl_sim/), [교사의 임시 전사](irreplaceable_evidence/pseudo/)를 보존한다. 자동 전사로 학습하는 연구용 모의실험이다. 제품에서 사람이 확인한 전사로 취급하지 않는다
 ### 10-6. 이슈 마무리 코멘트
 - 상태: TODO
 ### 10-7. 끝내기 승인

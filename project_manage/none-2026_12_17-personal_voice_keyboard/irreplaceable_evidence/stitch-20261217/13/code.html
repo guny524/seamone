@@ -1,0 +1,163 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — 빈 보관함</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Consistent Archive Top Bar -->
+    <header class="w-full bg-light-surface-card border-b border-light-outline px-xl py-md flex items-center justify-between gap-lg">
+      <div class="flex items-center gap-lg">
+        <div class="flex items-center gap-sm" aria-label="창 제어">
+          <svg width="52" height="12" viewBox="0 0 52 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="6" cy="6" r="5.5" fill="#FF5F57" stroke="#E0443E" stroke-width="0.5"></circle>
+            <circle cx="26" cy="6" r="5.5" fill="#FEBC2E" stroke="#D89E24" stroke-width="0.5"></circle>
+            <circle cx="46" cy="6" r="5.5" fill="#28C840" stroke="#1AAB29" stroke-width="0.5"></circle>
+          </svg>
+        </div>
+        <h1 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">보관함</h1>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button type="button" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary-light border border-light-outline text-light-on-primary-light font-label text-label-sm hover:bg-light-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">lock</span>
+          <span data-design-text-token="label-sm">이 컴퓨터에만 저장</span>
+        </button>
+
+        <!-- COMPONENT: button-icon -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="설정" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-on-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Empty Archive Centered State -->
+    <main class="flex-1 w-full max-w-4xl mx-auto px-2xl py-2xl flex flex-col items-center justify-center gap-xl">
+      <!-- 3D Keycap Illustration (Option + Space) -->
+      <svg width="260" height="84" viewBox="0 0 260 84" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <!-- Option Keycap Base & Top -->
+        <rect x="12" y="14" width="84" height="60" rx="10" fill="#d5dfdc"></rect>
+        <rect x="12" y="8" width="84" height="58" rx="10" fill="#ffffff" stroke="#d5dfdc" stroke-width="1.5"></rect>
+        <text x="54" y="42" text-anchor="middle" fill="#192c2b" font-family="Spline Sans Mono, monospace" font-size="14" font-weight="500">Option</text>
+
+        <!-- Plus -->
+        <text x="110" y="42" text-anchor="middle" fill="#4f5e5c" font-family="Noto Sans KR, sans-serif" font-size="16" font-weight="500">+</text>
+
+        <!-- Space Keycap Base & Top -->
+        <rect x="124" y="14" width="124" height="60" rx="10" fill="#00524a"></rect>
+        <rect x="124" y="8" width="124" height="58" rx="10" fill="#e8f3f0" stroke="#006a60" stroke-width="1.5"></rect>
+        <text x="186" y="42" text-anchor="middle" fill="#006a60" font-family="Spline Sans Mono, monospace" font-size="14" font-weight="600">Space</text>
+      </svg>
+
+      <div class="flex flex-col items-center gap-sm text-center">
+        <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+          어느 앱의 입력칸에서든 Option+Space 를 누르고 말해 보세요
+        </h2>
+        <p class="font-body text-body-md text-light-on-surface-muted" data-design-text-token="body-md">
+          받아쓴 기록과 음성 파일이 이 컴퓨터의 보관함에 차곡차곡 쌓입니다.
+        </p>
+      </div>
+
+      <!-- Secondary Actions -->
+      <div class="flex items-center gap-md">
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-lg py-sm rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-primary-light text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">mic</span>
+          <span data-design-text-token="label-md">긴 녹음</span>
+        </button>
+
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-lg py-sm rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-primary-light text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">upload_file</span>
+          <span data-design-text-token="label-md">파일 가져오기</span>
+        </button>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

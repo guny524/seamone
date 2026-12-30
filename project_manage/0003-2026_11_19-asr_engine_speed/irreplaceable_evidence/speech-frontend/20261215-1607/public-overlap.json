@@ -1,0 +1,446 @@
+{
+  "full": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 0,
+      "unassigned_samples": 0,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 4000,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 14219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 12629,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 4117,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 10219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  },
+  "omit-B": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 0,
+      "unassigned_samples": 0,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 4000,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 14219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 12629,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 4117,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 10219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  },
+  "duplicate-A": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 0,
+      "unassigned_samples": 0,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 4000,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 14219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 18219,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 12629,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 4117,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 10219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  },
+  "unknown-B": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 0,
+      "unassigned_samples": 12629,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 4000,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 14219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": null
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 12629
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": null
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 4117,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 10219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": null
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  },
+  "replace-B": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 0,
+      "unassigned_samples": 0,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 4000,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 14219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 12629,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 1,
+          "chars": 2,
+          "cer": 0.5
+        }
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 4117,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 10219,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 0,
+          "chars": 2,
+          "cer": 0.0
+        }
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  },
+  "no-output": {
+    "wav_sha256": "a549254b1b45d56c1d67ea7c4a7e28a975663b75ea62b7bc2f1b49925558a549",
+    "sample_rate_hz": 16000,
+    "input_samples": 352000,
+    "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+    "timeline": {
+      "speech_samples": 22336,
+      "overlap_samples": 14219,
+      "uncovered_speech_samples": 22336,
+      "unassigned_samples": 0,
+      "text_in_silence_samples": 0
+    },
+    "speakers": [
+      {
+        "speaker": 1,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 4000,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 14219,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      },
+      {
+        "speaker": 2,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 0,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 12629,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      },
+      {
+        "speaker": 3,
+        "solo": {
+          "matched_samples": 0,
+          "missing_samples": 4117,
+          "unresolved_samples": 0
+        },
+        "overlap": {
+          "matched_samples": 0,
+          "missing_samples": 10219,
+          "unresolved_samples": 0
+        },
+        "stacked_samples": 0,
+        "outside_samples": 0,
+        "content": {
+          "errors": 2,
+          "chars": 2,
+          "cer": 1.0
+        }
+      }
+    ],
+    "labels_sha256": "6498cd3b52edd4549806fc95198ab41aaf94118c8e8a930e64d2da5c8aa6b9be"
+  }
+}

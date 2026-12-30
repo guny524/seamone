@@ -146,7 +146,7 @@
 
 ## 10. Closing
 ### 10-1. 검토
-- Codex Sol(`gpt-6.1-sol`) high 읽기 전용 두 번: 첫 검토(07:55 시작 08:03 끝)는 지적 여섯 개(낮음 하나, 중간 다섯)를 모두 원문으로 확인해 받아 고쳤다(커밋 6d642da), 두 번째 검토(08:31 시작 08:36 끝)는 이전 지적 여섯 개를 고쳐짐 넷과 일부 둘로 판정하고 새 지적 셋(중간)을 냈다, 모두 원문으로 확인해 받아 고쳤다(커밋 398e2fb), 검토 반복은 두 번에서 멈추는 규칙(review skill 4절)이라 세 번째 검토 대신 메인이 시험과 diff 로 확인했다, 해당 없음으로 둔 지적은 없다, 검토자는 `make -C research test` 를 sandbox 의 uv 잠금 파일 쓰기 거부로 돌리지 못했다, 원문은 `.tmp/review/codex-2.md`, `codex-4.md`
+- Codex Sol(`gpt-6.1-sol`) high 읽기 전용 두 번: 첫 검토(07:55 시작 08:03 끝)는 지적 여섯 개(낮음 하나, 중간 다섯)를 모두 원문으로 확인해 받아 고쳤다(커밋 6d642da), 두 번째 검토(08:31 시작 08:36 끝)는 이전 지적 여섯 개를 고쳐짐 넷과 일부 둘로 판정하고 새 지적 셋(중간)을 냈다, 모두 원문으로 확인해 받아 고쳤다(커밋 398e2fb), 검토 반복은 두 번에서 멈추는 규칙(review skill 4절)이라 세 번째 검토 대신 메인이 시험과 diff 로 확인했다, 해당 없음으로 둔 지적은 없다, 검토자는 `make -C research test` 를 sandbox 의 uv 잠금 파일 쓰기 거부로 돌리지 못했다
 ### 10-2. 커밋 직전 증거 대조
 - 검증한 판본: 이슈 브랜치 398e2fb, 그때의 기준 브랜치 87db078
 - 마지막 수정 뒤 시험: 08:51 메인이 `make -C research lint` EXIT=0, `make -C research test` 129개 통과
@@ -160,7 +160,9 @@
 ### 10-4. 사람 시험
 - 해당 없음: 측정 결과는 명령으로 확인한다
 ### 10-5. 자원
-- 받은 가중치: `.tmp/hf` 의 whisper-small, whisper-large-v3-turbo, Qwen3-ASR-1.7B(6.8GB)는 마무리 점검에서 지운다(다시 받을 수 있다, `make -C research prefetch`), 이미 지운 것은 whisper-base, Qwen3-ASR-0.6B, whisper-large-v3, worktree `/Users/min-jo/orca/workspaces/seamone/2-start-model-cer` 와 `research/.venv`(1.3GB)는 라벨 없는 FL 모의실험이 같은 worktree 를 써서 남겼다(지울 조건: 그 일을 커밋하고 worktree 를 정리할 때), 가설 글(`.tmp/research/hyp/`, 496KB)은 다시 만들 수 없는 측정 증거라 남긴다
+- 다섯 모델의 [발화별 정답·전사와 실행 설정](irreplaceable_evidence/hyp/), [LoRA 측정](irreplaceable_evidence/lora/)을 보존한다. [기울기 검사 보완 전 결과](irreplaceable_evidence/lora-before-7-11/)는 이후 값과 달랐던 파일만 보관한다
+- [Zeroth 비교 결과](irreplaceable_evidence/cer_summary.json)는 Whisper small과 [모의실험 A2](../0004-2026_11_19-unlabeled_fl_sim/irreplaceable_evidence/hyp/fl-a2-lr3e-3/zeroth_ko.jsonl)의 공통 40건을 비교한다. 네 모델에 같은 한국어 64건을 넣은 결과는 [12월 10일 재채점](../0003-2026_11_19-asr_engine_speed/irreplaceable_evidence/asr-20261210/first-check.json)에서 확인한다
+- 내려받은 가중치와 학습용 음성 캐시는 정리했다. [측정 결과 해석](../../model_eval/results/2026_11_19_start_model_cer.md)과 [모의실험의 별도 결과](../0004-2026_11_19-unlabeled_fl_sim/issue_board.md#10-5-자원)를 구분한다
 ### 10-6. 이슈 마무리 코멘트
 - 상태: 게시함 2026-11-19 https://github.com/guny524/seamone/issues/2#issuecomment-6995145468
 - 관련 MR: https://github.com/guny524/seamone/pull/7 (merge 됨)

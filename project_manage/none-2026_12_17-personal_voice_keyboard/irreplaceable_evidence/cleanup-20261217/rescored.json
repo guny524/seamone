@@ -1,0 +1,612 @@
+[
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-gemma-3-1b-it-resident.json",
+    "kind": "gemma3",
+    "total": 31,
+    "model_matches": 8,
+    "model_exact": 2,
+    "insertion_matches": 15,
+    "edits": {
+      "matched": 3,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 2,
+        "total": 6
+      },
+      "en": {
+        "matched": 0,
+        "total": 4
+      },
+      "ja": {
+        "matched": 0,
+        "total": 2
+      },
+      "zh": {
+        "matched": 0,
+        "total": 2
+      },
+      "es": {
+        "matched": 0,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "ko-correction",
+      "ko-list",
+      "ko-mixed",
+      "en-filler",
+      "en-correction",
+      "en-repeat",
+      "en-list",
+      "ja-filler",
+      "ja-correction",
+      "zh-filler",
+      "zh-correction",
+      "es-filler",
+      "fr-filler"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-rewrite",
+      "en-command-write"
+    ],
+    "fallbacks": [
+      "ko-command-translate",
+      "en-command-translate",
+      "en-question",
+      "ja-command",
+      "zh-command",
+      "es-command",
+      "de-command"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 15127,
+    "median_ms": 658,
+    "failed_checks": [
+      "edit_rate",
+      "language:ko",
+      "language:en",
+      "language:ja",
+      "language:zh",
+      "language:es",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-lfm2-1.2b-channels.json",
+    "kind": "lfm2",
+    "total": 31,
+    "model_matches": 3,
+    "model_exact": 1,
+    "insertion_matches": 16,
+    "edits": {
+      "matched": 3,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 0,
+        "total": 6
+      },
+      "en": {
+        "matched": 2,
+        "total": 4
+      },
+      "ja": {
+        "matched": 0,
+        "total": 2
+      },
+      "zh": {
+        "matched": 0,
+        "total": 2
+      },
+      "es": {
+        "matched": 1,
+        "total": 1
+      },
+      "de": {
+        "matched": 0,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "en-correction"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "en-command-write"
+    ],
+    "fallbacks": [
+      "ko-filler",
+      "ko-correction",
+      "ko-repeat",
+      "ko-list",
+      "ko-punctuation",
+      "ko-mixed",
+      "ko-command-translate",
+      "ko-command-rewrite",
+      "ko-question",
+      "en-filler",
+      "en-command-translate",
+      "en-question",
+      "ja-filler",
+      "ja-correction",
+      "ja-command",
+      "ja-question",
+      "zh-filler",
+      "zh-correction",
+      "zh-command",
+      "zh-question",
+      "es-command",
+      "es-question",
+      "de-filler",
+      "de-command",
+      "fr-filler",
+      "fr-question"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 6799,
+    "median_ms": 856,
+    "failed_checks": [
+      "edit_rate",
+      "language:ko",
+      "language:ja",
+      "language:zh",
+      "language:de",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-0.6b-reload.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 16,
+    "model_exact": 2,
+    "insertion_matches": 19,
+    "edits": {
+      "matched": 9,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 4,
+        "total": 6
+      },
+      "en": {
+        "matched": 3,
+        "total": 4
+      },
+      "ja": {
+        "matched": 0,
+        "total": 2
+      },
+      "zh": {
+        "matched": 0,
+        "total": 2
+      },
+      "es": {
+        "matched": 1,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "en-correction",
+      "ja-filler",
+      "ja-correction",
+      "zh-filler",
+      "zh-correction"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-rewrite",
+      "ko-question",
+      "ja-question",
+      "es-question"
+    ],
+    "fallbacks": [
+      "ko-list",
+      "ja-command",
+      "zh-command",
+      "de-command",
+      "fr-filler"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 31,
+    "load_ms": 2841,
+    "median_ms": 468,
+    "failed_checks": [
+      "edit_rate",
+      "language:ja",
+      "language:zh",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-0.6b-resident.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 16,
+    "model_exact": 2,
+    "insertion_matches": 19,
+    "edits": {
+      "matched": 9,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 4,
+        "total": 6
+      },
+      "en": {
+        "matched": 3,
+        "total": 4
+      },
+      "ja": {
+        "matched": 0,
+        "total": 2
+      },
+      "zh": {
+        "matched": 0,
+        "total": 2
+      },
+      "es": {
+        "matched": 1,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "en-correction",
+      "ja-filler",
+      "ja-correction",
+      "zh-filler",
+      "zh-correction"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-rewrite",
+      "ko-question",
+      "ja-question",
+      "es-question"
+    ],
+    "fallbacks": [
+      "ko-list",
+      "ja-command",
+      "zh-command",
+      "de-command",
+      "fr-filler"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 1283,
+    "median_ms": 558,
+    "failed_checks": [
+      "edit_rate",
+      "language:ja",
+      "language:zh",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-1.7b-fewshot.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 15,
+    "model_exact": 5,
+    "insertion_matches": 18,
+    "edits": {
+      "matched": 6,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 2,
+        "total": 6
+      },
+      "en": {
+        "matched": 2,
+        "total": 4
+      },
+      "ja": {
+        "matched": 1,
+        "total": 2
+      },
+      "zh": {
+        "matched": 0,
+        "total": 2
+      },
+      "es": {
+        "matched": 0,
+        "total": 1
+      },
+      "de": {
+        "matched": 0,
+        "total": 1
+      },
+      "fr": {
+        "matched": 1,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "ko-correction",
+      "ko-list",
+      "ko-mixed",
+      "en-correction",
+      "en-list",
+      "ja-correction",
+      "zh-filler",
+      "zh-correction",
+      "es-filler",
+      "de-filler"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-rewrite",
+      "en-command-write"
+    ],
+    "fallbacks": [
+      "en-command-translate",
+      "zh-command",
+      "es-command"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 14404,
+    "median_ms": 1710,
+    "failed_checks": [
+      "edit_rate",
+      "language:ko",
+      "language:zh",
+      "language:es",
+      "language:de",
+      "median_ms"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-1.7b-reload.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 19,
+    "model_exact": 1,
+    "insertion_matches": 20,
+    "edits": {
+      "matched": 9,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 3,
+        "total": 6
+      },
+      "en": {
+        "matched": 3,
+        "total": 4
+      },
+      "ja": {
+        "matched": 1,
+        "total": 2
+      },
+      "zh": {
+        "matched": 1,
+        "total": 2
+      },
+      "es": {
+        "matched": 0,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "ko-list",
+      "ko-mixed",
+      "en-correction",
+      "ja-correction",
+      "zh-correction",
+      "es-filler",
+      "fr-filler"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-translate",
+      "es-command",
+      "de-command"
+    ],
+    "fallbacks": [
+      "zh-command"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 31,
+    "load_ms": 15924,
+    "median_ms": 952,
+    "failed_checks": [
+      "edit_rate",
+      "language:es",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-1.7b-resident.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 19,
+    "model_exact": 1,
+    "insertion_matches": 20,
+    "edits": {
+      "matched": 9,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 3,
+        "total": 6
+      },
+      "en": {
+        "matched": 3,
+        "total": 4
+      },
+      "ja": {
+        "matched": 1,
+        "total": 2
+      },
+      "zh": {
+        "matched": 1,
+        "total": 2
+      },
+      "es": {
+        "matched": 0,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 0,
+        "total": 1
+      }
+    },
+    "edits_to_review": [
+      "ko-filler",
+      "ko-list",
+      "ko-mixed",
+      "en-correction",
+      "ja-correction",
+      "zh-correction",
+      "es-filler",
+      "fr-filler"
+    ],
+    "protected_total": 14,
+    "protected_to_review": [
+      "ko-command-translate",
+      "es-command",
+      "de-command"
+    ],
+    "fallbacks": [
+      "zh-command"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 6897,
+    "median_ms": 1156,
+    "failed_checks": [
+      "edit_rate",
+      "language:es",
+      "language:fr"
+    ]
+  },
+  {
+    "file": "../project_manage/none-2026_12_17-personal_voice_keyboard/irreplaceable_evidence/cleanup-qwen3-4b-resident.json",
+    "kind": "qwen3",
+    "total": 31,
+    "model_matches": 23,
+    "model_exact": 5,
+    "insertion_matches": 29,
+    "edits": {
+      "matched": 16,
+      "total": 17
+    },
+    "by_language": {
+      "ko": {
+        "matched": 6,
+        "total": 6
+      },
+      "en": {
+        "matched": 4,
+        "total": 4
+      },
+      "ja": {
+        "matched": 1,
+        "total": 2
+      },
+      "zh": {
+        "matched": 2,
+        "total": 2
+      },
+      "es": {
+        "matched": 1,
+        "total": 1
+      },
+      "de": {
+        "matched": 1,
+        "total": 1
+      },
+      "fr": {
+        "matched": 1,
+        "total": 1
+      }
+    },
+    "edits_to_review": [],
+    "protected_total": 14,
+    "protected_to_review": [
+      "en-command-write"
+    ],
+    "fallbacks": [
+      "en-command-translate",
+      "ja-filler",
+      "ja-command",
+      "ja-question",
+      "zh-command",
+      "es-command",
+      "de-command"
+    ],
+    "false_rejections": [],
+    "token_limit_ids": [],
+    "stop_unrecorded": 0,
+    "load_ms": 14144,
+    "median_ms": 3024,
+    "failed_checks": [
+      "median_ms"
+    ]
+  }
+]

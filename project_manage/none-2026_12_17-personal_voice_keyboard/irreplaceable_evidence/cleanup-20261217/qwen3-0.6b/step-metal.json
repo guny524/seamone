@@ -1,0 +1,49 @@
+{
+  "device": "Metal(MetalDevice(DeviceId(1)))",
+  "expected": "바람이 붑니다.",
+  "hidden": 1024,
+  "init_ms": 2167,
+  "intermediate": 3072,
+  "kind": "qwen3-0.6b-lora",
+  "last_layer": 27,
+  "learning_rate": 0.002,
+  "output_key": "token_embd.weight",
+  "params": 32768,
+  "prompt_tokens": 181,
+  "rank": 4,
+  "raw": "음 바람이 바람이 붑니다",
+  "steps": [
+    {
+      "elapsed_ms": 2028,
+      "frozen_loss": 1.5479758977890015,
+      "grad_norms": [
+        0.0,
+        0.2588987648487091,
+        0.0,
+        0.40908312797546387
+      ],
+      "loss": 1.5479755401611328,
+      "update": true
+    },
+    {
+      "elapsed_ms": 757,
+      "frozen_loss": 1.5479758977890015,
+      "grad_norms": [
+        0.006038864608854055,
+        0.25889256596565247,
+        0.019395975396037102,
+        0.4090764820575714
+      ],
+      "loss": 1.5475035905838013,
+      "update": true
+    },
+    {
+      "elapsed_ms": 268,
+      "frozen_loss": 1.5479758977890015,
+      "grad_norms": [],
+      "loss": 1.5470329523086548,
+      "update": false
+    }
+  ],
+  "target_tokens": 8
+}

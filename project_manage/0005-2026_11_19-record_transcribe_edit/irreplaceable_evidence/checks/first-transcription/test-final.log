@@ -1,0 +1,135 @@
+mkdir -p app/ui/dist
+cargo test --workspace
+    Blocking waiting for file lock on build directory
+   Compiling seamone-ui v0.1.0 ($HOME/orca/workspaces/seamone/5-first-transcription/app/ui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.80s
+     Running unittests src/lib.rs (target/debug/deps/seamone_lib-764fd3dc45b626f3)
+
+running 43 tests
+test audio_input_tests::canonical_wav_preserves_signed_samples_and_reopens_through_sqlite ... ok
+test capture::tests::duration_limit_releases_input_and_retains_only_samples_up_to_the_limit ... ok
+test audio_input_tests::stereo_float_wav_downmixes_and_resamples_to_exact_pcm16_values ... ok
+test audio_input_tests::normalizer_clamps_and_rejects_aliasing_above_nyquist ... ok
+test capture::tests::forced_close_during_save_discards_and_rejects_overlapping_finish ... ok
+test capture::tests::saving_again_after_a_sqlite_write_error_keeps_the_same_audio_once ... ok
+test store_tests::concurrent_updates_and_replayed_events_use_durable_cas ... ok
+test store_tests::another_store_cannot_reset_or_publish_an_active_claim ... ok
+test store_tests::a_failed_mark_write_rolls_back_correction_and_allows_retry ... ok
+test store_tests::batch_rolls_back_all_ranges_and_same_id_retries_once ... ok
+test audio_input_tests::bad_audio_and_uncommitted_saves_leave_no_library_files_or_rows ... ok
+test store_tests::dismissing_a_repeated_error_mark_preserves_draft_and_original_ranges ... ok
+test store_tests::edited_and_invalidated_segments_remain_in_correction_workflow ... ok
+test store_tests::identical_save_preserves_verification_and_claimed_job ... ok
+test store_tests::import_verify_reopen_exports_without_blocking_and_keeps_exact_snapshot ... ok
+test store_tests::error_mark_blocks_unchanged_latest_text_after_draft_save_and_reopen ... ok
+test store_tests::foreground_work_defers_a_candidate_and_source_failure_is_retryable ... ok
+test store_tests::modified_audio_prevents_confirmation_and_training ... ok
+test store_tests::inference_commit_is_atomic_even_for_a_silent_zero_segment_result ... ok
+test audio_input_tests::untagged_mp3_accepts_a_whole_last_frame_and_rejects_a_truncated_frame ... ok
+test store_tests::mark_migration_preserves_verified_data_and_rejects_stale_or_invalid_inputs ... ok
+test store_tests::no_and_edits_are_not_labels_and_confirmation_is_invalidated_by_later_edits ... ok
+test store_tests::playback_is_exact_truncated_range_and_rejects_zero_or_out_of_bounds ... ok
+test audio_input_tests::mp3_and_aac_lc_m4a_save_readable_audio_on_the_canonical_timeline ... ok
+test store_tests::one_listen_correction_atomically_stores_edited_text_and_verified_snapshot ... ok
+test store_tests::pending_queue_recovers_and_publication_rechecks_source ... ok
+test store_tests::remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows ... ok
+test store_tests::queue_and_verified_snapshot_roll_back_together ... ok
+test store_tests::reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing ... ok
+test store_tests::saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling ... ok
+test store_tests::replay_is_idempotent_and_stale_or_colliding_events_fail ... ok
+test tests::registered_command_answers_over_ipc_with_the_core_app_info ... ok
+test store_tests::two_connections_return_only_one_successful_claim ... ok
+test store_tests::unreadable_source_is_retryable_and_recovers_without_reconfirming ... ok
+test tests::registered_batch_saves_disjoint_ranges_through_trusted_ipc ... ok
+test tests::registered_correction_ipc_rejects_stale_revision_and_old_playback ... ok
+test store_tests::unchanged_no_and_whitespace_edits_require_explicit_reset_then_binary_review ... ok
+test tests::registered_error_mark_and_preview_require_separate_full_playback_for_correction ... ok
+test tests::registered_review_ipc_checks_playback_revision_replay_and_window_trust ... ok
+test tests::registered_import_uses_the_picker_and_opens_the_saved_audio_in_sqlite ... ok
+test tests::registered_capture_ipc_starts_cancels_and_saves_for_the_main_window ... ok
+test tests::main_window_close_waits_for_unsaved_audio_to_be_discarded ... ok
+test capture::tests::capture_recovers_from_open_failure_and_keeps_received_audio_on_disconnect_or_stall ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.10s
+
+     Running unittests src/main.rs (target/debug/deps/seamone-ec2e2ee311390bba)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_asr-2218d8eb528d6dad)
+
+running 20 tests
+test speed::tests::audio_secs_divides_the_sample_count_by_the_sample_rate ... ok
+test speed::tests::median_does_not_depend_on_the_input_order ... ok
+test speed::tests::median_has_no_value_for_empty_or_non_finite_input ... ok
+test speed::tests::median_of_an_odd_count_is_the_middle_value ... ok
+test speed::tests::median_of_an_even_count_is_the_mean_of_the_two_middle_values ... ok
+test speed::tests::median_of_three_timed_runs_ignores_the_slowest_outlier ... ok
+test speed::tests::realtime_factor_is_audio_length_over_processing_time ... ok
+test speed::tests::realtime_factor_rejects_values_that_have_no_meaning ... ok
+test tests::audio_ms_converts_sample_count_and_rounds_up ... ok
+test tests::check_input_accepts_valid_input ... ok
+test tests::empty_audio_is_invalid_input ... ok
+test tests::empty_language_hint_is_invalid_input ... ok
+test tests::error_message_names_the_cause ... ok
+test tests::engines_can_be_used_through_the_trait_object ... ok
+test tests::language_the_engine_cannot_take_is_invalid_input ... ok
+test tests::missing_language_hint_is_accepted ... ok
+test tests::non_finite_sample_is_invalid_input ... ok
+test tests::unavailable_model_is_told_apart_from_invalid_input ... ok
+test tests::transcribe_returns_ordered_segments_that_cover_the_whole_audio ... ok
+test tests::transcribe_uses_the_given_texts_and_repeats_them ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_core-55f5ee92f6f60133)
+
+running 19 tests
+test error_marks::tests::candidate_uses_only_recent_audio_actually_played_including_prior_line_context ... ok
+test error_marks::tests::cancelling_a_split_preserves_retained_siblings_at_the_same_depth ... ok
+test error_marks::tests::flags_four_then_zero_and_one_without_widening_when_ascending ... ok
+test error_marks::tests::split_stops_at_the_minimum_listenable_length ... ok
+test review::tests::exact_revision_and_positive_bounded_audio_are_required ... ok
+test review::tests::an_unchanged_marked_snapshot_is_ineligible ... ok
+test review::tests::a_rejected_unchanged_corrected_snapshot_is_ineligible ... ok
+test review::tests::arbitrary_edits_need_a_separate_verbatim_confirmation ... ok
+test review::tests::unchanged_text_requires_yes_and_no_is_never_a_label ... ok
+test review_flow::tests::correction_draft_requires_listening_to_its_new_revision ... ok
+test review_flow::tests::exit_and_new_session_discard_late_callbacks ... ok
+test review_flow::tests::failed_or_invalid_playback_can_advance_without_a_verdict ... ok
+test review_flow::tests::only_same_frame_ended_unlocks_verdict_and_successful_write_advances ... ok
+test tests::app_info_json_has_exactly_the_name_and_version_fields ... ok
+test tests::app_info_names_the_app_and_gives_a_semantic_version ... ok
+test transcript::tests::new_segment_has_an_empty_speaker ... ok
+test tests::app_info_survives_a_json_round_trip ... ok
+test transcript::tests::segment_json_has_exactly_the_four_fields ... ok
+test transcript::tests::segment_survives_a_json_round_trip_with_a_speaker ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/seamone_ui-da41782c62d58277)
+
+running 1 test
+test spectrum::tests::wav_spectrum_locates_a_tone_in_its_sample_interval_and_frequency_bin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Doc-tests seamone_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_asr
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

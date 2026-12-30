@@ -1,0 +1,23 @@
+{
+ "model": "whisper-large-v3-turbo",
+ "device": "mps",
+ "dtype": "float16",
+ "ok": true,
+ "scope": "decoder",
+ "batch_size": 4,
+ "loss": 0.367919921875,
+ "forward_seconds": [
+  10.41,
+  9.39
+ ],
+ "backward_seconds": [
+  2.87,
+  0.54
+ ],
+ "trainable_params": 327680,
+ "total_params": 809205760,
+ "grads_finite": true,
+ "device_mib": 3147,
+ "process_rss_mib_peak": 439,
+ "error": null
+}

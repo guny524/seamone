@@ -1,0 +1,29 @@
+[
+  {
+    "file": "s09.wav",
+    "uid": "s09",
+    "role": "synthetic_preview",
+    "dataset": "tts_yuna",
+    "reference": "정말 정말 고마웠어요",
+    "seconds": 1.764,
+    "sha256": "ea06fa0f61eb576f8e42b95625e0479a60c6276a5f3ca2d4e1c0fd5459ea25b4"
+  },
+  {
+    "file": "s10.wav",
+    "uid": "s10",
+    "role": "synthetic_preview",
+    "dataset": "tts_yuna",
+    "reference": "악보의 A-12.5 구간에서 음 하나만 올려 줘",
+    "seconds": 3.388,
+    "sha256": "35bde5fae44244e288ca9d85f439fd2cd4f534c5e607564da3878e6d3a3016a7"
+  },
+  {
+    "file": "s06.wav",
+    "uid": "s06",
+    "role": "synthetic_preview",
+    "dataset": "tts_yuna",
+    "reference": "수령인은 김 민준 아니 박 서연 씨예요",
+    "seconds": 2.586,
+    "sha256": "d723f76ec30ddd8eb0b56568dd6031d2190f3f0c053319f89a1330bd4baade8b"
+  }
+]

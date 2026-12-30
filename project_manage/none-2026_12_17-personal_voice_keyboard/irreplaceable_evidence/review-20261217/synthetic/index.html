@@ -1,0 +1,69 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seamone | 합성 문장 검수</title>
+<style>
+*{box-sizing:border-box}body{max-width:760px;margin:auto;padding:4vh 18px;font:16px/1.6 system-ui,sans-serif;background:#f4f6f8;color:#162d39}
+main{background:white;padding:clamp(16px,4vw,34px);border:1px solid #dce4e8;border-radius:16px}h1{font-size:24px;margin:6px 0 14px}p{margin:.5em 0}
+header,nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header,.row{justify-content:space-between}nav{margin:16px 0}
+button,textarea{font:inherit;color:inherit;border:1px solid #bccbd0;background:white;border-radius:9px;padding:9px 14px}
+button{cursor:pointer;font-weight:600}nav button{flex:1 0 40px;padding:7px 4px}button:hover:not(:disabled){border-color:#068674}
+button.done{color:#006e5a;background:#e7faf4}button[aria-current=true],#confirm{background:#005f54;color:white}button:disabled{opacity:.45;cursor:default}
+audio,textarea{width:100%;margin:4px 0}label{display:block;font-weight:650;margin:14px 0 3px}textarea{resize:vertical;font-size:17px}
+small,footer,#hint{font-size:14px;color:#475e69}a{color:#056759}footer{margin:16px 0}#hint{min-height:24px}#export{color:#005f54}
+</style>
+<header><strong>Seamone &nbsp; / &nbsp; 합성 문장 검수</strong><span id="progress"></span></header>
+<a href="../index.html">실제 녹음 8개 검수로 돌아가기</a><nav aria-label="녹음 목록" id="nav"></nav>
+<main>
+<div class="row"><small id="meta"></small><a id="wav" download>WAV 저장</a></div>
+<h1>이 문장을 어떻게 정리할까요?</h1><p>기존 예문을 Yuna로 읽은 소리입니다. 원본 녹음이 없으므로 실제 말투나 의도를 복원할 수 없습니다. 의도가 모호하면 건너뛰세요.</p><h1 hidden></h1>
+<audio id="audio" controls preload="metadata"></audio>
+<div id="hint" role="status"></div>
+<small>합성에 넣은 글</small><p id="source"></p>
+<label for="raw">실제로 들린 말</label><small>반복이나 말버릇도 그대로 남깁니다</small>
+<textarea id="raw" rows="3"></textarea>
+<label for="clean">입력창에 넣을 문장 <small>필수</small></label>
+<textarea id="clean" rows="2" placeholder="원하는 문장을 적어 주세요. 그대로 쓰고 싶다면 위 문장을 복사하세요."></textarea>
+<div class="row"><button id="skip">건너뛰기</button><button id="confirm" disabled>확인하고 다음</button></div>
+</main>
+<footer><div class="row"><span id="saved"></span><button id="export" disabled>확인한 항목 저장 ↓</button></div>
+<p>JSON 파일에 확인한 항목만 저장합니다. 서버로 전송하거나 학습에 자동으로 쓰지 않습니다. 브라우저를 닫기 전에 저장해 주세요.</p>
+<p>합성 예문은 학습 데이터와 별도로 저장합니다.</p></footer>
+<script>
+const clips=[{"file": "s09.wav", "uid": "s09", "role": "synthetic_preview", "dataset": "tts_yuna", "reference": "\uc815\ub9d0 \uc815\ub9d0 \uace0\ub9c8\uc6e0\uc5b4\uc694", "seconds": 1.764, "sha256": "ea06fa0f61eb576f8e42b95625e0479a60c6276a5f3ca2d4e1c0fd5459ea25b4"}, {"file": "s10.wav", "uid": "s10", "role": "synthetic_preview", "dataset": "tts_yuna", "reference": "\uc545\ubcf4\uc758 A-12.5 \uad6c\uac04\uc5d0\uc11c \uc74c \ud558\ub098\ub9cc \uc62c\ub824 \uc918", "seconds": 3.388, "sha256": "35bde5fae44244e288ca9d85f439fd2cd4f534c5e607564da3878e6d3a3016a7"}, {"file": "s06.wav", "uid": "s06", "role": "synthetic_preview", "dataset": "tts_yuna", "reference": "\uc218\ub839\uc778\uc740 \uae40 \ubbfc\uc900 \uc544\ub2c8 \ubc15 \uc11c\uc5f0 \uc528\uc608\uc694", "seconds": 2.586, "sha256": "d723f76ec30ddd8eb0b56568dd6031d2190f3f0c053319f89a1330bd4baade8b"}], $=id=>document.getElementById(id), audio=$('audio');
+let i=0, heard=false, normal=true, persisted=true;
+const key='seamone:review:v1:'+clips.map(c=>c.sha256).join(',');
+let labels=clips.map(c=>({raw:c.reference,clean:'',ok:false}));
+try{const old=JSON.parse(localStorage.getItem(key));if(Array.isArray(old)&&old.length===clips.length&&old.every(r=>r&&typeof r.raw==='string'&&typeof r.clean==='string'&&typeof r.ok==='boolean'))labels=old}catch{persisted=false}
+function update(){
+ const count=labels.filter(r=>r.ok).length;
+ $('progress').textContent=count+' / '+clips.length+' 확인';
+ $('export').disabled=!count;
+ $('confirm').disabled=!heard||!labels[i].raw.trim()||!labels[i].clean.trim()||labels[i].ok;
+ $('hint').textContent=labels[i].ok?'확인했습니다. 수정하면 다시 확인해야 합니다.':heard?'끝까지 재생했습니다. 아래에 원하는 문장을 적어 주세요.':'처음부터 끝까지 기본 속도로 들으면 확인 버튼이 켜집니다.';
+ $('saved').textContent=persisted?'이 브라우저에 임시 저장':'현재 창에만 남습니다';
+ [...$('nav').children].forEach((b,j)=>{b.className=labels[j].ok?'done':'';b.textContent=(labels[j].ok?'✓ ':'')+(j+1);b.setAttribute('aria-current',String(i===j))});
+}
+function save(){try{localStorage.setItem(key,JSON.stringify(labels))}catch{persisted=false}update()}
+function show(j){
+ audio.pause(); i=j; heard=false; normal=true;
+ const c=clips[i];audio.src=c.file;audio.load();$('wav').href=c.file;
+ $('meta').textContent=c.file+'  /  '+('합성 음성')+'  /  '+c.seconds.toFixed(2)+'초';
+ $('source').textContent=c.reference;for(const f of ['raw','clean'])$(f).value=labels[i][f];update();
+}
+clips.forEach((_,j)=>{const b=document.createElement('button');b.onclick=()=>show(j);$('nav').append(b)});
+for(const f of ['raw','clean'])$(f).oninput=()=>{labels[i][f]=$(f).value;labels[i].ok=false;save()};
+audio.onratechange=()=>{if(audio.playbackRate!==1) normal=false};
+audio.onended=()=>{
+ if(!audio.ended)return;
+ const t=audio.played;
+ heard=heard||(normal&&t.length===1&&t.start(0)<.04&&t.end(0)>=audio.duration-.04);
+ if(!heard){show(i);$('hint').textContent='건너뛴 부분이 있거나 속도가 달라졌습니다. 다시 들어 주세요.'}else update()
+};
+$('skip').onclick=()=>show((i+1)%clips.length);
+$('confirm').onclick=()=>{if($('confirm').disabled)return;labels[i].ok=true;save();for(let n=1;n<clips.length;n++){const j=(i+n)%clips.length;if(!labels[j].ok){show(j);break}}};
+$('export').onclick=()=>{
+ const items=clips.flatMap((c,j)=>labels[j].ok?[{file:c.file,source:c.dataset,uid:c.uid,sha256:c.sha256,verbatim:labels[j].raw.trim(),cleaned:labels[j].clean.trim()||null}]:[]);
+ const url=URL.createObjectURL(new Blob([JSON.stringify({study:'seamone-synthetic-20261217',items},null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='seamone-synthetic-labels-20261217.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+};
+show(0);
+</script></html>

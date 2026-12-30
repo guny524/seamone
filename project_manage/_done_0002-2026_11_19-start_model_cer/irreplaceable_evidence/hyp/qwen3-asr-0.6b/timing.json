@@ -1,0 +1,56 @@
+[
+ {
+  "set": "fleurs_ko",
+  "n": 3,
+  "audio_seconds": 50.6,
+  "wall_seconds": 150.5,
+  "device_mib_peak": 2860,
+  "process_rss_mib_peak": 794,
+  "model": "qwen3-asr-0.6b",
+  "device": "mps",
+  "dtype": "float16",
+  "load_seconds": 122.3,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_ko",
+  "n": 16,
+  "audio_seconds": 226.4,
+  "wall_seconds": 286.7,
+  "device_mib_peak": 3156,
+  "process_rss_mib_peak": 559,
+  "model": "qwen3-asr-0.6b",
+  "device": "mps",
+  "dtype": "float16",
+  "load_seconds": 162.0,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_en",
+  "n": 8,
+  "audio_seconds": 69.3,
+  "wall_seconds": 68.0,
+  "device_mib_peak": 2860,
+  "process_rss_mib_peak": 1291,
+  "model": "qwen3-asr-0.6b",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 33.7,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "zeroth_ko",
+  "n": 8,
+  "audio_seconds": 75.2,
+  "wall_seconds": 38.2,
+  "device_mib_peak": 2868,
+  "process_rss_mib_peak": 1291,
+  "model": "qwen3-asr-0.6b",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 33.7,
+  "torch": "2.15.0"
+ }
+]

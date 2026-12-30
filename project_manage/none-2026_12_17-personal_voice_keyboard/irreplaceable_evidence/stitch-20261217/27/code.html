@@ -1,0 +1,253 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — macOS 로컬 받아쓰기 키보드</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Web Header -->
+    <header class="w-full bg-light-surface-card border-b border-light-outline px-2xl py-lg">
+      <div class="max-w-6xl mx-auto flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-sm">
+          <div class="w-8 h-8 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Seamone</span>
+        </div>
+
+        <a href="#download" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+          <span data-design-text-token="label-md">macOS 시험 빌드 받기</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="w-full px-2xl py-2xl">
+      <div class="max-w-5xl mx-auto flex flex-col items-center text-center gap-xl py-xl">
+        <span class="px-md py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-primary" data-design-text-token="label-sm">
+          macOS 로컬 받아쓰기 키보드
+        </span>
+
+        <h1 class="font-headline text-headline-md text-light-on-surface max-w-2xl text-balance" data-design-text-token="headline-md">
+          어느 앱에서든 말하면 정리된 글이 들어갑니다, 이 컴퓨터 안에서
+        </h1>
+
+        <p class="font-body text-body-md text-light-on-surface-muted max-w-xl text-pretty" data-design-text-token="body-md">
+          메일, 메신저, 메모 어디서든 단축키 하나로 바로 받아쓰고, 이 컴퓨터 안의 로컬 모델이 말버릇까지 깔끔하게 다듬어 입력칸에 넣어줍니다.
+        </p>
+
+        <div id="download" class="flex items-center gap-md">
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-xl py-md rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">macOS 시험 빌드 받기</span>
+          </button>
+        </div>
+
+        <!-- Status Bar Illustration Card -->
+        <div data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full max-w-xl bg-light-surface-card border border-light-outline rounded-md px-xl py-lg shadow-[0_16px_40px_-12px_rgba(25,44,43,0.14)] flex flex-col items-center gap-md">
+          <div class="w-full flex items-center justify-between gap-lg">
+            <div class="flex items-center gap-md">
+              <div class="w-8 h-8 rounded-sm bg-light-primary-light text-light-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+              </div>
+              <svg width="44" height="20" viewBox="0 0 44 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="1" y="6" width="3" height="8" rx="1.5" fill="#006a60"></rect>
+                <rect x="7" y="3" width="3" height="14" rx="1.5" fill="#006a60"></rect>
+                <rect x="13" y="1" width="3" height="18" rx="1.5" fill="#006a60"></rect>
+                <rect x="19" y="5" width="3" height="10" rx="1.5" fill="#006a60"></rect>
+                <rect x="25" y="2" width="3" height="16" rx="1.5" fill="#006a60"></rect>
+                <rect x="31" y="6" width="3" height="8" rx="1.5" fill="#006a60"></rect>
+                <rect x="37" y="4" width="3" height="12" rx="1.5" fill="#006a60"></rect>
+              </svg>
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">듣는 중</span>
+            </div>
+
+            <div class="flex items-center gap-md">
+              <span class="font-mono text-mono-timer tabular-nums text-light-on-surface" data-design-text-token="mono-timer">0:12.4</span>
+              <span class="px-sm py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-on-primary-light" data-design-text-token="label-sm">한국어</span>
+            </div>
+          </div>
+
+          <div class="w-full h-px bg-light-outline" aria-hidden="true"></div>
+
+          <p class="font-label text-label-sm text-light-on-surface-muted text-center" data-design-text-token="label-sm">
+            Option+Space 다시 누르면 끝 · 누른 채 말하면 뗄 때 끝 · Esc 취소
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step Workflow Section -->
+    <section class="w-full bg-light-surface-card border-y border-light-outline px-2xl py-2xl">
+      <div class="max-w-6xl mx-auto flex flex-col gap-xl">
+        <h2 class="font-headline text-headline-md text-light-on-surface text-center" data-design-text-token="headline-md">말하고 바로 쓰는 3단계</h2>
+
+        <div class="grid grid-cols-3 gap-lg items-stretch">
+          <article class="bg-light-surface border border-light-outline rounded-md p-xl flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-sm bg-light-primary-light text-light-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard</span>
+            </div>
+            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">누르고 말하기</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+              어느 앱에서든 Option+Space를 누르고 평소처럼 말하면 로컬 음성 모델이 바로 받아씁니다.
+            </p>
+          </article>
+
+          <article class="bg-light-surface border border-light-outline rounded-md p-xl flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-sm bg-light-primary-light text-light-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">edit_note</span>
+            </div>
+            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">정리되어 들어감</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+              말버릇과 중간 정정을 자연스럽게 다듬어 커서가 놓인 입력칸에 바로 넣어줍니다.
+            </p>
+          </article>
+
+          <article class="bg-light-surface border border-light-outline rounded-md p-xl flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-sm bg-light-primary-light text-light-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">model_training</span>
+            </div>
+            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">시간이 날 때 라벨링하면 내 말을 더 잘 받아씀</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+              1배속으로 끝까지 듣고 확정한 기록이 내 컴퓨터 안의 받아쓰기·정리 모델을 더 정확하게 만듭니다.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy Architecture Section -->
+    <section class="w-full px-2xl py-2xl">
+      <div class="max-w-5xl mx-auto flex flex-col gap-xl">
+        <div class="flex flex-col items-center text-center gap-sm">
+          <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+            음성과 글은 기기에 남고 모델 변경분만 모임
+          </h2>
+          <p class="font-body text-body-md text-light-on-surface-muted max-w-xl" data-design-text-token="body-md">
+            처음 모델을 받을 때만 인터넷이 필요하며, 모든 받아쓰기와 정리는 이 컴퓨터 안에서만 처리됩니다.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-lg items-stretch">
+          <article class="bg-light-surface-card border border-light-outline rounded-md p-xl flex flex-col gap-sm">
+            <div class="flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">lock</span>
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">이 컴퓨터에만 저장</h3>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+              녹음된 음성과 원문, 정리본은 사용자의 Mac 밖으로 전송되지 않으며 설정에서 보존 기간을 정할 수 있습니다.
+            </p>
+          </article>
+
+          <article class="bg-light-surface-card border border-light-outline rounded-md p-xl flex flex-col gap-sm">
+            <div class="flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">hub</span>
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">연합학습으로 모델만 개선</h3>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+              학습한 모델의 변경분만 연합학습으로 모이고 음성과 글은 보내지 않습니다.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="w-full bg-light-surface-card border-t border-light-outline px-2xl py-lg">
+      <div class="max-w-6xl mx-auto flex items-center justify-between gap-lg">
+        <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">Seamone · macOS 로컬 받아쓰기 키보드</span>
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-xs px-lg py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+          <span data-design-text-token="label-md">macOS 시험 빌드 받기</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,990 @@
+{
+  "wav_sha256": "8f97105624b4a5a18436c6219f73a3c0298e3a25080ac725de4391a7750e4384",
+  "is_mock": true,
+  "sample_rate_hz": 16000,
+  "input_samples": 3348480,
+  "engine": "fake",
+  "threads": 1,
+  "model": null,
+  "backend": null,
+  "model_sha256": null,
+  "device": "cpu",
+  "os": "macos",
+  "arch": "aarch64",
+  "language": "ko",
+  "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+  "vad": "Silero VAD 5.1.2 CPU, 1 thread, union of original and 10x quiet seconds, 8s boosted blocks",
+  "labels_sha256": "ec404de4db0444e23870359ead911d08caa72d02d12bfa5db25bb5c2904af276",
+  "full_predictions_sha256": "a6d095dda08711ad4189c799f42a07bbdaf10ab8e18e3cd01d9aa43b0c0b3e4a",
+  "detected_predictions_sha256": "c00c968c4cf5db46b7743352631c27682b6f1098bdcd032fe61c21213bc53e44",
+  "window_timestamps": {
+    "full": {
+      "decoded": 210,
+      "emitted": 210,
+      "clipped": 0,
+      "zero_duration": 0,
+      "outside": 0,
+      "normalized_empty": 0,
+      "no_output_windows": 0,
+      "all_dropped_windows": 0
+    },
+    "detected": {
+      "decoded": 127,
+      "emitted": 127,
+      "clipped": 0,
+      "zero_duration": 0,
+      "outside": 0,
+      "normalized_empty": 0,
+      "no_output_windows": 0,
+      "all_dropped_windows": 0
+    }
+  },
+  "timing": {
+    "full": {
+      "vad_ns": 0,
+      "transcription_ns": 23006542,
+      "audio_secs": 209.28,
+      "selected_secs": 209.28,
+      "processing_secs": 0.023006542,
+      "rtf": 0.00010993187117737003,
+      "speed_x": 9096.54306153441
+    },
+    "detected": {
+      "vad_ns": 1776886375,
+      "transcription_ns": 13653333,
+      "audio_secs": 209.28,
+      "selected_secs": 119.9,
+      "processing_secs": 1.790539708,
+      "rtf": 0.008555713436544344,
+      "speed_x": 116.88096000605421
+    },
+    "processing_delta_secs": 1.767533166
+  },
+  "outside_references": {
+    "labeled_samples": 0,
+    "full": {
+      "total": {
+        "lines": 33,
+        "characters": 125
+      },
+      "confirmed": {
+        "lines": 0,
+        "characters": 0
+      },
+      "unverified": {
+        "lines": 33,
+        "characters": 125
+      },
+      "by_kind": {
+        "silence": {
+          "lines": 0,
+          "characters": 0
+        },
+        "noise": {
+          "lines": 0,
+          "characters": 0
+        },
+        "music": {
+          "lines": 0,
+          "characters": 0
+        },
+        "mixed": {
+          "lines": 0,
+          "characters": 0
+        }
+      }
+    },
+    "detected": {
+      "total": {
+        "lines": 0,
+        "characters": 0
+      },
+      "confirmed": {
+        "lines": 0,
+        "characters": 0
+      },
+      "unverified": {
+        "lines": 0,
+        "characters": 0
+      },
+      "by_kind": {
+        "silence": {
+          "lines": 0,
+          "characters": 0
+        },
+        "noise": {
+          "lines": 0,
+          "characters": 0
+        },
+        "music": {
+          "lines": 0,
+          "characters": 0
+        },
+        "mixed": {
+          "lines": 0,
+          "characters": 0
+        }
+      }
+    },
+    "delta": {
+      "total": {
+        "lines": -33,
+        "characters": -125
+      },
+      "confirmed": {
+        "lines": 0,
+        "characters": 0
+      },
+      "unverified": {
+        "lines": -33,
+        "characters": -125
+      }
+    }
+  },
+  "decoder_input": {
+    "full": {
+      "called_windows": 4,
+      "called_samples": 3348480,
+      "called_seconds": 209.28,
+      "too_short_windows": 0,
+      "too_short_samples": 0,
+      "empty_after_call_windows": 0
+    },
+    "detected": {
+      "called_windows": 22,
+      "called_samples": 1918400,
+      "called_seconds": 119.9,
+      "too_short_windows": 0,
+      "too_short_samples": 0,
+      "empty_after_call_windows": 0
+    },
+    "called_delta_seconds": -89.38,
+    "speech": {
+      "full": {
+        "text_overlap": 19
+      },
+      "detected": {
+        "text_overlap": 19
+      }
+    },
+    "short_speech": {
+      "full": {
+        "text_overlap": 9
+      },
+      "detected": {
+        "text_overlap": 9
+      }
+    }
+  },
+  "characters": {
+    "speech": {
+      "scored_references": 19,
+      "reference_chars": 554,
+      "unscored": {},
+      "unscored_chars": 0,
+      "full": {
+        "substitutions": 534,
+        "deletions": 17,
+        "insertions": 142,
+        "errors": 693,
+        "cer": 1.2509025270758123
+      },
+      "detected": {
+        "substitutions": 380,
+        "deletions": 171,
+        "insertions": 16,
+        "errors": 567,
+        "cer": 1.023465703971119
+      },
+      "deletion_delta": 154,
+      "cer_delta": -0.22743682310469315
+    },
+    "short_speech": {
+      "scored_references": 9,
+      "reference_chars": 12,
+      "unscored": {},
+      "unscored_chars": 0,
+      "full": {
+        "substitutions": 12,
+        "deletions": 0,
+        "insertions": 22,
+        "errors": 34,
+        "cer": 2.8333333333333335
+      },
+      "detected": {
+        "substitutions": 12,
+        "deletions": 0,
+        "insertions": 15,
+        "errors": 27,
+        "cer": 2.25
+      },
+      "deletion_delta": 0,
+      "cer_delta": -0.5833333333333334
+    }
+  },
+  "selected_samples": 1918400,
+  "skipped_seconds": 89.38,
+  "skipped_samples": {
+    "inside_references": 746752,
+    "outside_references": 683328
+  },
+  "speech": {
+    "references": 19,
+    "dropped_inputs": 0,
+    "partial_inputs": 19,
+    "changes": {
+      "both_overlap": 19
+    }
+  },
+  "short_speech": {
+    "references": 9,
+    "dropped_inputs": 0,
+    "partial_inputs": 9,
+    "changes": {
+      "both_overlap": 9
+    }
+  },
+  "utterances": [
+    {
+      "start": 32000,
+      "end": 47488,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 13120,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 15488
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 2368,
+          "too_short_samples": 0,
+          "called_samples": 13120
+        }
+      }
+    },
+    {
+      "start": 96000,
+      "end": 107093,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 11072,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 11093
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 21,
+          "too_short_samples": 0,
+          "called_samples": 11072
+        }
+      }
+    },
+    {
+      "start": 160000,
+      "end": 173227,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 2,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 12992,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 13227
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 235,
+          "too_short_samples": 0,
+          "called_samples": 12992
+        }
+      }
+    },
+    {
+      "start": 224000,
+      "end": 239488,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 12992,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 15488
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 2496,
+          "too_short_samples": 0,
+          "called_samples": 12992
+        }
+      }
+    },
+    {
+      "start": 288000,
+      "end": 299093,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 10944,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 11093
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 149,
+          "too_short_samples": 0,
+          "called_samples": 10944
+        }
+      }
+    },
+    {
+      "start": 352000,
+      "end": 365227,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 2,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 12992,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 13227
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 235,
+          "too_short_samples": 0,
+          "called_samples": 12992
+        }
+      }
+    },
+    {
+      "start": 416000,
+      "end": 431488,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 13504,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 15488
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 1984,
+          "too_short_samples": 0,
+          "called_samples": 13504
+        }
+      }
+    },
+    {
+      "start": 480000,
+      "end": 491093,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 1,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 10432,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 11093
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 661,
+          "too_short_samples": 0,
+          "called_samples": 10432
+        }
+      }
+    },
+    {
+      "start": 544000,
+      "end": 557227,
+      "kind": "short_speech",
+      "characters": {
+        "reference_chars": 2,
+        "full": {
+          "hypothesis_chars": 4,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "detected": {
+          "hypothesis_chars": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 12992,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 13227
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 235,
+          "too_short_samples": 0,
+          "called_samples": 12992
+        }
+      }
+    },
+    {
+      "start": 656000,
+      "end": 952640,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 89,
+        "full": {
+          "hypothesis_chars": 76,
+          "substitutions": 76,
+          "deletions": 13,
+          "insertions": 0
+        },
+        "detected": {
+          "hypothesis_chars": 55,
+          "substitutions": 55,
+          "deletions": 34,
+          "insertions": 0
+        },
+        "deletion_delta": 21
+      },
+      "selected_samples": 254848,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 296640
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 41792,
+          "too_short_samples": 0,
+          "called_samples": 254848
+        }
+      }
+    },
+    {
+      "start": 968640,
+      "end": 1221120,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 45,
+        "full": {
+          "hypothesis_chars": 59,
+          "substitutions": 45,
+          "deletions": 0,
+          "insertions": 14
+        },
+        "detected": {
+          "hypothesis_chars": 33,
+          "substitutions": 33,
+          "deletions": 12,
+          "insertions": 0
+        },
+        "deletion_delta": 12
+      },
+      "selected_samples": 162560,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 252480
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 89920,
+          "too_short_samples": 0,
+          "called_samples": 162560
+        }
+      }
+    },
+    {
+      "start": 1237120,
+      "end": 1498240,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 34,
+        "full": {
+          "hypothesis_chars": 68,
+          "substitutions": 34,
+          "deletions": 0,
+          "insertions": 34
+        },
+        "detected": {
+          "hypothesis_chars": 35,
+          "substitutions": 34,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "deletion_delta": 0
+      },
+      "selected_samples": 173440,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 261120
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 87680,
+          "too_short_samples": 0,
+          "called_samples": 173440
+        }
+      }
+    },
+    {
+      "start": 1514240,
+      "end": 1735040,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 36,
+        "full": {
+          "hypothesis_chars": 60,
+          "substitutions": 34,
+          "deletions": 0,
+          "insertions": 24
+        },
+        "detected": {
+          "hypothesis_chars": 24,
+          "substitutions": 23,
+          "deletions": 12,
+          "insertions": 0
+        },
+        "deletion_delta": 12
+      },
+      "selected_samples": 125824,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 220800
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 94976,
+          "too_short_samples": 0,
+          "called_samples": 125824
+        }
+      }
+    },
+    {
+      "start": 1751040,
+      "end": 2056320,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 72,
+        "full": {
+          "hypothesis_chars": 71,
+          "substitutions": 71,
+          "deletions": 1,
+          "insertions": 0
+        },
+        "detected": {
+          "hypothesis_chars": 46,
+          "substitutions": 46,
+          "deletions": 26,
+          "insertions": 0
+        },
+        "deletion_delta": 25
+      },
+      "selected_samples": 223488,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 305280
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 81792,
+          "too_short_samples": 0,
+          "called_samples": 223488
+        }
+      }
+    },
+    {
+      "start": 2072320,
+      "end": 2248960,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 42,
+        "full": {
+          "hypothesis_chars": 48,
+          "substitutions": 42,
+          "deletions": 0,
+          "insertions": 6
+        },
+        "detected": {
+          "hypothesis_chars": 24,
+          "substitutions": 24,
+          "deletions": 18,
+          "insertions": 0
+        },
+        "deletion_delta": 18
+      },
+      "selected_samples": 123264,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 176640
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 53376,
+          "too_short_samples": 0,
+          "called_samples": 123264
+        }
+      }
+    },
+    {
+      "start": 2264960,
+      "end": 2558720,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 54,
+        "full": {
+          "hypothesis_chars": 76,
+          "substitutions": 54,
+          "deletions": 0,
+          "insertions": 22
+        },
+        "detected": {
+          "hypothesis_chars": 43,
+          "substitutions": 43,
+          "deletions": 11,
+          "insertions": 0
+        },
+        "deletion_delta": 11
+      },
+      "selected_samples": 195968,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 293760
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 97792,
+          "too_short_samples": 0,
+          "called_samples": 195968
+        }
+      }
+    },
+    {
+      "start": 2574720,
+      "end": 2727360,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 47,
+        "full": {
+          "hypothesis_chars": 44,
+          "substitutions": 43,
+          "deletions": 3,
+          "insertions": 0
+        },
+        "detected": {
+          "hypothesis_chars": 24,
+          "substitutions": 22,
+          "deletions": 23,
+          "insertions": 0
+        },
+        "deletion_delta": 20
+      },
+      "selected_samples": 115776,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 152640
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 36864,
+          "too_short_samples": 0,
+          "called_samples": 115776
+        }
+      }
+    },
+    {
+      "start": 2743360,
+      "end": 3019840,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 63,
+        "full": {
+          "hypothesis_chars": 63,
+          "substitutions": 63,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "detected": {
+          "hypothesis_chars": 43,
+          "substitutions": 43,
+          "deletions": 20,
+          "insertions": 0
+        },
+        "deletion_delta": 20
+      },
+      "selected_samples": 206720,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 276480
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 69760,
+          "too_short_samples": 0,
+          "called_samples": 206720
+        }
+      }
+    },
+    {
+      "start": 3035840,
+      "end": 3332480,
+      "kind": "speech",
+      "characters": {
+        "reference_chars": 60,
+        "full": {
+          "hypothesis_chars": 80,
+          "substitutions": 60,
+          "deletions": 0,
+          "insertions": 20
+        },
+        "detected": {
+          "hypothesis_chars": 45,
+          "substitutions": 45,
+          "deletions": 15,
+          "insertions": 0
+        },
+        "deletion_delta": 15
+      },
+      "selected_samples": 212224,
+      "full_status": "text_overlap",
+      "detected_status": "text_overlap",
+      "change": "both_overlap",
+      "decoder_input": {
+        "full": {
+          "status": "text_overlap",
+          "unselected_samples": 0,
+          "too_short_samples": 0,
+          "called_samples": 296640
+        },
+        "detected": {
+          "status": "text_overlap",
+          "unselected_samples": 84416,
+          "too_short_samples": 0,
+          "called_samples": 212224
+        }
+      }
+    }
+  ]
+}

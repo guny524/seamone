@@ -1,0 +1,359 @@
+{
+  "word_sha256": "cac366a81e7e61a3ae3eaca82beef8b7ab528a5e2abea23a48c006a62a7f1e53",
+  "length": 11093,
+  "results": {
+    "quiet": {
+      "at": 288000,
+      "kept": 10560,
+      "samples": 576000,
+      "sha256": "62087e79952f86d9986978a45ea4ed8bbf2c4defb55930a1b528abab899d6bdd",
+      "lines": [
+        "input_samples=576000 selected_samples=65920 input_ms=36000 selected_ms=4120 spans=5 vad_us=127785",
+        "start_sample=32448 end_sample=46144",
+        "start_sample=223424 end_sample=237120",
+        "start_sample=286912 end_sample=298560",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "silence": {
+      "at": 288000,
+      "kept": 10560,
+      "samples": 576000,
+      "sha256": "ffd7a88f43280e1cce96e32f7e374add2bddae1c24c7a7d66e15d47d53f9d7eb",
+      "lines": [
+        "input_samples=576000 selected_samples=52224 input_ms=36000 selected_ms=3264 spans=4 vad_us=127031",
+        "start_sample=223424 end_sample=237120",
+        "start_sample=286912 end_sample=298560",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "medium": {
+      "at": 288000,
+      "kept": 10560,
+      "samples": 576000,
+      "sha256": "01b03a598ad3b98d3fefe4a851e3e92b01f0a6354f329cad7321704eb4af8151",
+      "lines": [
+        "input_samples=576000 selected_samples=93312 input_ms=36000 selected_ms=5832 spans=7 vad_us=125658",
+        "start_sample=31424 end_sample=45632",
+        "start_sample=94400 end_sample=107072",
+        "start_sample=158400 end_sample=172608",
+        "start_sample=223424 end_sample=237120",
+        "start_sample=286912 end_sample=298560",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "full": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "9dd30fcc9dfe4273df59e0f9dfa3e44ec1e389b756ebad537eb4878875d83910",
+      "lines": [
+        "input_samples=576000 selected_samples=80640 input_ms=36000 selected_ms=5040 spans=6 vad_us=125505",
+        "start_sample=30912 end_sample=45120",
+        "start_sample=93888 end_sample=107072",
+        "start_sample=158400 end_sample=172608",
+        "start_sample=224448 end_sample=236608",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "full-1": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "56827de376da676c02370c09152461ad643ec0514658cba2251ff81fa421be93",
+      "lines": [
+        "input_samples=576000 selected_samples=41088 input_ms=36000 selected_ms=2568 spans=3 vad_us=127161",
+        "start_sample=30912 end_sample=45120",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "full-2": {
+      "at": 288000,
+      "kept": 10560,
+      "samples": 576000,
+      "sha256": "34e27b8ed7074da1369c324cbcdd2832034fc79d34df2ca2c21626e1c25818ff",
+      "lines": [
+        "input_samples=576000 selected_samples=64896 input_ms=36000 selected_ms=4056 spans=5 vad_us=132447",
+        "start_sample=93888 end_sample=107072",
+        "start_sample=223936 end_sample=237120",
+        "start_sample=286912 end_sample=298560",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "full-3": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "d528e635b45f3c02246581ebac79842afecc4337daab2fd36228c30ac23c75ce",
+      "lines": [
+        "input_samples=576000 selected_samples=54272 input_ms=36000 selected_ms=3392 spans=4 vad_us=128827",
+        "start_sample=30912 end_sample=45120",
+        "start_sample=93888 end_sample=107072",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "full-4": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "dea510e36ee7d5affed4e430c281bbf70e577bc8c8e5d23560871af8731f583d",
+      "lines": [
+        "input_samples=576000 selected_samples=53760 input_ms=36000 selected_ms=3360 spans=4 vad_us=155831",
+        "start_sample=158400 end_sample=173120",
+        "start_sample=224448 end_sample=236608",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "full-5": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "c2151e7136cf4392c4329d3ac3bf78d9b1bd99fe90b26d507b8d814c85499794",
+      "lines": [
+        "input_samples=576000 selected_samples=67456 input_ms=36000 selected_ms=4216 spans=5 vad_us=126662",
+        "start_sample=30912 end_sample=45120",
+        "start_sample=158400 end_sample=172608",
+        "start_sample=224448 end_sample=236608",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "full-6": {
+      "at": 288000,
+      "kept": 0,
+      "samples": 576000,
+      "sha256": "daf296330e47d5026a780a0b1ef377ec40d73b8a22a640604b7b29bd97e0cb70",
+      "lines": [
+        "input_samples=576000 selected_samples=66944 input_ms=36000 selected_ms=4184 spans=5 vad_us=125776",
+        "start_sample=93888 end_sample=107072",
+        "start_sample=158400 end_sample=173120",
+        "start_sample=224448 end_sample=236608",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=0",
+        "regions=1 full=0 partial=0 missed=1 reference_samples=11093 kept_samples=0"
+      ]
+    },
+    "silence-0": {
+      "at": 96000,
+      "kept": 11072,
+      "samples": 384000,
+      "sha256": "637433c03b4d98f0593b82e1e04a9904c7b4972e8d101d4c07f6188985058237",
+      "lines": [
+        "input_samples=384000 selected_samples=52736 input_ms=24000 selected_ms=3296 spans=4 vad_us=86223",
+        "start_sample=31424 end_sample=45632",
+        "start_sample=94400 end_sample=107072",
+        "start_sample=158400 end_sample=172608",
+        "start_sample=351808 end_sample=363456",
+        "region_start=96000 region_end=107093 kept_samples=11072",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=11072"
+      ]
+    },
+    "silence-1": {
+      "at": 112000,
+      "kept": 10432,
+      "samples": 400000,
+      "sha256": "ce64d1079c0a2cf40621a9ae0b512c2a4962dd8578ffb173c1ae770a16fae00e",
+      "lines": [
+        "input_samples=400000 selected_samples=52224 input_ms=25000 selected_ms=3264 spans=4 vad_us=88937",
+        "start_sample=47296 end_sample=61504",
+        "start_sample=110784 end_sample=122432",
+        "start_sample=174272 end_sample=188480",
+        "start_sample=367680 end_sample=379840",
+        "region_start=112000 region_end=123093 kept_samples=10432",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10432"
+      ]
+    },
+    "silence-2": {
+      "at": 128000,
+      "kept": 10816,
+      "samples": 416000,
+      "sha256": "21b2004294fe2f87fcafc24164b0b994b74f8f107a005696ea5550a97c21025c",
+      "lines": [
+        "input_samples=416000 selected_samples=74496 input_ms=26000 selected_ms=4656 spans=6 vad_us=92289",
+        "start_sample=63168 end_sample=77376",
+        "start_sample=126656 end_sample=138816",
+        "start_sample=190656 end_sample=204864",
+        "start_sample=257216 end_sample=268352",
+        "start_sample=319040 end_sample=330688",
+        "start_sample=383552 end_sample=394688",
+        "region_start=128000 region_end=139093 kept_samples=10816",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10816"
+      ]
+    },
+    "silence-4": {
+      "at": 160000,
+      "kept": 10560,
+      "samples": 448000,
+      "sha256": "eb73807cf3d9786dd7acb0f8db63ced1a17e9525dbe82545a342593619d2f125",
+      "lines": [
+        "input_samples=448000 selected_samples=40064 input_ms=28000 selected_ms=2504 spans=3 vad_us=102691",
+        "start_sample=95424 end_sample=109120",
+        "start_sample=158400 end_sample=170560",
+        "start_sample=222400 end_sample=236608",
+        "region_start=160000 region_end=171093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "silence-6": {
+      "at": 192000,
+      "kept": 10816,
+      "samples": 480000,
+      "sha256": "421c655cd16a8ca16db1a204812390d7da9bf3a7a3a9c4a92c517c3247564728",
+      "lines": [
+        "input_samples=480000 selected_samples=57408 input_ms=30000 selected_ms=3588 spans=4 vad_us=108894",
+        "start_sample=127680 end_sample=140864",
+        "start_sample=190656 end_sample=202816",
+        "start_sample=254656 end_sample=268864",
+        "start_sample=320064 end_sample=337920",
+        "region_start=192000 region_end=203093 kept_samples=10816",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10816"
+      ]
+    },
+    "silence-8": {
+      "at": 224000,
+      "kept": 10560,
+      "samples": 512000,
+      "sha256": "07fe460af7f0eb50f4cce0331d5d9e7a3793d46b1dbcc69332962e1a7a51125c",
+      "lines": [
+        "input_samples=512000 selected_samples=53248 input_ms=32000 selected_ms=3328 spans=4 vad_us=112023",
+        "start_sample=159424 end_sample=173120",
+        "start_sample=222912 end_sample=234560",
+        "start_sample=286400 end_sample=300608",
+        "start_sample=352320 end_sample=366016",
+        "region_start=224000 region_end=235093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "silence-10": {
+      "at": 256000,
+      "kept": 10816,
+      "samples": 544000,
+      "sha256": "ed901a8cd5f04edfb0ee76334f9c3c380f2fa9606c00bf140615f31450c29d9d",
+      "lines": [
+        "input_samples=544000 selected_samples=57920 input_ms=34000 selected_ms=3620 spans=4 vad_us=119209",
+        "start_sample=191680 end_sample=204864",
+        "start_sample=254656 end_sample=266816",
+        "start_sample=318528 end_sample=337920",
+        "start_sample=384576 end_sample=397760",
+        "region_start=256000 region_end=267093 kept_samples=10816",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10816"
+      ]
+    },
+    "silence-12": {
+      "at": 288000,
+      "kept": 10560,
+      "samples": 576000,
+      "sha256": "ffd7a88f43280e1cce96e32f7e374add2bddae1c24c7a7d66e15d47d53f9d7eb",
+      "lines": [
+        "input_samples=576000 selected_samples=52224 input_ms=36000 selected_ms=3264 spans=4 vad_us=127701",
+        "start_sample=223424 end_sample=237120",
+        "start_sample=286912 end_sample=298560",
+        "start_sample=350272 end_sample=364992",
+        "start_sample=416832 end_sample=428992",
+        "region_start=288000 region_end=299093 kept_samples=10560",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10560"
+      ]
+    },
+    "silence-14": {
+      "at": 320000,
+      "kept": 11093,
+      "samples": 608000,
+      "sha256": "0b5ad69b5c508726605d3d092844cf6c022d665a8778e0426de1e772d4e2a485",
+      "lines": [
+        "input_samples=608000 selected_samples=60480 input_ms=38000 selected_ms=3780 spans=4 vad_us=133993",
+        "start_sample=255680 end_sample=268864",
+        "start_sample=318016 end_sample=337920",
+        "start_sample=382528 end_sample=397248",
+        "start_sample=448576 end_sample=461248",
+        "region_start=320000 region_end=331093 kept_samples=11093",
+        "regions=1 full=1 partial=0 missed=0 reference_samples=11093 kept_samples=11093"
+      ]
+    },
+    "silence-16": {
+      "at": 352000,
+      "kept": 10432,
+      "samples": 640000,
+      "sha256": "7456b35743be86c743a4afccf7569c383865480b1bbc0afce80a056481768ef4",
+      "lines": [
+        "input_samples=640000 selected_samples=40576 input_ms=40000 selected_ms=2536 spans=3 vad_us=140283",
+        "start_sample=287424 end_sample=301120",
+        "start_sample=350272 end_sample=362432",
+        "start_sample=414272 end_sample=428992",
+        "region_start=352000 region_end=363093 kept_samples=10432",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10432"
+      ]
+    },
+    "silence-18": {
+      "at": 384000,
+      "kept": 11093,
+      "samples": 672000,
+      "sha256": "e98b0b848a8ee911bafc00af183297be29011561ddd445cf4a96b305aa595ec3",
+      "lines": [
+        "input_samples=672000 selected_samples=72128 input_ms=42000 selected_ms=4508 spans=5 vad_us=153652",
+        "start_sample=319040 end_sample=337920",
+        "start_sample=382528 end_sample=395200",
+        "start_sample=446528 end_sample=461248",
+        "start_sample=512576 end_sample=524736",
+        "start_sample=638528 end_sample=652224",
+        "region_start=384000 region_end=395093 kept_samples=11093",
+        "regions=1 full=1 partial=0 missed=0 reference_samples=11093 kept_samples=11093"
+      ]
+    },
+    "silence-20": {
+      "at": 416000,
+      "kept": 10432,
+      "samples": 704000,
+      "sha256": "fa0eb74178769cdf7427ee90940edd5921a27bd4057140d4aa7028f59a7501f2",
+      "lines": [
+        "input_samples=704000 selected_samples=51712 input_ms=44000 selected_ms=3232 spans=4 vad_us=157738",
+        "start_sample=351296 end_sample=365504",
+        "start_sample=414784 end_sample=426432",
+        "start_sample=478272 end_sample=492480",
+        "start_sample=671808 end_sample=683456",
+        "region_start=416000 region_end=427093 kept_samples=10432",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10432"
+      ]
+    },
+    "silence-24": {
+      "at": 480000,
+      "kept": 10432,
+      "samples": 768000,
+      "sha256": "4f1b6814d783d3992644c17a952f7a686740a33f97bf6c5bf3f729e2299e1e4b",
+      "lines": [
+        "input_samples=768000 selected_samples=39552 input_ms=48000 selected_ms=2472 spans=3 vad_us=170942",
+        "start_sample=415296 end_sample=428992",
+        "start_sample=478784 end_sample=490432",
+        "start_sample=542272 end_sample=556480",
+        "region_start=480000 region_end=491093 kept_samples=10432",
+        "regions=1 full=0 partial=1 missed=0 reference_samples=11093 kept_samples=10432"
+      ]
+    }
+  }
+}

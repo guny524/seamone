@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — 첫 실행 2/4 · 모델 받기</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex items-center justify-center p-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- First-Run Onboarding Window -->
+    <main class="w-full max-w-4xl bg-light-surface-card border border-light-outline rounded-md shadow-[0_16px_40px_-12px_rgba(25,44,43,0.12)] flex flex-col overflow-hidden">
+      <!-- Window Titlebar & Stepper -->
+      <header class="w-full bg-light-surface border-b border-light-outline px-xl py-md flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-lg">
+          <div class="flex items-center gap-sm" aria-label="창 제어">
+            <svg width="52" height="12" viewBox="0 0 52 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="6" cy="6" r="5.5" fill="#FF5F57" stroke="#E0443E" stroke-width="0.5"></circle>
+              <circle cx="26" cy="6" r="5.5" fill="#FEBC2E" stroke="#D89E24" stroke-width="0.5"></circle>
+              <circle cx="46" cy="6" r="5.5" fill="#28C840" stroke="#1AAB29" stroke-width="0.5"></circle>
+            </svg>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Seamone</span>
+        </div>
+
+        <!-- 4-Step Progress Indicator -->
+        <nav aria-label="설정 단계" class="flex items-center gap-lg">
+          <div class="flex items-center gap-md">
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">언어 고르기</span>
+            <span class="font-label text-label-md text-light-primary whitespace-nowrap" data-design-text-token="label-md">모델 받기</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">권한</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">단축키와 연습</span>
+          </div>
+          <div class="flex items-center gap-xs" aria-hidden="true">
+            <span class="w-4 h-1.5 rounded-full bg-light-primary-light border border-light-primary"></span>
+            <span class="w-6 h-1.5 rounded-full bg-light-primary"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+          </div>
+          <span class="font-mono text-mono-timer tabular-nums text-light-primary" data-design-text-token="mono-timer">2/4</span>
+        </nav>
+      </header>
+
+      <!-- Step Content -->
+      <section class="px-2xl py-2xl flex flex-col gap-xl">
+        <div class="flex flex-col gap-xs">
+          <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">로컬 모델 내려받기</h1>
+          <p class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">
+            처음 모델을 받을 때만 인터넷이 필요합니다, 음성과 글은 이 컴퓨터 밖으로 나가지 않습니다
+          </p>
+        </div>
+
+        <!-- Two Model Rows -->
+        <div class="flex flex-col gap-md">
+          <!-- Row 1: Dictation Model -->
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-card border border-light-outline rounded-md p-lg flex flex-col gap-md">
+            <div class="flex items-start justify-between gap-lg">
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center gap-sm">
+                  <span class="material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">downloading</span>
+                  <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">받아쓰기 모델</h2>
+                  <span class="px-sm py-xs rounded-sm bg-light-primary-light text-light-on-primary-light font-mono text-label-sm" data-design-text-token="label-sm">Whisper small</span>
+                </div>
+                <p class="font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">
+                  약 488MB · 63% · 307MB · 남은 시간 0:24.0
+                </p>
+              </div>
+
+              <div class="flex items-center gap-sm shrink-0">
+                <!-- COMPONENT: button-with-icon -->
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-primary-light text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">pause</span>
+                  <span data-design-text-token="label-md">일시 정지</span>
+                </button>
+
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-surface text-light-error font-label text-label-md transition-colors duration-state-change">
+                  <span data-design-text-token="label-md">취소</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full h-2 bg-light-primary-light rounded-full overflow-hidden" role="progressbar" aria-valuenow="63" aria-valuemin="0" aria-valuemax="100">
+              <div class="h-full bg-light-primary rounded-full" style="width: 63%;"></div>
+            </div>
+          </article>
+
+          <!-- Row 2: Cleanup Model -->
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface border border-light-outline rounded-md p-lg flex items-center justify-between gap-lg">
+            <div class="flex items-center gap-md">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted shrink-0" aria-hidden="true">schedule</span>
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">정리 모델</h2>
+                <p class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">
+                  준비 중, 준비되기 전에는 받아쓴 그대로 넣습니다
+                </p>
+              </div>
+            </div>
+            <span class="px-sm py-xs rounded-sm bg-light-surface-card border border-light-outline font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">대기</span>
+          </article>
+        </div>
+
+        <!-- Background Continue Notice -->
+        <div class="bg-light-primary-light border border-light-outline rounded-md px-lg py-md flex items-center gap-sm">
+          <span class="material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">info</span>
+          <p class="font-body text-body-sm text-light-on-primary-light" data-design-text-token="body-sm">
+            받는 동안 다음 단계로 넘어갈 수 있습니다
+          </p>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="bg-light-surface border-t border-light-outline px-2xl py-lg flex items-center justify-end gap-lg">
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-md">다음</span>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+
+</body></html>

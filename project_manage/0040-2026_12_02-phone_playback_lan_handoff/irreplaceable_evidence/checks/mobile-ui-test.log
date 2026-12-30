@@ -1,0 +1,36 @@
+cd app/ui && trunk build
+2026-12-02T08:27:19.038785Z  INFO 🚀 Starting trunk 0.22.2
+2026-12-02T08:27:19.044704Z  INFO 📦 starting build
+2026-12-02T08:27:19.045618Z  INFO node packages []
+    Blocking waiting for file lock on build directory
+   Compiling seamone-ui v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/ui)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.15s
+2026-12-02T08:27:29.370029Z  INFO applying new distribution
+2026-12-02T08:27:29.376236Z  INFO ✅ success
+mkdir -p .tmp/browser
+TMPDIR="$HOME/orca/workspaces/seamone/40-mobile-lan-handoff/.tmp/browser" node app/ui/tests/review.mjs
+PASS slider commits once and controls remain ordered while an IPC reply is pending
+PASS desktop microphone controls, interruption, retry and duration limit
+PASS saving a recording leaves the open transcript draft in place
+PASS file picker cancellation and successful import with microphone unavailable
+PASS first-launch information is revisitable and does not gate export
+PASS onboarding opens the native microphone and keeps privacy information accessible
+PASS mobile onboarding imports from the file picker without offering an unavailable microphone
+PASS explicit Yes/No, held-key guard, separate draft and exact-revision correction confirmation
+PASS failed write stays on frame; late success persists without reopening the exited pass
+PASS invalid first audio can be skipped by keyboard without a verdict and later audio remains reachable
+PASS one completed playback permits an atomic edited-text confirmation and completed pass exits with Escape
+PASS unchanged or whitespace-only No cannot confirm; explicit reset requires a new binary playback and Yes
+PASS PCM time axis, keyboard selection of 0–1 and 4, retained ancestors, idempotent batch and separate full correction
+PASS chunk transition, stale preview cancellation and explicit selection at minimum size
+PASS Space during preparation marks the confirmed chunk end and stops the late preview
+PASS other-screen playback waits for the late preview and its stop to finish
+PASS runtime device error permits retry at the last confirmed source position and exit stops only that preview session
+PASS Backspace at root discards the active candidate and Escape keeps the retained branch
+PASS Escape saves only explicitly selected audio when the root shows its default left half
+PASS Backspace after a failed write keeps retained branches and allows a different request
+PASS phone uses a read-only timeline and never sends review edits
+PASS narrow desktop touch review compares both halves, retains branches, cancels a choice and retries a save
+PASS download page loads its preview, explains current and planned privacy and links to test builds
+PASS app CSP permits local fetch and blocks cross-origin fetch before it reaches a server
+24 browser scenarios passed

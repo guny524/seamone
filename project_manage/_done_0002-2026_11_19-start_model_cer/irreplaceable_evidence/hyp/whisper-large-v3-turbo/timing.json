@@ -1,0 +1,72 @@
+[
+ {
+  "set": "fleurs_ko",
+  "n": 20,
+  "audio_seconds": 287.5,
+  "wall_seconds": 105.7,
+  "device_mib_peak": 2113,
+  "process_rss_mib_peak": 281,
+  "model": "whisper-large-v3-turbo",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 17.1,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_en",
+  "n": 12,
+  "audio_seconds": 112.3,
+  "wall_seconds": 37.6,
+  "device_mib_peak": 2113,
+  "process_rss_mib_peak": 281,
+  "model": "whisper-large-v3-turbo",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 17.1,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "zeroth_ko",
+  "n": 16,
+  "audio_seconds": 149.0,
+  "wall_seconds": 56.8,
+  "device_mib_peak": 2113,
+  "process_rss_mib_peak": 281,
+  "model": "whisper-large-v3-turbo",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 17.1,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_en",
+  "n": 28,
+  "audio_seconds": 277.7,
+  "wall_seconds": 90.9,
+  "device_mib_peak": 2113,
+  "process_rss_mib_peak": 444,
+  "model": "whisper-large-v3-turbo",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 7.0,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_ko",
+  "n": 36,
+  "audio_seconds": 441.2,
+  "wall_seconds": 278.2,
+  "device_mib_peak": 2121,
+  "process_rss_mib_peak": 272,
+  "model": "whisper-large-v3-turbo",
+  "device": "mps",
+  "dtype": "float16",
+  "batch_size": 4,
+  "load_seconds": 22.7,
+  "torch": "2.15.0"
+ }
+]
