@@ -1,0 +1,13 @@
+[package]
+name = "seamone-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+seamone-fl-contract.workspace = true
+
+[lints]
+workspace = true

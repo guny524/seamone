@@ -2,7 +2,9 @@
 
 import json
 import os
+import re
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -33,6 +35,30 @@ def trunk_config_errors(root):
         return
     if actual != TRUNK_CONFIG:
         yield f'{path}: use the approved Trunk configuration with index.html, dist, and no extra build inputs'
+
+
+def trunk_entry_errors(source):
+    """Keep the entry on one adjacent Rust crate, without scripts that bypass the typed IPC calls."""
+    assets, scripts = [], []
+
+    class Entry(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            values = dict(reversed(attrs))
+            if 'data-trunk' in values:
+                assets.append((tag, values))
+            if tag == 'script':
+                scripts.append(values)
+
+    entry = Entry()
+    entry.feed(source)
+    entry.close()
+    if len(re.findall(r'data-trunk', source, re.IGNORECASE)) != len(assets):
+        yield 'Trunk assets must be plain elements, not comments or text that another HTML parser may read as links'
+    rust = [(tag, values) for tag, values in assets if values.get('rel') == 'rust']
+    if len(rust) != 1 or rust[0][0] != 'link' or set(rust[0][1]) != {'data-trunk', 'rel'}:
+        yield 'the Trunk entry must link the adjacent Cargo.toml once, without another manifest or binary'
+    if scripts or any(values.get('rel') == 'inline' for _, values in assets):
+        yield 'the Trunk entry cannot load JavaScript; call the host through crate::api::call_typed'
 
 
 def tauri_config_errors(workspace, host, ui):
