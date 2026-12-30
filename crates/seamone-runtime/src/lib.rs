@@ -56,17 +56,16 @@ mod capture;
 #[cfg(any(
     test,
     feature = "test-support",
-    all(
-        feature = "desktop-whisper",
-        not(any(target_os = "android", target_os = "ios"))
-    )
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "windows"
 ))]
 mod handoff;
 mod inference;
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod mobile_playback;
+mod nearby;
 mod normalize;
-#[cfg(test)]
 mod outgoing_handoff;
 mod playback_evidence;
 mod store;
@@ -78,9 +77,11 @@ mod training;
 mod write_guard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+pub use outgoing_handoff::HandoffStream;
 use seamone_core::{
     capture::Status,
     error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage},
+    nearby::{Desktop, SendStatus},
     review::{
         Error, LibraryPage, PlaybackReply, RecordingInfo, Request, SampleRange, Segment,
         SegmentPage,
@@ -162,6 +163,9 @@ pub struct LibraryService {
     listening: playback_evidence::Playbacks,
     #[cfg(any(target_os = "android", target_os = "ios"))]
     mobile_preview: Option<mobile_playback::Preview>,
+    sender: nearby::Sender,
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    receiver: nearby::Receiver,
 }
 
 impl LibraryService {
@@ -183,6 +187,9 @@ impl LibraryService {
             } else {
                 Some(mobile_playback::Preview::default())
             },
+            sender: nearby::Sender::new(nearby::Place::usual()),
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            receiver: nearby::Receiver::new(nearby::Place::usual()),
         }
     }
     fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
@@ -327,14 +334,79 @@ impl LibraryService {
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         Ok(STANDARD.encode(wav))
     }
-    /// 선택한 판본의 목록과 음성 파일은 보관함 lock 안에서 읽고, 해시와 송신은 lock 밖에서 한다
-    #[cfg(test)]
-    fn handoff_bundle(&self, id: &str, revision: u64) -> Result<outgoing_handoff::Bundle, String> {
+    /// Opens the selected recording revision as one read-only transfer bundle.
+    ///
+    /// The stream carries the audio and its current transcript. It never carries review decisions,
+    /// learning eligibility, library paths or storage IDs. The rows and the file handle are read
+    /// under the library lock; hashing and sending happen outside it.
+    /// # Errors
+    /// 녹음이 없거나 revision, 음성 해시, 길이, 전사가 저장한 원본과 다르면 오류를 돌려준다
+    pub fn handoff_bundle(&self, id: &str, revision: u64) -> Result<HandoffStream, String> {
         let selection = {
             let store = self.store()?;
             outgoing_handoff::Selection::read(&store, id)?
         };
         selection.into_bundle(revision)
+    }
+    /// Asks the local network which desktops are waiting for a recording. Takes about two seconds.
+    /// # Errors
+    /// 네트워크가 없거나 신호를 보내지 못하면 오류를 돌려준다
+    pub fn find_desktops(&self) -> Result<Vec<Desktop>, String> {
+        self.sender.find()
+    }
+    /// Connects to a desktop from the last search. Nothing about the recording is sent until
+    /// `confirm_handoff`, and its audio only after the desktop accepts.
+    /// # Errors
+    /// 찾은 목록에 없는 데스크톱이거나, 다른 전송이 진행 중이거나, 녹음 원본 확인이 실패하면 오류를 돌려준다
+    pub fn start_handoff(
+        &self,
+        desktop: &str,
+        id: &str,
+        revision: u64,
+    ) -> Result<SendStatus, String> {
+        self.sender
+            .start(desktop, self.handoff_bundle(id, revision)?)
+    }
+    /// # Errors
+    /// 다른 전송이거나 번호를 확인하는 단계가 아니면 오류를 돌려준다
+    pub fn confirm_handoff(&self, session: &str) -> Result<(), String> {
+        self.sender.confirm(session)
+    }
+    /// # Errors
+    /// 다른 전송이면 오류를 돌려준다
+    pub fn cancel_handoff(&self, session: &str) -> Result<(), String> {
+        self.sender.cancel(session)
+    }
+    #[must_use]
+    pub fn handoff_status(&self) -> Option<SendStatus> {
+        self.sender.status()
+    }
+    /// Lets phones on the local network find this desktop until `stop_receiving`.
+    /// # Errors
+    /// 받을 port를 열지 못하거나 암호화 key를 만들지 못하면 오류를 돌려준다
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn start_receiving(&self) -> Result<seamone_core::nearby::ReceiveStatus, String> {
+        self.receiver.start(nearby::Shelf {
+            store: std::sync::Arc::clone(&self.store),
+            foreground: std::sync::Arc::clone(&self.background.foreground),
+        })
+    }
+    /// Cancels a transfer in progress and closes the port before returning.
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn stop_receiving(&self) {
+        self.receiver.stop();
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[must_use]
+    pub fn receive_status(&self) -> Option<seamone_core::nearby::ReceiveStatus> {
+        self.receiver.status()
+    }
+    /// Accepts or declines the offered recording. Declining while it arrives cancels it.
+    /// # Errors
+    /// 받기를 그만뒀거나, 다른 전송이거나, 답할 수 있는 단계가 아니면 오류를 돌려준다
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn answer_handoff(&self, session: &str, accept: bool) -> Result<(), String> {
+        self.receiver.answer(session, accept)
     }
     /// # Errors
     /// 파일 접근, 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
@@ -462,6 +534,9 @@ impl LibraryService {
         self.recorder.request_close()
     }
     pub fn close(&self) {
+        self.sender.close();
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+        self.receiver.stop();
         self.listening.close();
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if let Some(preview) = &self.mobile_preview {

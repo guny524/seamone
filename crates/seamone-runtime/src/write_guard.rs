@@ -68,10 +68,9 @@ impl WriteAccess {
     #[cfg(any(
         test,
         feature = "test-support",
-        all(
-            feature = "desktop-whisper",
-            not(any(target_os = "android", target_os = "ios"))
-        )
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
     ))]
     pub(super) fn insert_unverified(
         &self,
@@ -122,10 +121,9 @@ impl WritePermit<'_> {
     #[cfg(any(
         test,
         feature = "test-support",
-        all(
-            feature = "desktop-whisper",
-            not(any(target_os = "android", target_os = "ios"))
-        )
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
     ))]
     fn insert_unverified(
         access: &WriteAccess,

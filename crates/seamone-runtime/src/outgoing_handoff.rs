@@ -2,7 +2,8 @@
 
 use crate::{audio::canonical_spec, store::Store};
 use seamone_core::{
-    handoff::{AudioIdentity, BundleHeader, BundleLayout, PrepareError, TransferManifest},
+    handoff::{AudioIdentity, BundleHeader, PrepareError, TransferManifest},
+    nearby::Offer,
     review::{RecordingInfo, Segment},
 };
 use sha2::{Digest, Sha256};
@@ -33,7 +34,7 @@ impl Selection {
     }
 
     /// Hashes the open WAV and refuses every mismatch before the bundle can yield a byte.
-    pub(crate) fn into_bundle(self, revision: u64) -> Result<Bundle, String> {
+    pub(crate) fn into_bundle(self, revision: u64) -> Result<HandoffStream, String> {
         let Self {
             recording,
             segments,
@@ -63,26 +64,31 @@ impl Selection {
         audio.rewind().map_err(|error| error.to_string())?;
         let mut head = layout.wire_header().to_vec();
         head.extend_from_slice(&json);
-        Ok(Bundle {
-            layout,
+        Ok(HandoffStream {
+            offer: Offer::new(&manifest, layout),
             body: Cursor::new(head).chain(audio.take(layout.wav_bytes())),
         })
     }
 }
 
 /// Exactly `content_length` bytes: the version header, the manifest and the WAV read from disk.
-pub(crate) struct Bundle {
-    layout: BundleLayout,
+pub struct HandoffStream {
+    offer: Offer,
     body: Chain<Cursor<Vec<u8>>, Take<File>>,
 }
 
-impl Bundle {
-    pub(crate) fn content_length(&self) -> u64 {
-        self.layout.content_length()
+impl HandoffStream {
+    #[must_use]
+    pub const fn content_length(&self) -> u64 {
+        self.offer.content_length
+    }
+
+    pub(crate) fn offer(&self) -> Offer {
+        self.offer.clone()
     }
 }
 
-impl Read for Bundle {
+impl Read for HandoffStream {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
         let count = self.body.read(output)?;
         if count == 0 && !output.is_empty() && self.body.get_ref().1.limit() > 0 {

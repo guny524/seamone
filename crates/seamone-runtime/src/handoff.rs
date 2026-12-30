@@ -35,6 +35,11 @@ impl ReceivedBundle {
             .to_string())
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub(super) const fn manifest(&self) -> &TransferManifest {
+        &self.manifest
+    }
+
     pub(super) fn into_parts(self) -> (StagedAudio, TransferManifest) {
         (self.audio, self.manifest)
     }

@@ -23,6 +23,11 @@
     "allow-dismiss-info",
     "allow-export-text",
     "allow-save-text-file",
-    "allow-copy-saved-text"
+    "allow-copy-saved-text",
+    "allow-find-desktops",
+    "allow-start-handoff",
+    "allow-confirm-handoff",
+    "allow-cancel-handoff",
+    "allow-get-handoff-status"
   ]
 }

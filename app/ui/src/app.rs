@@ -1,5 +1,6 @@
 use crate::{
     capture::{Microphone, MicrophonePanel},
+    handoff::{ReceivePanel, Receiving, SendPanel, Sending},
     onboarding::PrivacyInfo,
     quick_review::{QuickReviewPanel, range_label},
     timeline::CorrectionTimeline,
@@ -35,6 +36,13 @@ pub fn App() -> impl IntoView {
     });
     let microphone = Microphone::new(workspace.busy, workspace.error, workspace.status);
     let can_edit_review = Signal::derive(move || workspace.can_edit_review.get() == Some(true));
+    let sending = Sending::new();
+    let receiving = Receiving::new();
+    Effect::new(move |_| match workspace.can_edit_review.get() {
+        Some(true) => receiving.follow(Callback::new(move |info| workspace.open_ingested(info))),
+        Some(false) => sending.follow(),
+        None => {}
+    });
     let correcting = move || {
         workspace
             .flow
@@ -58,6 +66,9 @@ pub fn App() -> impl IntoView {
                 <aside class="library-pane" aria-labelledby="library-heading">
                     <MicrophonePanel microphone
                         browsing=show_capture_start on_saved=Callback::new(move |info| workspace.open_ingested(info))/>
+                    <Show when=move || can_edit_review.get()>
+                        <ReceivePanel receiving browsing=show_capture_start/>
+                    </Show>
                     <Library workspace browsing/>
                 </aside>
                 <main class="editor-pane">
@@ -67,7 +78,7 @@ pub fn App() -> impl IntoView {
                     </Show>
                     <Show when=move || workspace.quick.recording.with(Option::is_some) fallback=move || view! {
                         <Show when=move || browsing.get()
-                            fallback=move || view! { <ReviewPanel workspace/> }><SavedTranscript workspace/></Show>
+                            fallback=move || view! { <ReviewPanel workspace/> }><SavedTranscript workspace sending/></Show>
                     }><QuickReviewPanel quick=workspace.quick segments=workspace.segments marks=workspace.marks
                         editable=can_edit_review
                         on_confirm=Callback::new(move |()| workspace.confirm_quick()) on_exit=leave_quick/></Show>
@@ -242,7 +253,8 @@ fn Library(workspace: Workspace, browsing: Signal<bool>) -> impl IntoView {
 }
 
 #[component]
-fn SavedTranscript(workspace: Workspace) -> impl IntoView {
+fn SavedTranscript(workspace: Workspace, sending: Sending) -> impl IntoView {
+    let recording = Signal::derive(move || workspace.quick_recording());
     view! {
         <Show when=move || workspace.recording.with(Option::is_none)>
             <section class="empty-editor">
@@ -271,6 +283,7 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                     <button class="primary" disabled=move || workspace.busy.get() || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>
                         {move || if workspace.segments.with(Vec::is_empty) { "음성 듣기" } else { "전사 듣기" }}
                     </button>
+                    <SendPanel sending recording/>
                 </Show>
                 <Show when=move || workspace.can_edit_review.get() == Some(true)>
                 <div class="toolbar">

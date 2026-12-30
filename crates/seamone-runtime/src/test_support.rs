@@ -1,6 +1,10 @@
 //! Fixtures for IPC tests, enabled only by the host's development dependency.
 
-use crate::{LibraryService, audio::canonical_spec};
+use crate::{
+    LibraryService,
+    audio::canonical_spec,
+    nearby::{Place, Sender},
+};
 use seamone_core::review::Segment;
 use std::path::Path;
 
@@ -9,6 +13,7 @@ use std::path::Path;
 pub fn open(root: &Path) -> Result<LibraryService, String> {
     let service = LibraryService {
         listening: crate::playback_evidence::Playbacks::fake(),
+        sender: Sender::new(Place::loopback(0)),
         #[cfg(any(target_os = "android", target_os = "ios"))]
         mobile_preview: None,
         ..LibraryService::open(root)?
@@ -16,6 +21,7 @@ pub fn open(root: &Path) -> Result<LibraryService, String> {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     let service = LibraryService {
         recorder: crate::capture::Recorder::fake(),
+        receiver: crate::nearby::Receiver::new(Place::loopback(0)),
         ..service
     };
     Ok(service)
@@ -49,4 +55,19 @@ pub fn transcribed(root: &Path) -> Result<(LibraryService, Segment), String> {
 /// 시험용 출력 session이 없거나 실제 장치를 진행하려 하면 오류를 돌려준다
 pub fn advance_playback(service: &LibraryService, frames: usize) -> Result<(), String> {
     service.listening.advance(frames)
+}
+
+/// Points a phone library's search at a desktop library that is receiving on this machine.
+/// # Errors
+/// 데스크톱 쪽이 받기를 켜지 않았으면 오류를 돌려준다
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub fn beside(phone: LibraryService, desktop: &LibraryService) -> Result<LibraryService, String> {
+    let port = desktop
+        .receiver
+        .port()
+        .ok_or("데스크톱이 받는 중이 아닙니다.")?;
+    Ok(LibraryService {
+        sender: Sender::new(Place::loopback(port)),
+        ..phone
+    })
 }

@@ -283,6 +283,91 @@ pub(super) async fn play_recording<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
+pub(super) async fn find_desktops<R: Runtime>(
+    window: WebviewWindow<R>,
+    _args: <command::FindDesktops as TypedCommand>::Args,
+) -> Result<<command::FindDesktops as TypedCommand>::Reply, String> {
+    tauri::async_runtime::spawn_blocking(move || window.state::<LibraryService>().find_desktops())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub(super) async fn start_handoff<R: Runtime>(
+    window: WebviewWindow<R>,
+    args: <command::StartHandoff as TypedCommand>::Args,
+) -> Result<<command::StartHandoff as TypedCommand>::Reply, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        window.state::<LibraryService>().start_handoff(
+            &args.desktop_id,
+            &args.recording_id,
+            args.revision,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub(super) async fn confirm_handoff<R: Runtime>(
+    window: WebviewWindow<R>,
+    args: <command::ConfirmHandoff as TypedCommand>::Args,
+) -> Result<<command::ConfirmHandoff as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::ConfirmHandoff, _>(&window)?;
+    state.confirm_handoff(&args.session)
+}
+
+pub(super) async fn cancel_handoff<R: Runtime>(
+    window: WebviewWindow<R>,
+    args: <command::CancelHandoff as TypedCommand>::Args,
+) -> Result<<command::CancelHandoff as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::CancelHandoff, _>(&window)?;
+    state.cancel_handoff(&args.session)
+}
+
+pub(super) async fn get_handoff_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    _args: <command::GetHandoffStatus as TypedCommand>::Args,
+) -> Result<<command::GetHandoffStatus as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::GetHandoffStatus, _>(&window)?;
+    Ok(state.handoff_status())
+}
+
+#[cfg(native_capture)]
+pub(super) async fn start_receiving<R: Runtime>(
+    window: WebviewWindow<R>,
+    _args: <command::StartReceiving as TypedCommand>::Args,
+) -> Result<<command::StartReceiving as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::StartReceiving, _>(&window)?;
+    state.start_receiving()
+}
+
+#[cfg(native_capture)]
+pub(super) async fn stop_receiving<R: Runtime>(
+    window: WebviewWindow<R>,
+    _args: <command::StopReceiving as TypedCommand>::Args,
+) -> Result<<command::StopReceiving as TypedCommand>::Reply, String> {
+    tauri::async_runtime::spawn_blocking(move || window.state::<LibraryService>().stop_receiving())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(native_capture)]
+pub(super) async fn get_receive_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    _args: <command::GetReceiveStatus as TypedCommand>::Args,
+) -> Result<<command::GetReceiveStatus as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::GetReceiveStatus, _>(&window)?;
+    Ok(state.receive_status())
+}
+
+#[cfg(native_capture)]
+pub(super) async fn answer_handoff<R: Runtime>(
+    window: WebviewWindow<R>,
+    args: <command::AnswerHandoff as TypedCommand>::Args,
+) -> Result<<command::AnswerHandoff as TypedCommand>::Reply, String> {
+    let state = managed_library::<command::AnswerHandoff, _>(&window)?;
+    state.answer_handoff(&args.session, args.accept)
+}
+
 #[cfg(native_capture)]
 pub(super) async fn save_review<R: Runtime>(
     window: WebviewWindow<R>,

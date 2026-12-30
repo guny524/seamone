@@ -317,6 +317,17 @@ mod tests {
             ),
             (command::CopySavedText::NAME, json!(["recording"])),
             (command::SaveTextFile::NAME, json!({"recordingId":1})),
+            (
+                command::StartHandoff::NAME,
+                json!({"desktopId":"desktop","recordingId":"recording"}),
+            ),
+            (command::ConfirmHandoff::NAME, json!({"session":1})),
+            (command::CancelHandoff::NAME, json!({})),
+            #[cfg(native_capture)]
+            (
+                command::AnswerHandoff::NAME,
+                json!({"session":"session","accept":"yes"}),
+            ),
             #[cfg(native_capture)]
             (command::SaveReview::NAME, json!({"proof":null})),
             #[cfg(native_capture)]
@@ -454,6 +465,22 @@ mod tests {
             ("export_text", json!({"recordingId":"missing"})),
             ("copy_saved_text", json!({"recordingId":"missing"})),
             ("save_text_file", json!({"recordingId":"missing"})),
+            ("find_desktops", json!({})),
+            (
+                "start_handoff",
+                json!({"desktopId":"missing","recordingId":"missing","revision":1}),
+            ),
+            ("confirm_handoff", json!({"session":"missing"})),
+            ("cancel_handoff", json!({"session":"missing"})),
+            ("get_handoff_status", json!({})),
+            #[cfg(native_capture)]
+            ("start_receiving", json!({})),
+            #[cfg(native_capture)]
+            ("stop_receiving", json!({})),
+            #[cfg(native_capture)]
+            ("get_receive_status", json!({})),
+            #[cfg(native_capture)]
+            ("answer_handoff", json!({"session":"missing","accept":true})),
             #[cfg(native_capture)]
             ("start_recording", json!({})),
             #[cfg(native_capture)]
@@ -479,6 +506,131 @@ mod tests {
                 "{command}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn a_phone_has_no_command_that_edits_a_review_or_receives_a_recording() {
+        macro_rules! desktop_commands {
+            (shared { $($_variant:ident => $_shared:ident: $args:ty, $reply:ty;)* }
+             desktop_capture { $($_capture_variant:ident => $capture:ident: $capture_args:ty, $capture_reply:ty;)* }) => {
+                [$(stringify!($capture)),*]
+            };
+        }
+        let desktop_only = seamone_core::with_ipc_commands!(desktop_commands);
+        for command in ["save_review", "save_error_mark", "save_error_marks"] {
+            assert!(desktop_only.contains(&command));
+        }
+        let (_folder, app) = app_fixture();
+        let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
+            .build()
+            .unwrap();
+        for command in desktop_only {
+            let error = invoke(&other, command, serde_json::json!([])).unwrap_err();
+            let missing = error == format!("Command {command} not found");
+            assert_eq!(missing, !cfg!(native_capture), "{command}: {error}");
+        }
+    }
+
+    #[cfg(native_capture)]
+    fn poll_until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            if let Some(value) = look() {
+                return value;
+            }
+            assert!(std::time::Instant::now() < deadline, "waited for {what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(native_capture)]
+    #[test]
+    fn two_apps_hand_over_a_recording_after_both_people_agree() {
+        use seamone_core::{
+            ipc::command,
+            nearby::{ReceiveStep, SendStep},
+        };
+        use seamone_runtime::{LibraryService, test_support};
+        use serde_json::json;
+
+        let (_desktop_folder, desktop_app) = app_fixture();
+        let desktop = WebviewWindowBuilder::new(&desktop_app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        poll_until("a free port", || {
+            invoke(&desktop, "start_receiving", json!({})).ok()
+        });
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/native-tests");
+        let folder = tempfile::tempdir_in(root).unwrap();
+        let (service, segment) = test_support::transcribed(folder.path()).unwrap();
+        let service = test_support::beside(service, &desktop.state::<LibraryService>()).unwrap();
+        let phone_app = register_commands(mock_builder())
+            .manage(service)
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let phone = WebviewWindowBuilder::new(&phone_app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+
+        let found = typed_reply::<command::FindDesktops>(&phone, json!({}));
+        assert_eq!(found.len(), 1);
+        let started = typed_reply::<command::StartHandoff>(
+            &phone,
+            json!({
+                "desktopId":found[0].id,
+                "recordingId":segment.recording_id,
+                "revision":segment.recording_revision
+            }),
+        );
+        let code = poll_until("the phone's digits", || {
+            match typed_reply::<command::GetHandoffStatus>(&phone, json!({}))?.step {
+                SendStep::Comparing { code } => Some(code),
+                _ => None,
+            }
+        });
+        invoke(
+            &phone,
+            "confirm_handoff",
+            json!({"session":started.session}),
+        )
+        .unwrap();
+        let visit = poll_until("the offer", || {
+            typed_reply::<command::GetReceiveStatus>(&desktop, json!({}))?
+                .visit
+                .filter(|visit| matches!(visit.step, ReceiveStep::Offered { .. }))
+        });
+        let ReceiveStep::Offered { code: shown, .. } = visit.step else {
+            unreachable!()
+        };
+        assert_eq!(shown, code);
+        assert_eq!(
+            typed_reply::<command::GetLibrary>(&desktop, json!({})).recordings,
+            []
+        );
+        invoke(
+            &desktop,
+            "answer_handoff",
+            json!({"session":visit.session,"accept":true}),
+        )
+        .unwrap();
+        poll_until("the receipt", || {
+            let status = typed_reply::<command::GetHandoffStatus>(&phone, json!({}))?;
+            (status.step == SendStep::Saved).then_some(())
+        });
+
+        let library = typed_reply::<command::GetLibrary>(&desktop, json!({}));
+        assert_eq!(library.recordings.len(), 1);
+        assert_eq!(library.pending_training, 0);
+        let page = typed_reply::<command::GetSegments>(
+            &desktop,
+            json!({"recordingId":library.recordings[0].id,"offset":0}),
+        );
+        assert_eq!(page.segments.len(), 1);
+        assert_eq!(page.segments[0].text, segment.text);
+        assert!(page.segments[0].verdict.is_none() && page.segments[0].verified.is_none());
+        invoke(&desktop, "stop_receiving", json!({})).unwrap();
+        assert!(typed_reply::<command::GetReceiveStatus>(&desktop, json!({})).is_none());
     }
 
     #[cfg(native_capture)]

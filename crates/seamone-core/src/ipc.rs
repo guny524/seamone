@@ -3,6 +3,7 @@
 use crate::{
     AppInfo,
     error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage},
+    nearby::{Desktop, ReceiveStatus, SendStatus},
     playback::{Action, Status},
     review::{
         LibraryPage, PlaybackReply, RecordingInfo, Request, SampleRange, Segment, SegmentPage,
@@ -79,6 +80,26 @@ pub struct SaveErrorMarksArgs {
     pub batch: ErrorMarkBatch,
 }
 
+/// The recording revision the phone shows and the desktop it goes to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartHandoffArgs {
+    pub desktop_id: String,
+    pub recording_id: String,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandoffArgs {
+    pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerHandoffArgs {
+    pub session: String,
+    pub accept: bool,
+}
+
 mod private {
     pub trait Sealed {}
 }
@@ -145,6 +166,11 @@ macro_rules! with_ipc_commands {
                 ControlPlayback => control_playback: ControlPlaybackArgs, Status;
                 GetPlaybackStatus => get_playback_status: EmptyArgs, Status;
                 PlayRecording => play_recording: RecordingPlaybackArgs, Status;
+                FindDesktops => find_desktops: EmptyArgs, Vec<Desktop>;
+                StartHandoff => start_handoff: StartHandoffArgs, SendStatus;
+                ConfirmHandoff => confirm_handoff: HandoffArgs, ();
+                CancelHandoff => cancel_handoff: HandoffArgs, ();
+                GetHandoffStatus => get_handoff_status: EmptyArgs, Option<SendStatus>;
             }
             desktop_capture {
                 SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
@@ -152,6 +178,10 @@ macro_rules! with_ipc_commands {
                 SaveReview => save_review: SaveReview, Segment;
                 StartRecording => start_recording: EmptyArgs, $crate::capture::Status;
                 FinishRecording => finish_recording: FinishRecordingArgs, Option<RecordingInfo>;
+                StartReceiving => start_receiving: EmptyArgs, ReceiveStatus;
+                StopReceiving => stop_receiving: EmptyArgs, ();
+                GetReceiveStatus => get_receive_status: EmptyArgs, Option<ReceiveStatus>;
+                AnswerHandoff => answer_handoff: AnswerHandoffArgs, ();
             }
         }
     };
@@ -191,9 +221,10 @@ with_ipc_commands!(define_commands);
 #[cfg(test)]
 mod tests {
     use super::{
-        ControlPlaybackArgs, EmptyArgs, FinishRecordingArgs, RecordingArgs, RecordingPageArgs,
-        RecordingPlaybackArgs, SaveErrorMarkArgs, SaveErrorMarksArgs, SaveReview,
-        SegmentPlaybackArgs, TypedCommand, command,
+        AnswerHandoffArgs, ControlPlaybackArgs, EmptyArgs, FinishRecordingArgs, HandoffArgs,
+        RecordingArgs, RecordingPageArgs, RecordingPlaybackArgs, SaveErrorMarkArgs,
+        SaveErrorMarksArgs, SaveReview, SegmentPlaybackArgs, StartHandoffArgs, TypedCommand,
+        command,
     };
     use crate::{
         error_marks::{ErrorMark, ErrorMarkBatch},
@@ -281,6 +312,31 @@ mod tests {
         assert_arguments::<command::ExportText>(recording.clone(), recording_json.clone());
         assert_arguments::<command::CopySavedText>(recording.clone(), recording_json.clone());
         assert_arguments::<command::SaveTextFile>(recording, recording_json);
+    }
+
+    #[test]
+    fn handoff_contracts_name_the_desktop_recording_and_session() {
+        assert_arguments::<command::FindDesktops>(EmptyArgs {}, json!({}));
+        assert_arguments::<command::StartHandoff>(
+            StartHandoffArgs {
+                desktop_id: "192.168.0.2:47823".into(),
+                recording_id: "recording".into(),
+                revision: 3,
+            },
+            json!({"desktopId":"192.168.0.2:47823","recordingId":"recording","revision":3}),
+        );
+        let session = HandoffArgs {
+            session: "transfer".into(),
+        };
+        assert_arguments::<command::ConfirmHandoff>(session.clone(), json!({"session":"transfer"}));
+        assert_arguments::<command::CancelHandoff>(session, json!({"session":"transfer"}));
+        assert_arguments::<command::AnswerHandoff>(
+            AnswerHandoffArgs {
+                session: "transfer".into(),
+                accept: false,
+            },
+            json!({"session":"transfer","accept":false}),
+        );
     }
 
     #[test]

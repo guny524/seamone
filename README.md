@@ -8,6 +8,7 @@
 4. `앞 절반 듣기`와 `뒤 절반 듣기`로 같은 시간축의 원본 음성을 비교한다. `←`·`→`로 회색 후보를 고르고, `Enter`로 그 범위를 검은색으로 확정해 한 단계 더 좁힌다. `↑`로 오류를 빨간색으로 남겨 다른 갈래를 볼 수 있다
 5. 빠른 검수의 `교정 목록 열기` 또는 저장한 글의 `오류와 수정본 교정 목록`에서 표시한 오류와 겹치는 원본 조각 전체를 듣고, 나온 말을 그대로 고친 뒤 `이대로 교정 확정`을 누른다, 중간에 멈추려면 `초안 저장`을 누른다
 6. 저장한 글은 검증 여부와 관계없이 복사하거나 텍스트 파일로 내보낸다
+7. 휴대폰의 녹음을 데스크톱에서 교정하려면 데스크톱에서 `휴대폰에서 받기`의 `받기 켜기`를 누르고, 휴대폰에서 녹음을 연 뒤 `데스크톱 찾기`로 그 데스크톱을 고른다. 두 화면의 여섯 자리 번호가 같으면 휴대폰에서 `번호가 같습니다`를, 데스크톱에서 `받기`를 누른다
 
 [빠른 검수 키와 시간축 예시](project_manage/0005-2026_11_19-record_transcribe_edit/quick_review_design.md)에서 한 줄의 오류 두 곳을 함께 저장하는 흐름을 볼 수 있다. [녹음·받아쓰기·수정 화면 이슈](https://github.com/guny524/seamone/issues/5)에 첫 전사와 설치본 검증 순서가 있다.
 
@@ -35,7 +36,10 @@
 - 일반 편집과 초안 저장은 정답을 만들지 않는다, 같은 글을 다시 저장하면 기존 검증을 유지한다
 - 초안 저장으로 수정본이 바뀌면 다시 들어야 한다, 수정 목록에서 재생 후 편집하고 곧바로 확정하는 경우에는 한 번의 재생으로 충분하다
 - 앱 내부 학습 엔진은 준비되지 않았다, 확인한 정답은 실제 로컬 대기열에 보관하며 학습 진행률을 표시하지 않는다
-- 음성, 글, 검증 결과는 이 기기에 남는다, 외부 전송과 연합학습은 구현하지 않았다, 첫 실행 안내는 언제든 다시 연다
+- 음성, 글, 검증 결과는 이 기기에 남는다, 휴대폰에서 보내기로 고른 녹음의 음성과 글만 같은 네트워크의 데스크톱으로 직접 보낸다, 인터넷 서버로 보내는 기능과 연합학습은 구현하지 않았다, 첫 실행 안내는 언제든 다시 연다
+- 휴대폰에서는 듣기와 글 확인, 보내기만 한다, 오류 표시와 검수, 교정은 데스크톱에서 한다
+- 데스크톱은 받은 글을 자동 전사문으로 저장한다, 휴대폰에서 확인했더라도 데스크톱에서 다시 듣고 확정하기 전에는 학습 대기열에 들어가지 않는다
+- 글이 없는 녹음을 받으면 데스크톱에서 받아쓸 수 있다, 음성과 글, 제목이 같은 녹음을 다시 받으면 새로 만들지 않고 먼저 저장한 녹음을 연다
 
 ## 2. 구조
 ```mermaid
@@ -47,11 +51,13 @@ graph LR
   Runtime -->|수정본, 검증, 대기열 transaction| DB[SQLite 하나]
   Runtime -->|16kHz mono f32, Transcriber| ASR[선택한 Whisper small 엔진]
   ASR -->|밀리초 구간, 자동 전사문, 선택적 DTW 시간| Runtime
+  Phone[휴대폰에서 실행한 같은 앱] -->|같은 네트워크의 암호화 TCP, 두 사람이 동의한 녹음 하나| Runtime
 ```
 - `crates/seamone-core`: 음성 구간, 자동 전사문, 수정본, 실제 Yes/No 판정, 정답 snapshot, 학습 적격 조건과 검토 화면의 상태 전이, 화면과 native가 함께 쓴다
 - `crates/seamone-asr`: 기존 `Transcriber` interface와 시험용 `FakeTranscriber`, `whisper` feature의 실제 엔진, 시험용 전사문은 제품 화면에 넣지 않는다
 - `crates/seamone-runtime`: `LibraryService`가 CPAL 마이크, 입력 디코딩, WAV 보관, SQLite migration, 받아쓰기, 재생 증거, 검수 저장과 학습 대기열을 소유한다, Store와 raw mutate는 crate 밖에 공개하지 않아 host가 Store를 직접 바꿀 수 없다
 - runtime의 비공개 `playback_evidence`는 현재 조각과 revision의 음성을 준비하고 `player`에 한 session을 둔다, 비공개 `output`의 Renderer가 CPAL callback의 장치 시계로 출력 완료를 확인한 범위만 `PlayedRun`으로 보내고 `Heard`가 합집합을 만든다, 조각 전체를 덮은 session만 `AuthorizedReview`를 발급한다, `Store::mutate`는 이 승인 값의 불변 요청만 저장한다, Yes와 No 판정 및 교정 확정은 이 증거를 요구하며 초안 저장과 오류 표시 해제, 검증 취소는 재생 없이 승인한다
+- runtime의 비공개 `nearby`는 데스크톱 찾기와 녹음 전송을 맡는다, 보내는 쪽은 `LibraryService::handoff_bundle`이 돌려주는 읽기 전용 `HandoffStream`을 읽고, 받는 쪽은 묶음 전체를 검사한 뒤 보관함에 저장한다, 묶음과 메시지의 모양은 core의 `handoff`와 `nearby`에 있다
 - `VerifiedText`의 필드는 core의 검수 전이 밖에서 직접 조립하지 못하고 getter로 읽는다. DB와 IPC의 JSON 모양을 유지하기 위해 Deserialize는 남긴다. 따라서 타입의 필드 비공개만으로 저장 권한을 보장하지 않으며 Store의 확인 전사 쓰기와 학습 대기열 삽입 위치도 검사한다
 - `app/src-tauri`: 신뢰할 창과 command 권한, 파일 dialog, mobile 문서 URI 접근과 해제, clipboard와 Tauri 이벤트를 맡고 `LibraryService`를 호출한다, Android의 seek할 수 없는 문서 스트림은 runtime이 크기를 제한해 임시 파일로 옮긴 뒤 디코딩한다
 - 호스트는 공용 IPC 목록에서 Tauri 진입 함수를 생성한다. 진입 함수가 명령별 요청 타입으로 JSON을 읽고 창을 확인한 뒤 구현 함수를 호출한다. 구현 함수에 공용 타입 밖의 인자를 추가하거나 원본 Tauri 요청을 받도록 바꾸면 컴파일에서 거절된다
@@ -98,7 +104,22 @@ graph LR
 - `control_playback({ session, action })`은 `action.kind`의 `play`, `pause`, `seek`, `stop`을 받고 Status를 반환한다, `seek`는 절대 위치 `at`을 함께 받으며 현재 구간 밖을 거절한다, `stop`은 장치를 닫고 확인된 범위를 유지해 다시 `play`할 수 있게 한다, 다른 session의 조작은 거절한다
 - `get_playback_status({})`는 `session`, `state`, `position`, `heard`, `error`를 반환한다, state는 `idle`, `ready`, `playing`, `paused`, `finished`, `failed`다, 끝 위치여도 건너뛴 구간이 남으면 heard는 false다, UI가 보내는 완료 명령은 없다
 - 데스크톱의 출력 thread가 CPAL stream을 소유한다, 출력 callback은 미리 준비한 음성과 고정 크기 queue를 쓰고 lock과 할당을 하지 않는다, 장치 buffer 시각이 거꾸로 가거나 playback 시각이 callback보다 앞이면 오류다, 벽시계를 기다려 증거를 만들지 않는다
-- Android와 iOS에는 같은 IPC와 출력 trait가 있으며 음성 출력을 요청하면 `이 기기에서는 아직 재생을 지원하지 않습니다`를 반환한다, 장치 지원은 뒤 구현에서 더한다
+- Android와 iOS의 `play_recording`은 검수 증거를 만들지 않는 미리 듣기 출력만 쓴다, 휴대폰에서 들은 범위는 검수에 쓰지 못한다
+
+### 2-4. 휴대폰에서 데스크톱으로 보내기
+휴대폰이 보내고 데스크톱이 받는다. 중간 서버는 없다. 데스크톱은 `받기 켜기`를 누른 동안만 연결을 기다린다.
+
+1. 찾기: 휴대폰이 UDP 47823으로 질문을 보내고, 받기를 켠 데스크톱이 이름과 TCP port를 답한다. 질문은 multicast 239.255.71.83과 휴대폰이 속한 /24 대역의 주소마다 보낸다. multicast를 막는 공유기가 있고 iOS는 별도 허가를 받은 앱만 multicast를 보낼 수 있기 때문이다
+2. 번호 비교: 휴대폰이 TLS 1.3으로 연결하면 두 기기가 그 연결에서 계산한 여섯 자리 번호를 보여 준다. 중간에 다른 기기가 끼면 두 번호가 달라진다. 휴대폰은 사람이 번호를 확인한 뒤에 녹음 제목과 길이를 보낸다
+3. 수락: 데스크톱이 제목, 길이, 글의 줄 수를 보여 준다. 사람이 `받기`를 눌러야 휴대폰이 음성을 보낸다. 거절하면 보내지 않는다
+4. 저장: 데스크톱은 앱 데이터 폴더의 임시 파일에 음성을 받는다. 묶음의 길이와 SHA-256, 글의 구간이 모두 맞으면 보관함에 저장하고 휴대폰에 결과를 알린다. 취소, 연결 끊김, 손상이 있으면 임시 파일을 지우고 보관함을 바꾸지 않는다
+
+- 묶음(`.seamone`)에는 16kHz 음성과 지금 저장된 글, 제목이 들어간다. 확인 전사, Yes/No 판정, 오류 표시, 학습 자격은 넣지 않는다
+- 데스크톱은 한 번에 휴대폰 한 대의 녹음 하나를 받는다. 상대 기기가 30초 동안 응답하지 않거나 사람이 5분 동안 고르지 않으면 전송을 끝낸다
+- 기기를 등록해 두지 않는다. 연결 열쇠는 데스크톱에서 받기를 켤 때마다 새로 만들므로 보낼 때마다 번호를 비교한다
+- 두 기기가 같은 IPv4 /24 대역에 있거나 그 사이에 multicast가 통해야 찾을 수 있다. 기기 사이 통신을 막는 손님용 Wi-Fi에서는 찾지 못한다
+- 휴대폰 화면이 쓰는 명령은 `find_desktops({})`, `start_handoff({ desktopId, recordingId, revision })`, `confirm_handoff({ session })`, `cancel_handoff({ session })`, `get_handoff_status({})`다. 상태의 `step.state`는 `connecting`, `comparing`, `waiting`, `sending`, `saved`, `declined`, `cancelled`, `failed` 중 하나다
+- 데스크톱에만 있는 명령은 `start_receiving({})`, `stop_receiving({})`, `get_receive_status({})`, `answer_handoff({ session, accept })`다. 상태의 `visit.step.state`는 `comparing`, `offered`, `receiving`, `saved`, `declined`, `cancelled`, `failed` 중 하나다. Android와 iOS 앱에는 이 명령과 검수·교정 명령을 등록하지 않아 화면 밖에서 호출해도 거절된다
 
 ## 3. 실행과 검증
 ### 3-1. 준비
@@ -134,7 +155,7 @@ CXXFLAGS="-isystem $(xcrun --sdk macosx --show-sdk-path)/usr/include/c++/v1" mak
 - lint 설정은 `LINT_BASE_REF`(기본 `origin/develop`)와 비교한다. Cargo의 문서와 이름 lint를 켜거나 Ruff lint의 ignore를 줄이는 변경만 허용하며 다른 설정 표, 임계값과 필수 Clippy 명령은 유지한다. Ruff의 lint 밖 표 전체도 기준과 대조하고 `extend`로 다른 설정 파일을 불러오는 것은 거절한다. research Makefile의 Ruff 실행 명령은 기준과 대조해 검사 대상과 서식 검사를 줄이지 못하게 한다. 별도 clippy/Ruff 설정, Cargo rustflags의 `-A`와 `--cap-lints`, Clippy 명령의 억제와 `-D warnings` 삭제를 거절한다. 기준 ref나 JSON이 없으면 실패한다
 - Rust 일반 주석과 Python 주석은 외부 API, 플랫폼과 파일 형식처럼 이 코드에서 바꿀 수 없는 사정만 남긴다. 설명은 이름과 구조로, 지켜야 할 제약은 타입과 검사와 행동 시험으로 나타낸다. `make check-comments`는 남은 주석의 경로와 원문, 원문의 SHA-256을 `scripts/comments.json` 및 기준 ref와 대조해 새 주석, 본문 수정, 복제와 목록 추가를 거절한다. 문서 주석(`///`, `//!`, 문서 block 주석), docstring, shebang과 encoding 선언은 제외하고 docstring 이외의 Python 문자열 문장과 bytes 문장, f-string은 주석처럼 거절한다. AVFoundation의 `// SAFETY:`도 외부 API의 안전 조건으로 고정한다. Makefile, YAML, TOML과 shell 주석은 이 검사의 범위가 아니다. `make lint`와 `make check-architecture`도 같은 검사를 실행한다
 - UI가 호출할 Tauri 명령 이름은 `crates/seamone-core/src/ipc.rs`에 선언한다. 같은 선언이 UI 명령 타입, native 처리 함수 등록, 빌드 시 권한 이름을 만든다. 새 명령은 허용할 창과 플랫폼의 capability에도 추가해야 권한 시험을 통과한다
-- `make test`: runtime에서 합성 녹음 수명과 저장 복구, WAV·MP3·M4A 변환, 실제 SQLite 저장과 검수 증거를 확인한다. public 서비스와 비공개 저장소의 통과/컴파일 거절 doctest도 실행한다. host는 dev 의존에서만 켜는 runtime `test-support`로 보관함을 준비하고 등록 IPC로 재생 완료, 검수 저장과 내보내기, 오류 위치, 녹음 상태의 JSON과 창 닫기 차단을 확인한다. host의 const assert는 녹음 지원 플랫폼을 제품 컴파일에서도 대조한다. fixture는 runtime에 두며 실제 마이크나 OS 파일 선택기는 열지 않는다. `make test CARGO_FEATURES=desktop-whisper`는 host feature만 켜서 runtime 엔진까지 전달되는지도 확인한다
+- `make test`: runtime에서 합성 녹음 수명과 저장 복구, WAV·MP3·M4A 변환, 실제 SQLite 저장과 검수 증거를 확인한다. public 서비스와 비공개 저장소의 통과/컴파일 거절 doctest도 실행한다. host는 dev 의존에서만 켜는 runtime `test-support`로 보관함을 준비하고 등록 IPC로 재생 완료, 검수 저장과 내보내기, 오류 위치, 녹음 상태의 JSON과 창 닫기 차단을 확인한다. host의 const assert는 녹음 지원 플랫폼을 제품 컴파일에서도 대조한다. 휴대폰 전송은 같은 컴퓨터의 loopback 주소에서 보관함 두 개로 시험하며 거절, 취소, 연결 끊김, 손상, 다시 보내기 뒤의 보관함과 임시 파일을 확인한다. fixture는 runtime에 두며 실제 마이크나 OS 파일 선택기는 열지 않는다. `make test CARGO_FEATURES=desktop-whisper`는 host feature만 켜서 runtime 엔진까지 전달되는지도 확인한다
 - 같은 crate 안의 증거 경계도 `make test`로 확인한다, 실제 Store와 증거 모듈 소스를 함께 컴파일하는 compile_fail 예제마다 금지 줄 하나를 허용 호출로 바꾼 정상 짝을 둔다, 증거 없는 저장 호출, 증거와 승인 값의 직접 생성, Default 생성 및 output 밖의 PlayedRun·Heard 생성을 거절한다, 오류 번호는 예상 번호이며 rustdoc이 번호 자체를 검증하지는 않는다, `scripts/playback_api.json`은 노출 선언, trait 구현, derive와 생산 코드의 token hash를 고정한다, cfg(test) 모듈의 시험 본문은 hash에서 뺀다, 호출 위치 검사와 실시간 callback의 lock·할당 거절 검사도 실행하며 해시 변경은 base 대조와 사람 검토를 거친다
 - `make check-research-deletions`는 research 소스와 시험의 직접 삭제, HF cache 삭제, 경로 이름 변경과 Make recipe의 rm을 확인한다. 삭제는 cache.remove_inside, 같은 폴더의 일반 .part 파일 공개는 cache.publish_partial에서만 한다. 타입을 모르는 값도 위치 인자가 하나인 replace는 경로 교체로 거절하고, old/new 두 인자를 주는 문자열 replace는 허용한다. builtins의 동적 getattr도 거절한다. eval/exec/compile은 거절한다. subprocess와 os 실행 명령은 현재 쓰는 곳이 없어 모두 거절하며, git/ffmpeg 같은 실행을 허용할지는 사람이 정할 정책으로 남긴다. path와 공유 hub 보존, symlink 거절은 행동 시험으로 확인한다. 임의의 외부 라이브러리 부작용을 모두 분석하는 sandbox는 아니다
 - `make check-unsafe`는 unsafe를 파일 전체가 아닌 `scripts/unsafe_files.json`의 함수 이름과 본문 해시로 제한한다. 마이크 권한 함수와 macOS, Windows의 출력 지연 조회 함수 외의 unsafe, capture의 저장소·증거·transmute 접근, runtime의 include!를 거절한다. 허용 항목의 변경은 PR base와 대조하고 사람이 먼저 확인해야 한다

@@ -10,6 +10,9 @@ use seamone_core::review::{
 use std::{fs, path::Path, time::Duration};
 use uuid::Uuid;
 
+/// The engine label of a recording that is still waiting for its first transcript.
+const NOT_TRANSCRIBED: &str = "아직 받아쓰지 않음";
+
 pub struct Store {
     db: Connection,
     writes: crate::write_guard::WriteAccess,
@@ -135,7 +138,7 @@ impl Store {
             name,
             samples: audio.samples,
             revision: 1,
-            engine: "아직 받아쓰지 않음".into(),
+            engine: NOT_TRANSCRIBED.into(),
             model: String::new(),
         };
         let encoded = encode(&info)?;
@@ -159,10 +162,9 @@ impl Store {
     #[cfg(any(
         test,
         feature = "test-support",
-        all(
-            feature = "desktop-whisper",
-            not(any(target_os = "android", target_os = "ios"))
-        )
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
     ))]
     pub(super) fn save_handoff(
         &mut self,
@@ -201,12 +203,17 @@ impl Store {
             }
             return Ok(info);
         }
+        let (engine, state) = if manifest.transcript.is_empty() {
+            (NOT_TRANSCRIBED, "pending")
+        } else {
+            ("전달받은 전사", "complete")
+        };
         let info = RecordingInfo {
             id,
             name: manifest.title,
             samples: audio.samples,
             revision: 1,
-            engine: "전달받은 전사".into(),
+            engine: engine.into(),
             model: String::new(),
         };
         let segments = manifest
@@ -242,8 +249,8 @@ impl Store {
                 return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
             }
             tx.execute(
-                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,'complete')",
-                params![info.id, info.revision, info.samples, hash, encoded],
+                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
+                params![info.id, info.revision, info.samples, hash, encoded, state],
             ).map_err(|error| error.to_string())?;
             self.writes.insert_unverified(&tx, &segments)?;
             Ok(())

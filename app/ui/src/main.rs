@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod capture;
+mod handoff;
 mod onboarding;
 mod quick_review;
 mod spectrum;

@@ -97,6 +97,28 @@ impl BundleLayout {
     pub fn content_length(self) -> u64 {
         BUNDLE_HEADER_BYTES as u64 + u64::from(self.header.manifest_bytes()) + self.wav_bytes
     }
+
+    /// Finds the only layout with this audio and total length.
+    ///
+    /// # Errors
+    /// Rejects an audio sample count or a manifest length outside the transfer format's limits.
+    pub(crate) fn from_content_length(
+        audio: AudioIdentity,
+        content_length: u64,
+    ) -> Result<Self, Error> {
+        content_length
+            .checked_sub(BUNDLE_HEADER_BYTES as u64 + audio.wav_bytes()?)
+            .and_then(|bytes| u32::try_from(bytes).ok())
+            .and_then(|bytes| BundleHeader::new(bytes).ok())
+            .ok_or(Error::InvalidLength)?
+            .with_audio(audio)
+    }
+}
+
+pub(crate) fn is_valid_title(title: &str) -> bool {
+    !title.trim().is_empty()
+        && title.len() <= MAX_TITLE_BYTES
+        && !title.chars().any(char::is_control)
 }
 
 /// Identifies the complete normalized mono PCM16 WAV by its byte digest and 16 kHz sample count.
@@ -151,6 +173,7 @@ pub struct TransferManifest {
 pub enum Error {
     InvalidTitle,
     InvalidAudio,
+    InvalidLength,
     AudioMismatch,
     TranscriptTooLarge,
     InvalidTranscriptRange,
@@ -259,10 +282,7 @@ impl TransferManifest {
     /// # Errors
     /// Returns an error for an invalid title, sample count, transcript size, or timing.
     pub fn check_metadata(&self) -> Result<CheckedMetadata<'_>, Error> {
-        if self.title.trim().is_empty()
-            || self.title.len() > MAX_TITLE_BYTES
-            || self.title.chars().any(char::is_control)
-        {
+        if !is_valid_title(&self.title) {
             return Err(Error::InvalidTitle);
         }
         self.audio.wav_bytes()?;
