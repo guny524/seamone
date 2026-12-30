@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "status",
+  "description": "상태 막대는 받아쓰기 단계와 언어를 읽고, 마지막 글을 복사하고, 결과를 닫고, 시스템 설정을 연다. 현재 저장 대기 요청에만 다시 저장이나 취소를 보낸다. 보관함에서는 현재 표시한 결과만 연다",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["status"],
+  "permissions": ["allow-get-dictation", "allow-get-language", "allow-copy-dictation", "allow-close-dictation", "allow-open-settings", "allow-resolve-dictation", "allow-open-dictation"]
+}

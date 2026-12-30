@@ -181,6 +181,15 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         for name in ('.cargo/config.toml', 'rust-toolchain.toml', 'crates/demo/Cargo.toml [lints]'):
             self.assertIn(name, result.stdout)
 
+    def test_model_eval_makefile_requires_review(self):
+        path = self.root / 'model_eval/Makefile'
+        path.parent.mkdir()
+        path.write_text('test:\n\tuv run pytest\n')
+        self.commit()
+        result = self.run_program('.github/workflows/guard-review-trusted.yml', 'Require human review of guard changes', LINT_BASE_REF=self.base)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('model_eval/Makefile: 검사와 규칙 파일이 바뀌었다', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

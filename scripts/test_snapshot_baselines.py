@@ -63,6 +63,22 @@ class ReviewedSnapshots(unittest.TestCase):
             self.save(path, data)
             self.assertIn('cannot read reviewed snapshot', '\n'.join(errors(self.root, path, 'HEAD')))
 
+    def test_comments_follow_an_unchanged_rename_but_not_a_copy(self):
+        path = 'scripts/comments.json'
+        old = 'old.py'
+        new = 'new.py'
+        source = '# External format\nvalue = 1\n'
+        (self.root / old).write_text(source)
+        entry = {'path': old, 'text': '# External format'}
+        self.save(path, {'comments': [entry]})
+        self.commit()
+        self.git('mv', old, new)
+        self.save(path, {'comments': [{**entry, 'path': new}]})
+        self.assertEqual(errors(self.root, path, 'HEAD'), [])
+        (self.root / old).write_text(source)
+        self.git('add', old)
+        self.assertIn('unreviewed snapshot addition', '\n'.join(errors(self.root, path, 'HEAD')))
+
     def test_unknown_ref_and_broken_current_json_fail_closed(self):
         for path in SNAPSHOTS:
             with self.subTest(path=path):

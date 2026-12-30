@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "capture",
-  "description": "앱에 포함된 데스크톱 main 창에서 사용자가 녹음을 시작하고 마무리한다",
+  "description": "앱에 포함된 데스크톱 main 창에서 사용자가 녹음을 시작하거나 일시 정지하고 다시 시작하거나 마무리하고, 받아쓰기 상태를 읽고 닫고, 권한 상태를 읽고 권한을 켜는 시스템 설정을 연다",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
-  "permissions": ["allow-start-recording", "allow-finish-recording"]
+  "permissions": ["allow-start-recording", "allow-pause-recording", "allow-finish-recording", "allow-get-dictation", "allow-get-dictation-options", "allow-set-dictation-options", "allow-copy-dictation", "allow-close-dictation", "allow-open-settings", "allow-get-permissions"]
 }

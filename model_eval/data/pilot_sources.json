@@ -1,0 +1,44 @@
+{
+  "ko_train": {
+    "repo": "google/fleurs",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "filename": "parquet-data/ko_kr/train-00000-of-00001.parquet",
+    "sha256": "19900c0407536a37500082bdcf18c4e3a24757fd7eaf1c0954dd374ba24a1c0c"
+  },
+  "ko_valid": {
+    "repo": "google/fleurs",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "filename": "parquet-data/ko_kr/validation-00000-of-00001.parquet",
+    "sha256": "fe165251431a7376f43502f326f636cc9c8c51d0584b9a21b880e359f2d4893b"
+  },
+  "zeroth": {
+    "repo": "kresnik/zeroth_korean",
+    "revision": "1fe937899f828af822293d05e086200946088bdf",
+    "filename": "data/train-00000-of-00006.parquet",
+    "sha256": "6801a64e3f5c9b49bedfffc41733dfceffbf822237ac9cd70c9687944a685943"
+  },
+  "clean_train": {
+    "repo": "amaai-lab/DisfluencySpeech",
+    "revision": "b7da294fe3a70dd96df6640893f2a5dfc2c87638",
+    "filename": "data/train-00000-of-00003.parquet",
+    "sha256": "6285da585435e76adefe43c3142852fd92a6be0c8c820486d941421a8638b4ae"
+  },
+  "clean_valid": {
+    "repo": "amaai-lab/DisfluencySpeech",
+    "revision": "b7da294fe3a70dd96df6640893f2a5dfc2c87638",
+    "filename": "data/validation-00000-of-00001.parquet",
+    "sha256": "693ba2a06301d9cbafea52eae0664f8c776467e9b559ad9e25b6756f236f6a9c"
+  },
+  "whisper": {
+    "repo": "openai/whisper-small",
+    "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+    "filename": "model.safetensors",
+    "sha256": "1d7734884874f1a1513ed9aa760a4f8e97aaa02fd6d93a3a85d27b2ae9ca596b"
+  },
+  "qwen": {
+    "repo": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "filename": "model.safetensors",
+    "sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"
+  }
+}

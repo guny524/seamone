@@ -1,12 +1,16 @@
 //! A single versioned database owns edits, verification snapshots and the durable work queue.
+mod dictation;
+
 use crate::audio::{AudioLibrary, StagedAudio};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 #[cfg(any(test, feature = "test-support"))]
 use seamone_asr::Transcriber;
 use seamone_core::error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage, overlaps};
 use seamone_core::review::{
-    EligibleExample, Error, Evidence, LibraryPage, RecordingInfo, Request, SampleRange, Segment,
+    EligibleExample, Error, Evidence, LibraryPage, RecordingInfo, RecordingKind, Request,
+    SampleRange, Segment,
 };
+use seamone_core::speech::{Language, LanguageChoice};
 use std::{fs, path::Path, time::Duration};
 use uuid::Uuid;
 
@@ -33,7 +37,7 @@ impl Store {
         let version: u32 = tx
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(|e| e.to_string())?;
-        if version > 4 {
+        if version > 6 {
             return Err("이 앱보다 새 version의 보관함입니다. 앱을 업데이트하세요.".into());
         }
         if version == 0 {
@@ -50,6 +54,14 @@ impl Store {
         }
         if version < 4 {
             tx.execute_batch(include_str!("schema-v4.sql"))
+                .map_err(|e| e.to_string())?;
+        }
+        if version < 5 {
+            tx.execute_batch(include_str!("schema-v5.sql"))
+                .map_err(|e| e.to_string())?;
+        }
+        if version < 6 {
+            tx.execute_batch(include_str!("schema-v6.sql"))
                 .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
@@ -93,6 +105,7 @@ impl Store {
         Ok(LibraryPage {
             retry_training,
             recordings,
+            summaries: self.summaries()?,
             info_seen: self.setting("info_seen")?.is_some(),
             pending_training,
             inference_available,
@@ -108,6 +121,21 @@ impl Store {
             .map_err(|e| e.to_string())
     }
 
+    pub fn chosen_language(&self) -> Result<Option<LanguageChoice>, String> {
+        self.setting(LanguageChoice::SETTING_KEY)?
+            .map(|value| LanguageChoice::from_setting(&value).map_err(|e| e.to_string()))
+            .transpose()
+    }
+
+    pub fn setup_step(&self) -> Result<Option<seamone_core::setup::Step>, String> {
+        self.setting(seamone_core::setup::Step::SETTING_KEY)?
+            .map(|value| {
+                seamone_core::setup::Step::from_setting(&value)
+                    .ok_or_else(|| format!("알 수 없는 첫 실행 단계입니다: {value}"))
+            })
+            .transpose()
+    }
+
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
         self.db.execute("INSERT INTO settings(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value]).map_err(|e| e.to_string())?;
         Ok(())
@@ -116,7 +144,7 @@ impl Store {
     #[cfg(test)]
     pub fn import(&mut self, source: &Path) -> Result<RecordingInfo, String> {
         let input = self.audio.open_source(source)?;
-        let mut audio = crate::audio_ingest::decode(&self.audio, input)?;
+        let mut audio = crate::audio_ingest::decode(&self.audio, input, &|| true)?;
         self.save_audio(
             crate::audio_ingest::display_name(source),
             &mut audio,
@@ -124,11 +152,30 @@ impl Store {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn save_audio(
         &self,
         name: String,
         audio: &mut StagedAudio,
         can_commit: impl Fn() -> bool,
+    ) -> Result<RecordingInfo, String> {
+        Self::publish_recording(
+            &self.audio,
+            name,
+            RecordingKind::File,
+            audio,
+            &can_commit,
+            || Ok(self),
+        )
+    }
+
+    pub(crate) fn publish_recording<G: std::ops::Deref<Target = Self>>(
+        library: &AudioLibrary,
+        name: String,
+        kind: RecordingKind,
+        audio: &mut StagedAudio,
+        can_commit: &dyn Fn() -> bool,
+        acquire: impl FnOnce() -> Result<G, String>,
     ) -> Result<RecordingInfo, String> {
         let info = RecordingInfo {
             id: Uuid::new_v4().to_string(),
@@ -137,20 +184,38 @@ impl Store {
             revision: 1,
             engine: "아직 받아쓰지 않음".into(),
             model: String::new(),
+            language: None,
         };
         let encoded = encode(&info)?;
-        let hash = self.audio.publish(&info.id, audio)?;
-        let result = if can_commit() {
-            self.db.execute(
-                    "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
-                    params![info.id, info.revision, info.samples, hash, encoded],
-                )
-                .map_err(|e| e.to_string())
-        } else {
-            Err("창이 닫혀 음성을 저장하지 않았습니다.".into())
-        };
+        let hash = library.publish(&info.id, audio, can_commit)?;
+        let result = acquire().and_then(|store| {
+            if !can_commit() {
+                return Err(crate::audio::WINDOW_CLOSED.into());
+            }
+            let tx = store
+                .db
+                .unchecked_transaction()
+                .map_err(|error| error.to_string())?;
+            tx.execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
+                params![info.id, info.revision, info.samples, hash, encoded],
+            )
+            .map_err(|e| e.to_string())?;
+            let kind = match kind {
+                RecordingKind::File => "file",
+                RecordingKind::Dictation => "dictation",
+                RecordingKind::Recording => "recording",
+                RecordingKind::Existing => return Err("새 녹음의 출처를 찾지 못했습니다.".into()),
+            };
+            tx.execute(
+                "INSERT INTO recording_context(recording_id,kind) VALUES (?1,?2)",
+                params![info.id, kind],
+            )
+            .map_err(|error| error.to_string())?;
+            tx.commit().map_err(|error| error.to_string())
+        });
         if let Err(error) = result {
-            let _ = fs::remove_file(self.audio.path(&info.id)?);
+            let _ = fs::remove_file(library.path(&info.id)?);
             return Err(error);
         }
         Ok(info)
@@ -171,14 +236,14 @@ impl Store {
         &mut self,
         id: &str,
         engine: &mut dyn Transcriber,
+        choice: &LanguageChoice,
         engine_name: &str,
         model: &str,
     ) -> Result<Vec<Segment>, String> {
         let (info, audio) = self.prepare_transcription(id)?;
-        let segments = engine
-            .transcribe(&audio, Some("ko"))
-            .map_err(|e| e.to_string())?;
-        self.commit_transcription(&info, segments, engine_name, model)
+        let (segments, language) =
+            crate::audio::transcription::transcribe(audio, engine, choice, |_| {})?;
+        self.commit_transcription(&info, segments, engine_name, model, language)
     }
 
     #[cfg(any(
@@ -189,7 +254,10 @@ impl Store {
             not(any(target_os = "android", target_os = "ios"))
         )
     ))]
-    pub fn prepare_transcription(&self, id: &str) -> Result<(RecordingInfo, Vec<f32>), String> {
+    pub fn prepare_transcription(
+        &self,
+        id: &str,
+    ) -> Result<(RecordingInfo, crate::audio::CanonicalReader), String> {
         let info = self.recording(id)?;
         let state: String = self
             .db
@@ -202,7 +270,8 @@ impl Store {
         if state != "pending" {
             return Err("이미 받아쓴 녹음입니다. 기존 수정본을 그대로 사용하세요.".into());
         }
-        Ok((info, self.audio.read_all(id)?))
+        let reader = self.audio.open_recording(id, info.samples)?;
+        Ok((info, reader))
     }
 
     #[cfg(any(
@@ -219,23 +288,17 @@ impl Store {
         segments: Vec<seamone_core::TranscriptSegment>,
         engine: &str,
         model: &str,
+        language: Option<Language>,
     ) -> Result<Vec<Segment>, String> {
-        if segments.len() > 10_000
-            || segments.iter().map(|s| s.text.len()).sum::<usize>()
-                > seamone_core::review::MAX_RECORDING_TEXT_BYTES
-        {
-            return Err("전사문 크기가 허용 범위를 넘었습니다.".into());
-        }
+        crate::audio::transcription::check_size(
+            segments.len(),
+            segments.iter().map(|s| s.text.len()).sum(),
+        )?;
         let mut previous_start = 0;
         let segments = segments
             .into_iter()
             .map(|s| {
-                if s.text.len() > seamone_core::review::MAX_TEXT_BYTES
-                    || s.start_ms > s.end_ms
-                    || s.start_ms < previous_start
-                {
-                    return Err("받아쓰기 엔진이 잘못된 조각을 돌려줬습니다.".into());
-                }
+                crate::audio::transcription::check_segment(&s, previous_start)?;
                 previous_start = s.start_ms;
                 let range = SampleRange::from_millis(s.start_ms, s.end_ms, info.samples)
                     .map_err(|e| e.to_string())?;
@@ -261,6 +324,7 @@ impl Store {
         let mut updated = info.clone();
         updated.engine = engine.into();
         updated.model = model.into();
+        updated.language = language;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -559,19 +623,25 @@ impl Store {
             )
             .map_err(|e| e.to_string())?;
         let current: Segment = decode(&body)?;
-        let (samples, revision): (u64, u64) = tx
+        let (samples, revision, language): (u64, u64, Option<String>) = tx
             .query_row(
-                "SELECT samples,revision FROM recordings WHERE id=?1",
+                "SELECT samples,revision,json_extract(info,'$.language') FROM recordings WHERE id=?1",
                 [&current.recording_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
+            .map_err(|e| e.to_string())?;
+        let language = language
+            .as_deref()
+            .map(Language::parse)
+            .transpose()
             .map_err(|e| e.to_string())?;
         if revision != current.recording_revision {
             return Err("녹음 version이 바뀌었습니다. 다시 불러오세요.".into());
         }
         let next = current.apply(request, samples).map_err(|e| e.to_string())?;
         if next.verified.is_some() {
-            EligibleExample::check(&next, samples, source_matches).map_err(|e| e.to_string())?;
+            EligibleExample::check(&next, samples, source_matches, language.as_ref())
+                .map_err(|e| e.to_string())?;
         }
         if let seamone_core::review::Action::SaveDraft { text }
         | seamone_core::review::Action::CorrectAndConfirm { text } = &request.action
@@ -620,8 +690,13 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(|e| e.to_string())?;
-        EligibleExample::check(&segment, info.samples, self.audio.matches(&info.id, &hash))
-            .map_err(|e| e.to_string())
+        EligibleExample::check(
+            &segment,
+            info.samples,
+            self.audio.matches(&info.id, &hash),
+            info.language.as_ref(),
+        )
+        .map_err(|e| e.to_string())
     }
 
     pub fn next_job(&self) -> Result<Option<EligibleExample>, String> {
@@ -638,7 +713,8 @@ impl Store {
 
             let label_current = segment.revision == revision
                 && segment.recording_revision == info.revision
-                && EligibleExample::check(&segment, info.samples, true).is_ok();
+                && EligibleExample::check(&segment, info.samples, true, info.language.as_ref())
+                    .is_ok();
             if !label_current {
                 self.db.execute("UPDATE training_queue SET status='stale',last_error='검증한 수정본이 바뀌었습니다' WHERE segment_id=?1 AND revision=?2 AND (status IN ('pending','retry') OR lease_until<=unixepoch())",params![id,revision]).map_err(|e| e.to_string())?;
                 continue;

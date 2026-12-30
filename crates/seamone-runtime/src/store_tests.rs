@@ -2,6 +2,7 @@ use crate::{audio::canonical_spec, playback_evidence::mutate_after_playback, sto
 use seamone_asr::FakeTranscriber;
 use seamone_core::error_marks::ErrorMark;
 use seamone_core::review::{Action, LabelSource, Request, SampleRange, Segment, Verdict};
+use seamone_core::speech::{Language, LanguageChoice};
 use std::{fs, io::Cursor, path::PathBuf};
 use uuid::Uuid;
 
@@ -31,7 +32,13 @@ impl Fixture {
         let info = store.import(&self.source).unwrap();
         let mut engine = FakeTranscriber::new().with_texts(vec!["네 안녕하세요".into()]);
         let segments = store
-            .transcribe(&info.id, &mut engine, "test", "fixture-v1")
+            .transcribe(
+                &info.id,
+                &mut engine,
+                &LanguageChoice::Auto,
+                "test",
+                "fixture-v1",
+            )
             .unwrap();
         (store, segments[0].clone())
     }
@@ -74,6 +81,7 @@ fn saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling() 
                 .collect(),
             "test",
             "fixture-v1",
+            Language::parse("ko").ok(),
         )
         .unwrap();
     let checked = mutate_after_playback(
@@ -330,6 +338,175 @@ fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
 }
 
 #[test]
+fn version_four_library_marks_only_transcribed_recordings_korean_and_keeps_korean_setting() {
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    let pending = store.import(&f.source).unwrap();
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         UPDATE recordings SET info=json_remove(info,'$.language'); DELETE FROM settings WHERE key='language'; PRAGMA user_version = 4;",
+    )
+    .unwrap();
+    drop(old);
+
+    let store = f.store();
+    let korean = Language::parse("ko").unwrap();
+    assert_eq!(
+        store.recording(&segment.recording_id).unwrap().language,
+        Some(korean.clone())
+    );
+    assert_eq!(store.recording(&pending.id).unwrap().language, None);
+    assert_eq!(
+        store.chosen_language().unwrap(),
+        Some(LanguageChoice::Fixed(korean))
+    );
+    assert_eq!(f.store().chosen_language(), store.chosen_language());
+}
+
+#[test]
+fn version_five_keeps_originals_and_pending_jobs_without_guessing_recording_details() {
+    use seamone_core::review::{LabelState, RecordingKind};
+
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    store
+        .set_setting(
+            LanguageChoice::SETTING_KEY,
+            LanguageChoice::Auto.setting_value(),
+        )
+        .unwrap();
+    let verified = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let saved = store.recording(&segment.recording_id).unwrap();
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         PRAGMA user_version = 5;",
+    )
+    .unwrap();
+    drop(old);
+
+    let mut store = f.store();
+    let library = store.library(false).unwrap();
+    let summary = &library.summaries[&saved.id];
+    assert_eq!(summary.kind, RecordingKind::Existing);
+    assert_eq!(summary.original, LabelState::Confirmed);
+    assert!(summary.saved_at.is_none() && summary.target_app.is_none());
+    assert!(summary.preview.is_none() && summary.cleanup.is_none());
+    assert!(store.cleanup_label(&saved.id).is_err());
+    assert_eq!(store.chosen_language().unwrap(), Some(LanguageChoice::Auto));
+    assert_eq!(store.recording(&saved.id).unwrap(), saved);
+    assert_eq!(store.segment(&verified.id).unwrap(), verified);
+    assert_eq!(library.pending_training, 1);
+    assert!(store.eligible(&verified.id, verified.revision).is_ok());
+    let imported = store.import(&f.source).unwrap();
+    drop(store);
+    let library = f.store().library(false).unwrap();
+    assert_eq!(library.summaries[&saved.id], *summary);
+    assert_eq!(library.summaries[&imported.id].kind, RecordingKind::File);
+    assert!(library.summaries[&imported.id].saved_at.is_some());
+    assert_eq!(library.pending_training, 1);
+}
+
+#[test]
+fn automatic_language_is_detected_once_and_stored_while_fixed_language_skips_detection() {
+    let f = Fixture::new();
+    let mut store = f.store();
+    assert_eq!(store.chosen_language().unwrap(), None);
+    let english = Language::parse("en").unwrap();
+
+    let detected = store.import(&f.source).unwrap();
+    let mut engine = FakeTranscriber::new().with_detected_language(Some("en"));
+    let segments = store
+        .transcribe(
+            &detected.id,
+            &mut engine,
+            &LanguageChoice::Auto,
+            "test",
+            "auto",
+        )
+        .unwrap();
+    assert_ne!(segments, Vec::<Segment>::new());
+    assert_eq!(
+        store.recording(&detected.id).unwrap().language,
+        Some(english.clone())
+    );
+
+    let silent = store.import(&f.source).unwrap();
+    let mut quiet = FakeTranscriber::new().with_detected_language(None);
+    let segments = store
+        .transcribe(
+            &silent.id,
+            &mut quiet,
+            &LanguageChoice::Auto,
+            "test",
+            "quiet",
+        )
+        .unwrap();
+    assert_eq!(segments, Vec::<Segment>::new());
+    assert_eq!(store.recording(&silent.id).unwrap().language, None);
+    assert!(store.prepare_transcription(&silent.id).is_err());
+
+    let fixed = store.import(&f.source).unwrap();
+    let mut korean_detector = FakeTranscriber::new();
+    store
+        .transcribe(
+            &fixed.id,
+            &mut korean_detector,
+            &LanguageChoice::Fixed(english.clone()),
+            "test",
+            "fixed",
+        )
+        .unwrap();
+    assert_eq!(store.recording(&fixed.id).unwrap().language, Some(english));
+}
+
+#[test]
+fn training_eligibility_carries_the_recording_language_and_rejects_an_unknown_one() {
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    let checked = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        store
+            .eligible(&checked.id, checked.revision)
+            .unwrap()
+            .language()
+            .code(),
+        "ko"
+    );
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch("UPDATE recordings SET info=json_remove(info,'$.language')")
+        .unwrap();
+    drop(old);
+
+    let store = f.store();
+    let error = store.eligible(&checked.id, checked.revision).unwrap_err();
+    assert!(error.contains("언어"), "{error}");
+    assert!(store.next_job().unwrap().is_none());
+}
+
+#[test]
 fn reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing() {
     let f = Fixture::new();
     let (mut store, segment) = f.transcribed();
@@ -343,8 +520,11 @@ fn reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing(
     let marked = store.segment(&segment.id).unwrap();
     drop(store);
     let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
-    old.execute_batch("DROP TABLE error_mark_batches; PRAGMA user_version = 3;")
-        .unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+        DROP TABLE error_mark_batches; PRAGMA user_version = 3;",
+    )
+    .unwrap();
     drop(old);
 
     let store = f.store();
@@ -378,7 +558,8 @@ fn mark_migration_preserves_verified_data_and_rejects_stale_or_invalid_inputs() 
     drop(store);
     let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
     old.execute_batch(
-        "DROP TABLE error_mark_batches; DROP TABLE error_marks; PRAGMA user_version = 2;",
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         DROP TABLE error_mark_batches; DROP TABLE error_marks; PRAGMA user_version = 2;",
     )
     .unwrap();
     drop(old);
@@ -1140,6 +1321,106 @@ fn concurrent_updates_and_replayed_events_use_durable_cas() {
 }
 
 #[test]
+fn a_retry_after_reopening_preserves_other_drafts_and_the_pending_wav() {
+    let fixture = Fixture::new();
+    let (store, first) = fixture.transcribed();
+    let service = crate::LibraryService::new(store);
+    let draft = service
+        .review(
+            &request(
+                &first,
+                Action::SaveDraft {
+                    text: "첫 회의 수정 초안".into(),
+                },
+            ),
+            None,
+        )
+        .unwrap();
+    drop(service);
+
+    let mut store = fixture.store();
+    let second = store.import(&fixture.source).unwrap();
+    assert_ne!(second.id, first.recording_id);
+    let path = store.audio.existing_path(&second.id).unwrap();
+    let original = crate::audio::digest(&path).unwrap();
+    let mut missing = FakeTranscriber::new().with_unavailable_model("시험 모델 누락");
+    let error = store
+        .transcribe(
+            &second.id,
+            &mut missing,
+            &LanguageChoice::Auto,
+            "test",
+            "missing",
+        )
+        .unwrap_err();
+    assert!(error.contains("시험 모델 누락"), "{error}");
+    drop(store);
+
+    let mut reopened = fixture.store();
+    assert_eq!(reopened.recording(&second.id).unwrap(), second);
+    assert_eq!(
+        reopened.segments(&second.id).unwrap(),
+        Vec::<Segment>::new()
+    );
+    assert_eq!(reopened.segment(&first.id).unwrap(), draft);
+    let mut ready = FakeTranscriber::new().with_texts(vec!["둘째 회의".into()]);
+    let result = reopened
+        .transcribe(
+            &second.id,
+            &mut ready,
+            &LanguageChoice::Auto,
+            "test",
+            "ready",
+        )
+        .unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].text, "둘째 회의");
+    drop(reopened);
+
+    let saved = fixture.store();
+    assert_eq!(crate::audio::digest(&path).unwrap(), original);
+    assert_eq!(saved.segments(&second.id).unwrap(), result);
+    assert!(saved.prepare_transcription(&second.id).is_err());
+    assert!(saved.prepare_transcription(&first.recording_id).is_err());
+    assert_eq!(saved.segment(&first.id).unwrap(), draft);
+    assert_eq!(draft.machine_text, first.machine_text);
+    assert_eq!(draft.text, "첫 회의 수정 초안");
+    assert!(draft.verified.is_none());
+    assert!(result[0].verified.is_none());
+    let page = saved.library(true).unwrap();
+    assert_eq!(page.recordings.len(), 2);
+    assert_eq!(page.pending_training, 0);
+    assert!(saved.eligible(&draft.id, draft.revision).is_err());
+    assert!(saved.eligible(&result[0].id, result[0].revision).is_err());
+    let service = crate::LibraryService::new(saved);
+    let accept = request(
+        &result[0],
+        Action::Judge {
+            verdict: Verdict::Yes,
+        },
+    );
+    assert!(service.review(&accept, None).is_err());
+    let playback = service.playback(&result[0].id, result[0].revision).unwrap();
+    assert!(service.review(&accept, Some(&playback.session)).is_err());
+    assert_eq!(
+        service
+            .store()
+            .unwrap()
+            .library(true)
+            .unwrap()
+            .pending_training,
+        0
+    );
+    service.listening.finish(&playback.session).unwrap();
+    let confirmed = service.review(&accept, Some(&playback.session)).unwrap();
+    drop(service);
+    let reopened = fixture.store();
+    assert_eq!(reopened.library(true).unwrap().pending_training, 1);
+    assert!(reopened.eligible(&confirmed.id, confirmed.revision).is_ok());
+    assert!(reopened.eligible(&draft.id, draft.revision).is_err());
+}
+
+#[test]
 fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
     let f = Fixture::new();
     let mut first = f.store();
@@ -1148,7 +1429,13 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
     let (started_first, _) = first.prepare_transcription(&info.id).unwrap();
     let (started_second, _) = second.prepare_transcription(&info.id).unwrap();
     first
-        .commit_transcription(&started_first, Vec::new(), "test", "silent")
+        .commit_transcription(
+            &started_first,
+            Vec::new(),
+            "test",
+            "silent",
+            Language::parse("ko").ok(),
+        )
         .unwrap();
     assert!(
         second
@@ -1156,7 +1443,8 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
                 &started_second,
                 vec![seamone_core::TranscriptSegment::new(0, 100, "중복")],
                 "test",
-                "duplicate"
+                "duplicate",
+                Language::parse("ko").ok()
             )
             .is_err()
     );
@@ -1171,11 +1459,18 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
             vec![seamone_core::TranscriptSegment::new(0, 100, "한 번만")],
             "test",
             "fixture",
+            Language::parse("ko").ok(),
         )
         .unwrap();
     assert!(
         second
-            .commit_transcription(&two, Vec::new(), "test", "duplicate")
+            .commit_transcription(
+                &two,
+                Vec::new(),
+                "test",
+                "duplicate",
+                Language::parse("ko").ok()
+            )
             .is_err()
     );
     assert_eq!(first.segments(&info.id).unwrap().len(), 1);
@@ -1405,6 +1700,8 @@ fn real_desktop_path() {
     let state = LibraryService::new(store);
     inference::select(&state, &model).unwrap();
     let segments = inference::transcribe(&state, &info.id).unwrap();
+    let language = state.store().unwrap().recording(&info.id).unwrap().language;
+    assert_eq!(language.as_ref().map(Language::code), Some("ko"));
     assert_ne!(segments, Vec::<Segment>::new());
     assert!(segments.iter().all(|s| !s.machine_text.trim().is_empty()));
     let s = segments

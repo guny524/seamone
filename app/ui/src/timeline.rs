@@ -27,10 +27,24 @@ pub fn ReviewTimeline(
             let mut visible = lines
                 .iter()
                 .filter(|line| overlaps(line.range, range))
+                .filter(|line| quick.is_current_line(line))
                 .cloned()
                 .collect::<Vec<_>>();
             visible.sort_by_key(|line| line.range.start);
             visible
+        })
+    });
+    let rows = Memo::new(move |_| visible_rows(lines.get(), range));
+    let ranges = Memo::new(move |_| {
+        marks.with(|marks| {
+            marks
+                .iter()
+                .filter(|mark| overlaps(mark.range, range))
+                .filter(|mark| {
+                    quick.is_current_recording(&mark.recording_id, mark.recording_revision)
+                })
+                .map(|mark| mark.range)
+                .collect::<Vec<_>>()
         })
     });
     view! {
@@ -38,7 +52,7 @@ pub fn ReviewTimeline(
             data-start=range.start data-end=range.end>
             <TimeRuler range/>
             <RecordingSpectrum wav range empty="원본 음성을 읽는 중입니다."/>
-            <AlignedTranscript lines range cursor highlight=!searching/>
+            <AlignedTranscript rows range cursor highlight=!searching/>
             {move || searching.then(|| quick.narrowing.with(|search| search.as_ref().map(|search| {
                 let retained = search.retained();
                 let active_depth = search.depth();
@@ -67,11 +81,8 @@ pub fn ReviewTimeline(
                     }
                 }).collect_view()
             }))).flatten()}
-            <Show when=move || !searching && marks.with(|marks| marks.iter().any(|mark| overlaps(mark.range, range)))>
-                <div class="timeline-depth" aria-label="저장한 오류 구간">
-                    {move || marks.with(|marks| marks.iter().filter(|mark| overlaps(mark.range, range))
-                        .map(|mark| bar(range, mark.range, "retained", "저장한 오류")).collect_view())}
-                </div>
+            <Show when=move || !searching>
+                <SavedMarks range ranges/>
             </Show>
             <Playhead range cursor/>
         </div>
@@ -86,35 +97,78 @@ pub fn ReviewTimeline(
     }
 }
 
+fn correction_rows(selected: &Segment, segments: &[Segment]) -> Vec<Vec<Segment>> {
+    let mut lines = vec![selected.clone()];
+    lines.extend(
+        segments
+            .iter()
+            .filter(|line| {
+                line.id != selected.id
+                    && line.recording_id == selected.recording_id
+                    && line.recording_revision == selected.recording_revision
+                    && overlaps(line.range, selected.range)
+            })
+            .cloned(),
+    );
+    lines[1..].sort_by_key(|line| line.range.start);
+    visible_rows(lines, selected.range)
+}
+
+fn visible_rows(lines: Vec<Segment>, range: SampleRange) -> Vec<Vec<Segment>> {
+    let mut rows: Vec<Vec<Segment>> = Vec::new();
+    for line in lines {
+        if line
+            .display_timing()
+            .is_some_and(|timing| !timing.iter().any(|span| overlaps(span.range, range)))
+        {
+            continue;
+        }
+        if let Some(row) = rows.iter_mut().find(|row| {
+            row.last()
+                .is_some_and(|last| last.range.end <= line.range.start)
+        }) {
+            row.push(line);
+        } else {
+            rows.push(vec![line]);
+        }
+    }
+    rows
+}
+
 #[component]
 pub(crate) fn CorrectionTimeline(
-    range: SampleRange,
-    revision: u64,
-    marks: RwSignal<Vec<ErrorMark>>,
+    selected: Segment,
+    segments: RwSignal<Vec<Segment>>,
+    ranges: Memo<Vec<SampleRange>>,
     wav: Signal<Option<Result<String, String>>>,
     cursor: Signal<Option<u64>>,
 ) -> impl IntoView {
-    let ranges = Memo::new(move |_| {
-        marks.with(|marks| {
-            marks
-                .iter()
-                .filter(|mark| mark.recording_revision == revision && overlaps(mark.range, range))
-                .map(|mark| mark.range)
-                .collect::<Vec<_>>()
-        })
-    });
+    let range = selected.range;
+    let selected_id = selected.id.clone();
+    let rows = Memo::new(move |_| segments.with(|all| correction_rows(&selected, all)));
     view! {
+        <Show when=move || rows.with(|rows| rows.len() > 1)>
+            <p class="editor-help">"첫 줄이 교정할 전사입니다. 아래 줄은 같은 시간대의 다른 전사입니다."</p>
+        </Show>
         <div class="sample-timeline correction-timeline" data-start=range.start data-end=range.end>
             <TimeRuler range/>
-            <RecordingSpectrum wav range empty="구간을 재생하면 스펙토그램이 표시됩니다."/>
-            <Show when=move || !ranges.with(Vec::is_empty)>
-                <div class="timeline-depth" aria-label="저장한 오류 구간">
-                    {move || ranges.get().into_iter()
-                        .map(|span| bar(range, span, "retained", "저장한 오류")).collect_view()}
-                </div>
-            </Show>
+            <RecordingSpectrum wav range empty="구간을 재생하면 스펙트로그램이 표시됩니다."/>
+            <AlignedTranscript rows range cursor highlight=true selected_id/>
+            <SavedMarks range ranges/>
             <Playhead range cursor/>
         </div>
+    }
+}
+
+#[component]
+fn SavedMarks(range: SampleRange, ranges: Memo<Vec<SampleRange>>) -> impl IntoView {
+    view! {
+        <Show when=move || !ranges.with(Vec::is_empty)>
+            <div class="timeline-depth" aria-label="저장한 오류 구간">
+                {move || ranges.get().into_iter()
+                    .map(|span| bar(range, span, "retained", "저장한 오류")).collect_view()}
+            </div>
+        </Show>
     }
 }
 
@@ -137,59 +191,53 @@ fn TimeRuler(range: SampleRange) -> impl IntoView {
 fn Playhead(range: SampleRange, cursor: Signal<Option<u64>>) -> impl IntoView {
     move || {
         cursor.get().map(|at| {
-        view! { <div class="timeline-playhead" data-sample=at style=format!("left:{}%", percentage(range, at)) aria-hidden="true"/> }
-    })
+            let position = format!("--playhead-position:{}%", percentage(range, at));
+            view! { <div class="timeline-playhead" data-sample=at style=position aria-hidden="true"/> }
+        })
     }
 }
 
 #[component]
 fn AlignedTranscript(
-    lines: Memo<Vec<Segment>>,
+    rows: Memo<Vec<Vec<Segment>>>,
     range: SampleRange,
     cursor: Signal<Option<u64>>,
     highlight: bool,
+    #[prop(optional)] selected_id: Option<String>,
 ) -> impl IntoView {
-    let rows = Memo::new(move |_| {
-        let mut rows: Vec<Vec<Segment>> = Vec::new();
-        for line in lines.get() {
-            if let Some(row) = rows.iter_mut().find(|row| {
-                row.last()
-                    .is_some_and(|last| last.range.end <= line.range.start)
-            }) {
-                row.push(line);
-            } else {
-                rows.push(vec![line]);
-            }
-        }
-        rows
-    });
     view! {
-        <div class="timeline-transcript" aria-label="원본 시각에 맞춘 전사">
+        <div class="timeline-transcript" role="group" aria-label="원본 시각에 맞춘 전사">
             <For each=move || rows.get()
                 key={|row| row.iter().map(|line| (line.id.clone(), line.revision)).collect::<Vec<_>>()}
-                children=move |row| view! {
-                    <div class="timeline-line">
-                        {row.into_iter().flat_map(|line| {
-                            let fallback = line.display_timing().is_none();
-                            let spans = line.display_timing().map_or_else(
-                                || vec![TimedText { range: line.range, text: line.text.clone() }],
-                                <[TimedText]>::to_vec,
-                            );
-                            spans.into_iter().filter(move |span| overlaps(span.range, range)).map(move |span| {
-                                let label = format!("{} · {}{}", span.text, range_label(span.range),
-                                    if fallback { " · 전사 줄 시간" } else { "" });
-                                view! {
-                                    <span class=if fallback { "timeline-text line-time" } else { "timeline-text token-time" }
-                                        class:active-token=move || highlight && cursor.get().is_some_and(|at|
-                                            at >= span.range.start && at < span.range.end)
-                                        data-start=span.range.start data-end=span.range.end
-                                        style=span_style(range, span.range) title=label.clone() aria-label=label>{span.text}</span>
-                                }
-                            })
-                        }).collect_view()}
-                    </div>
+                children=move |row| {
+                    let label = selected_id.as_ref().map(|id| {
+                        if row.iter().any(|line| line.id == *id) { "교정할 전사" } else { "같은 시간대의 전사" }
+                    });
+                    let words = row.into_iter().flat_map(|line| {
+                        let timing = line.display_timing();
+                        let fallback = timing.is_none();
+                        let spans = timing.map_or_else(
+                            || vec![TimedText { range: line.range, text: line.text.clone() }],
+                            <[TimedText]>::to_vec,
+                        );
+                        spans.into_iter().filter(move |span| overlaps(span.range, range)).map(move |span| {
+                            let description = format!("{} · {}{}", span.text, range_label(span.range),
+                                if fallback { " · 전사 줄 시간" } else { "" });
+                            view! {
+                                <span class=if fallback { "timeline-text line-time" } else { "timeline-text token-time" }
+                                    class:active-token=move || highlight && cursor.get().is_some_and(|at|
+                                        (range.start..range.end).contains(&at) &&
+                                        (span.range.start..span.range.end).contains(&at))
+                                    data-start=span.range.start data-end=span.range.end
+                                    style=span_style(range, span.range) title=description.clone() aria-label=description>{span.text}</span>
+                            }
+                        })
+                    }).collect_view();
+                    view! {
+                        <div class="timeline-line" role=label.map(|_| "group") aria-label=label>{words}</div>
+                    }
                 }/>
-            <Show when=move || lines.with(Vec::is_empty)>
+            <Show when=move || rows.with(Vec::is_empty)>
                 <p>"이 범위에 전사문이 없습니다."</p>
             </Show>
         </div>

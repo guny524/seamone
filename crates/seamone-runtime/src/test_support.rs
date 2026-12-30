@@ -4,11 +4,15 @@ use crate::{LibraryService, audio::canonical_spec};
 use seamone_core::review::Segment;
 use std::path::Path;
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+use std::sync::{Arc, atomic::AtomicBool};
+
 /// # Errors
 /// 보관함 생성과 DB 초기화가 실패하면 오류를 돌려준다
 pub fn open(root: &Path) -> Result<LibraryService, String> {
     let service = LibraryService {
         listening: crate::playback_evidence::Playbacks::fake(),
+        inserter: crate::insert::Inserter::Fake,
         ..LibraryService::open(root)?
     };
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -17,6 +21,22 @@ pub fn open(root: &Path) -> Result<LibraryService, String> {
         ..service
     };
     Ok(service)
+}
+
+/// 가짜 입력 장치에 음성을 보내는 시점과 녹음 저장 실패를 별도로 제어한다.
+///
+/// # Errors
+/// 보관함 생성과 DB 초기화가 실패하면 오류를 돌려준다.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub fn controlled_input(
+    root: &Path,
+    ready: Arc<AtomicBool>,
+    refuse_save: Arc<AtomicBool>,
+) -> Result<LibraryService, String> {
+    Ok(LibraryService {
+        recorder: crate::capture::Recorder::controlled(ready, refuse_save),
+        ..open(root)?
+    })
 }
 
 /// # Errors
@@ -31,9 +51,13 @@ pub fn transcribed(root: &Path) -> Result<(LibraryService, Segment), String> {
     wav.finalize().map_err(|e| e.to_string())?;
     let info = service.import_path(&source, || true)?;
     let mut engine = seamone_asr::FakeTranscriber::new().with_texts(vec!["네 안녕하세요".into()]);
-    let segments = service
-        .store()?
-        .transcribe(&info.id, &mut engine, "test", "fixture-v1")?;
+    let segments = service.store()?.transcribe(
+        &info.id,
+        &mut engine,
+        &seamone_core::speech::LanguageChoice::Auto,
+        "test",
+        "fixture-v1",
+    )?;
     Ok((
         service,
         segments

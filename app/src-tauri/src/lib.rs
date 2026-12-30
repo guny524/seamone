@@ -1,5 +1,9 @@
 mod commands;
+#[cfg(native_capture)]
+mod dictation;
 mod ipc;
+#[cfg(desktop)]
+mod model_download;
 
 use ipc::register_commands;
 use seamone_runtime::LibraryService;
@@ -17,6 +21,10 @@ pub fn run() {
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             app.manage(LibraryService::open(&root).map_err(std::io::Error::other)?);
+            #[cfg(desktop)]
+            app.manage(model_download::open(app.handle(), root.join("models")));
+            #[cfg(native_capture)]
+            dictation::install(app.handle())?;
             Ok(())
         });
     #[cfg(mobile)]
@@ -56,7 +64,12 @@ fn app_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: tauri::RunEven
             label,
             event: WindowEvent::Destroyed,
             ..
-        } if label == "main" => recorder.close(),
+        } if label == "main" => {
+            recorder.close();
+            if let Some(status) = app.get_webview_window(dictation::STATUS_WINDOW) {
+                let _ = status.destroy();
+            }
+        }
         RunEvent::ExitRequested { .. } | RunEvent::Exit => recorder.close(),
         _ => {}
     }
@@ -80,10 +93,16 @@ mod tests {
         use serde_json::Value;
         use std::collections::BTreeSet;
 
-        fn check(document: &str, id: &str, commands: &[&str], platforms: Option<&[&str]>) {
+        fn check(
+            document: &str,
+            id: &str,
+            window: &str,
+            commands: &[&str],
+            platforms: Option<&[&str]>,
+        ) {
             let cap: Value = serde_json::from_str(document).unwrap();
             assert_eq!(cap["identifier"], id);
-            assert_eq!(cap["windows"], serde_json::json!(["main"]));
+            assert_eq!(cap["windows"], serde_json::json!([window]));
             assert!(cap["webviews"].is_null() && cap["remote"].is_null());
             assert!(cap["local"].as_bool().unwrap_or(true));
 
@@ -104,11 +123,21 @@ mod tests {
         macro_rules! check_grants {
             (shared { $($_variant:ident => $shared:ident: $args:ty, $reply:ty;)* }
              desktop_capture { $($_capture_variant:ident => $capture:ident: $capture_args:ty, $capture_reply:ty;)* }) => {{
-                check(include_str!("../capabilities/default.json"), "default", &[$(stringify!($shared),)*], None);
+                check(include_str!("../capabilities/default.json"), "default", "main", &[$(stringify!($shared),)*], None);
                 check(
                     include_str!("../capabilities/capture.json"),
                     "capture",
-                    &[$(stringify!($capture)),*],
+                    "main",
+                    &[$(stringify!($capture)),*].into_iter()
+                        .filter(|name| !crate::commands::STATUS_ONLY_COMMANDS.contains(name))
+                        .collect::<Vec<_>>(),
+                    Some(&["linux", "macOS", "windows"]),
+                );
+                check(
+                    include_str!("../capabilities/status.json"),
+                    "status",
+                    "status",
+                    &crate::commands::STATUS_WINDOW_COMMANDS,
                     Some(&["linux", "macOS", "windows"]),
                 );
             }};
@@ -118,7 +147,7 @@ mod tests {
             serde_json::from_value(config["app"]["security"]["capabilities"].clone()).unwrap();
         assert_eq!(
             selected,
-            BTreeSet::from(["default".into(), "capture".into()])
+            BTreeSet::from(["default".into(), "capture".into(), "status".into()])
         );
         seamone_core::with_ipc_commands!(check_grants);
     }
@@ -263,15 +292,20 @@ mod tests {
         commands
     }
 
-    #[test]
-    fn registered_commands_reject_malformed_arguments() {
-        use seamone_core::{
-            ipc::{TypedCommand, command},
-            playback::State,
-        };
+    fn malformed_arguments() -> Vec<(&'static str, serde_json::Value)> {
+        use seamone_core::ipc::{TypedCommand, command};
         use serde_json::json;
 
-        let cases = [
+        vec![
+            (
+                command::GetTranscriptionProgress::NAME,
+                json!({"recordingId":"r","offset":-1}),
+            ),
+            (command::GetCleanupLabel::NAME, json!({"recordingId":false})),
+            (
+                command::SaveCleanup::NAME,
+                json!({"recording_id":"r","confirm":true}),
+            ),
             (
                 command::GetPlayback::NAME,
                 json!({"segment_id":"segment","revision":1}),
@@ -294,6 +328,10 @@ mod tests {
             ),
             (command::TranscribeRecording::NAME, json!({"recordingId":1})),
             (
+                command::ControlModelDownload::NAME,
+                json!({"action":"resume"}),
+            ),
+            (
                 command::GetErrorMarks::NAME,
                 json!({"recordingId":"recording","offset":"0"}),
             ),
@@ -310,15 +348,53 @@ mod tests {
                 json!({"recording_id":"recording"}),
             ),
             (command::CopySavedText::NAME, json!(["recording"])),
+            (
+                command::CopyDictationText::NAME,
+                json!({"recordingId":"r","part":"inserted","text":"foreign"}),
+            ),
             (command::SaveTextFile::NAME, json!({"recordingId":1})),
             (command::SaveReview::NAME, json!({"proof":null})),
+            (
+                command::SetLanguage::NAME,
+                json!({"choice":{"kind":"fixed","language":"korean"}}),
+            ),
+            (command::SetSetup::NAME, json!({"step":"finished"})),
+            #[cfg(native_capture)]
+            (
+                command::SetDictationOptions::NAME,
+                json!({"verbatim":true,"collect_edits":"true"}),
+            ),
+            #[cfg(native_capture)]
+            (
+                command::PauseRecording::NAME,
+                json!({"sessionId":"old","paused":"true"}),
+            ),
             #[cfg(native_capture)]
             (
                 command::FinishRecording::NAME,
                 json!({"sessionId":"session","save":"true"}),
             ),
-        ];
-        let mut tested = cases.each_ref().map(|(name, _)| *name);
+            #[cfg(native_capture)]
+            (command::OpenSettings::NAME, json!({"permission":"camera"})),
+            #[cfg(native_capture)]
+            (
+                command::ResolveDictation::NAME,
+                json!({"token":1, "save":"yes"}),
+            ),
+            #[cfg(native_capture)]
+            (
+                command::OpenDictation::NAME,
+                json!({"token":1,"path":"/fake"}),
+            ),
+        ]
+    }
+
+    #[test]
+    fn registered_commands_reject_malformed_arguments() {
+        use seamone_core::{ipc::command, playback::State};
+        use serde_json::json;
+        let cases = malformed_arguments();
+        let mut tested: Vec<_> = cases.iter().map(|(name, _)| *name).collect();
         tested.sort_unstable();
         assert_eq!(
             tested.as_slice(),
@@ -394,21 +470,26 @@ mod tests {
         assert_eq!(service.library().unwrap().recordings, vec![saved]);
     }
 
-    #[test]
-    fn registered_commands_reject_other_windows_before_accessing_library_or_devices() {
+    fn window_cases() -> Vec<(&'static str, serde_json::Value)> {
         use serde_json::json;
-        let (_folder, app) = app_fixture();
-        let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
-            .build()
-            .unwrap();
-        let cases = [
+        vec![
             ("get_app_info", json!({})),
             ("get_library", json!({})),
+            ("get_cleanup_label", json!({"recordingId":"missing"})),
+            (
+                "save_cleanup",
+                json!({"recording_id":"missing","recording_revision":1,"sources":[],"expected_revision":0,"edited":"초안","confirm":false}),
+            ),
             ("get_segments", json!({"recordingId":"missing","offset":0})),
+            (
+                "get_transcription_progress",
+                json!({"recordingId":"missing","offset":0}),
+            ),
             ("import_audio", json!({})),
             ("get_capture_status", json!({})),
             ("transcribe_recording", json!({"recordingId":"missing"})),
-            ("select_model", json!({})),
+            ("get_model_download", json!({})),
+            ("control_model_download", json!({"action":"start"})),
             ("get_playback", json!({"segmentId":"missing","revision":1})),
             (
                 "get_recording_playback",
@@ -440,34 +521,325 @@ mod tests {
                 json!({"request":{"event_id":"event","segment_id":"missing","expected_revision":1,"action":{"kind":"judge","verdict":"no"}},"proof":null}),
             ),
             ("dismiss_info", json!({})),
+            ("get_language", json!({})),
+            ("set_language", json!({"choice":{"kind":"auto"}})),
+            ("get_setup", json!({})),
+            ("set_setup", json!({"step":"model"})),
             ("export_text", json!({"recordingId":"missing"})),
             ("copy_saved_text", json!({"recordingId":"missing"})),
+            (
+                "copy_dictation_text",
+                json!({"recordingId":"missing","part":"original"}),
+            ),
             ("save_text_file", json!({"recordingId":"missing"})),
             #[cfg(native_capture)]
+            ("get_dictation", json!({})),
+            #[cfg(native_capture)]
+            ("get_dictation_options", json!({})),
+            #[cfg(native_capture)]
+            (
+                "set_dictation_options",
+                json!({"verbatim":true,"collect_edits":false}),
+            ),
+            #[cfg(native_capture)]
+            ("copy_dictation", json!({})),
+            #[cfg(native_capture)]
+            ("close_dictation", json!({})),
+            #[cfg(native_capture)]
+            ("resolve_dictation", json!({"token":1,"save":true})),
+            #[cfg(native_capture)]
+            ("open_dictation", json!({"token":1})),
+            #[cfg(native_capture)]
+            ("open_settings", json!({"permission":"accessibility"})),
+            #[cfg(native_capture)]
+            ("get_permissions", json!({})),
+            #[cfg(native_capture)]
             ("start_recording", json!({})),
+            #[cfg(native_capture)]
+            (
+                "pause_recording",
+                json!({"sessionId":"missing","paused":true}),
+            ),
             #[cfg(native_capture)]
             (
                 "finish_recording",
                 json!({"sessionId":"missing","save":true}),
             ),
-        ];
+        ]
+    }
+
+    #[test]
+    fn registered_commands_reject_other_windows_before_accessing_library_or_devices() {
+        let (_folder, app) = app_fixture();
+        let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let cases = window_cases();
         #[cfg(native_capture)]
         {
-            let mut tested = cases.each_ref().map(|(name, _)| *name);
+            let mut tested: Vec<_> = cases.iter().map(|(name, _)| *name).collect();
             tested.sort_unstable();
             let mut registered = seamone_core::ipc::COMMAND_NAMES.to_vec();
             registered.sort_unstable();
             assert_eq!(tested.as_slice(), registered.as_slice());
         }
+        let status = WebviewWindowBuilder::new(&app, "status", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let rejected = |result: &Result<serde_json::Value, serde_json::Value>| {
+            result
+                .as_ref()
+                .err()
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|message| message.contains("이 창"))
+        };
         for (command, args) in cases {
-            let error = invoke(&other, command, args).unwrap_err();
-            assert!(
-                error
-                    .as_str()
-                    .is_some_and(|message| message.contains("이 창")),
-                "{command}: {error}"
+            let error = invoke(&other, command, args.clone());
+            assert!(rejected(&error), "{command}: {error:?}");
+            let from_status = invoke(&status, command, args);
+            assert_eq!(
+                rejected(&from_status),
+                !crate::commands::STATUS_WINDOW_COMMANDS.contains(&command),
+                "status window {command}: {from_status:?}"
             );
         }
+    }
+
+    #[cfg(native_capture)]
+    #[test]
+    fn status_window_reads_the_dictation_phase_and_language() {
+        use serde_json::json;
+
+        let (_folder, app) = app_fixture();
+        let status = WebviewWindowBuilder::new(&app, "status", WebviewUrl::default())
+            .build()
+            .unwrap();
+        assert_eq!(
+            invoke(&status, "get_dictation", json!({})).unwrap_err(),
+            "받아쓰기 단축키를 준비하지 못했습니다."
+        );
+        app.manage(crate::dictation::Dictation::new());
+        assert_eq!(
+            invoke(&status, "get_dictation", json!({})).unwrap(),
+            json!({"phase":"idle"})
+        );
+        assert_eq!(
+            invoke(&status, "copy_dictation", json!({})).unwrap_err(),
+            "복사할 받아쓰기가 없습니다."
+        );
+        assert_eq!(
+            invoke(&status, "get_language", json!({})).unwrap(),
+            json!(null)
+        );
+    }
+
+    #[test]
+    fn setup_ipc_resumes_only_after_language_save_and_rejects_unknown_steps() {
+        use serde_json::json;
+
+        let (_folder, app) = app_fixture();
+        let main = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let step = || invoke(&main, "get_setup", json!({})).unwrap();
+        assert_eq!(step(), json!("language"));
+        invoke(&main, "set_setup", json!({"step":"model"})).unwrap();
+        assert_eq!(step(), json!("language"));
+        invoke(&main, "set_language", json!({"choice":{"kind":"auto"}})).unwrap();
+        assert_eq!(step(), json!("model"));
+        for next in ["permissions", "practice", "done"] {
+            invoke(&main, "set_setup", json!({"step":next})).unwrap();
+            assert_eq!(step(), json!(next));
+        }
+        assert!(invoke(&main, "set_setup", json!({"step":"unknown"})).is_err());
+        assert_eq!(step(), json!("done"));
+    }
+
+    #[cfg(native_capture)]
+    #[test]
+    fn only_the_status_window_can_claim_one_pending_keyboard_save() {
+        use crate::dictation::{Dictation, Effect};
+        use seamone_core::{
+            capture::Status,
+            dictation::{Key, Phase},
+            model::Download,
+        };
+        use serde_json::json;
+        use std::{
+            sync::{
+                Arc,
+                atomic::{AtomicBool, Ordering},
+            },
+            time::{Duration, Instant},
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let refuse = Arc::new(AtomicBool::new(true));
+        let service = seamone_runtime::test_support::controlled_input(
+            folder.path(),
+            Arc::new(AtomicBool::new(true)),
+            Arc::clone(&refuse),
+        )
+        .unwrap();
+        let app = register_commands(mock_builder())
+            .manage(service)
+            .manage(Dictation::new())
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let make_window = |name| {
+            WebviewWindowBuilder::new(&app, name, WebviewUrl::default())
+                .build()
+                .unwrap()
+        };
+        let status = make_window("status");
+        let main = make_window("main");
+        let service = app.state::<seamone_runtime::LibraryService>();
+        let dictation = app.state::<Dictation>();
+        assert_eq!(
+            dictation.key(&service, Key::Pressed, 0, &Download::Ready),
+            Effect::Listen
+        );
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !matches!(service.dictation_status(), Status::Recording { .. }) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let Effect::Finish {
+            session_id,
+            save: true,
+        } = dictation.key(&service, Key::Released, 1_000, &Download::Ready)
+        else {
+            panic!("keyboard release must stop recording")
+        };
+        dictation.finish(&service, &session_id, true);
+        let Phase::SavePending { token, .. } = dictation.phase(&service) else {
+            panic!("save failure must retain a request")
+        };
+        assert_eq!(
+            invoke(&main, "get_capture_status", json!({})).unwrap(),
+            json!({"state":"idle"})
+        );
+        for save in [true, false] {
+            assert!(
+                invoke(
+                    &main,
+                    "finish_recording",
+                    json!({"sessionId":session_id,"save":save})
+                )
+                .is_err()
+            );
+        }
+        let reply = json!({"token":token,"save":true});
+        assert!(
+            invoke(&main, "resolve_dictation", reply.clone())
+                .unwrap_err()
+                .as_str()
+                .unwrap()
+                .contains("이 창")
+        );
+        for invalid in [
+            json!({"token":token+1,"save":true}),
+            json!({"token":token,"save":false,"sessionId":session_id}),
+            json!({"token":token}),
+        ] {
+            assert!(invoke(&status, "resolve_dictation", invalid).is_err());
+        }
+        refuse.store(false, Ordering::Release);
+        invoke(&status, "resolve_dictation", reply.clone()).unwrap();
+        assert!(invoke(&status, "resolve_dictation", reply).is_err());
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while dictation.phase(&service).busy() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        verify_open_result(&main, &status, &service, &dictation);
+    }
+
+    #[cfg(native_capture)]
+    fn verify_cleanup_access(
+        main: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        status: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        service: &seamone_runtime::LibraryService,
+        recording: &seamone_core::review::RecordingInfo,
+    ) {
+        use seamone_core::{dictation::Source, ipc::command};
+        use serde_json::json;
+        let args = json!({"recordingId":recording.id});
+        let saved = typed_reply::<command::GetCleanupLabel>(main, args.clone());
+        assert!(saved.transcript.is_some());
+        let segments = service.segments(&recording.id, 0).unwrap().segments;
+        let sources = segments.iter().map(Source::from).collect::<Vec<_>>();
+        let mut write = json!({"recording_id":recording.id,"recording_revision":recording.revision,
+            "sources":sources,"expected_revision":0,"edited":"정리본 초안","confirm":false});
+        for (method, request) in [
+            ("get_cleanup_label", args),
+            ("save_cleanup", write.clone()),
+            (
+                "copy_dictation_text",
+                json!({"recordingId":recording.id,"part":"original"}),
+            ),
+        ] {
+            assert!(
+                invoke(status, method, request)
+                    .unwrap_err()
+                    .as_str()
+                    .unwrap()
+                    .contains("이 창")
+            );
+        }
+        let draft = typed_reply::<command::SaveCleanup>(main, write.clone());
+        assert!(!draft.confirmed);
+        assert_eq!(draft.edited.as_deref(), Some("정리본 초안"));
+        assert!(invoke(main, "save_cleanup", write.clone()).is_err());
+        write["expected_revision"] = json!(draft.revision);
+        write["confirm"] = json!(true);
+        assert!(invoke(main, "save_cleanup", write).is_err());
+    }
+
+    #[cfg(native_capture)]
+    fn verify_open_result(
+        main: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        status: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        service: &seamone_runtime::LibraryService,
+        dictation: &crate::dictation::Dictation,
+    ) {
+        use serde_json::json;
+        let library = service.library().unwrap();
+        assert_eq!(library.recordings.len(), 1);
+        verify_cleanup_access(main, status, service, &library.recordings[0]);
+        let result = invoke(status, "get_dictation", json!({})).unwrap();
+        let token = result["token"].as_u64().unwrap();
+        assert!(result.get("library").is_none());
+        assert!(!result.to_string().contains(&library.recordings[0].id));
+        let request = json!({"token":token});
+        assert!(invoke(main, "open_dictation", request.clone()).is_err());
+        for invalid in [
+            json!({"token":token+1}),
+            json!({"token":token,"recordingId":library.recordings[0].id}),
+            json!({"token":token,"path":"other.wav"}),
+            json!({}),
+        ] {
+            assert!(invoke(status, "open_dictation", invalid).is_err());
+        }
+        assert!(
+            dictation
+                .open_result(token, || {
+                    assert!(
+                        dictation
+                            .open_result(token, || panic!("duplicate"))
+                            .is_err()
+                    );
+                    Err("cannot focus".to_owned())
+                })
+                .is_err()
+        );
+        invoke(status, "open_dictation", request.clone()).unwrap();
+        assert!(invoke(status, "open_dictation", request).is_err());
+        let opened = invoke(main, "get_dictation", json!({})).unwrap();
+        assert_eq!(opened["library"]["open"], library.recordings[0].id);
+        assert_eq!(
+            invoke(status, "get_dictation", json!({})).unwrap(),
+            json!({"phase":"idle"})
+        );
     }
 
     #[cfg(native_capture)]
@@ -604,6 +976,10 @@ mod tests {
             ("get_capture_status", json!({})),
             ("start_recording", json!({})),
             ("finish_recording", json!({"sessionId":"other","save":true})),
+            (
+                "pause_recording",
+                json!({"sessionId":"other","paused":true}),
+            ),
             ("import_audio", json!({"path":"/untrusted.wav"})),
         ] {
             assert!(
@@ -633,8 +1009,27 @@ mod tests {
                 assert!(Instant::now() < deadline, "{state}");
                 std::thread::sleep(Duration::from_millis(5));
             }
+            let pause = |paused: bool| {
+                invoke(
+                    &main,
+                    "pause_recording",
+                    json!({"sessionId":session_id,"paused":paused}),
+                )
+            };
+            assert_eq!(pause(true).unwrap()["state"], "paused");
+            assert!(
+                invoke(
+                    &main,
+                    "pause_recording",
+                    json!({"sessionId":"other","paused":false})
+                )
+                .is_err()
+            );
+            assert_eq!(pause(false).unwrap()["state"], "recording");
+            assert_eq!(pause(true).unwrap()["state"], "paused");
             let args = json!({"sessionId":session_id,"save":save});
             let result = invoke(&main, "finish_recording", args.clone()).unwrap();
+            assert!(pause(false).is_err());
             assert!(invoke(&main, "finish_recording", args).is_err());
             let library = invoke(&main, "get_library", json!({})).unwrap();
             if save {
@@ -868,6 +1263,24 @@ mod tests {
             )
             .is_err()
         );
+        for speed in ["1.2", "1.5"] {
+            let mut accelerated = args.clone();
+            accelerated["speed"] = json!(speed);
+            let fast = typed_reply::<command::PlayRecording>(&window, accelerated);
+            let preview = fast.session.as_deref().unwrap();
+            complete_playback(&window, preview);
+            assert!(
+                invoke(
+                    &window,
+                    "save_review",
+                    json!({"request":request,"proof":preview})
+                )
+                .is_err()
+            );
+        }
+        let mut invalid = args.clone();
+        invalid["speed"] = json!("3");
+        assert!(invoke(&window, "play_recording", invalid).is_err());
         let next = typed_reply::<command::PlayRecording>(&window, args);
         assert_ne!(next.session.as_deref(), Some(session));
         assert!(

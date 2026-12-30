@@ -136,9 +136,9 @@ def contains_allow(value):
     return isinstance(value, str) and bool(re.search(r"(?:^|[\s\x1f])(?:-A|--allow|--cap-lints)", value))
 
 
-def relocated(root, commit, entries):
-    """Carry an existing allowance only when Git identifies a file move, never a copy."""
-    fields = git(root, "diff", "--find-renames=50%", "--name-status", "-z", commit).split("\0")
+def renamed_paths(root, commit, *, similarity="50%"):
+    """Track Git renames while leaving copies under their new, unreviewed paths."""
+    fields = git(root, "diff", f"--find-renames={similarity}", "--name-status", "-z", commit).split("\0")
     renames = {}
     index = 0
     while index < len(fields) and fields[index]:
@@ -147,7 +147,7 @@ def relocated(root, commit, entries):
         if status.startswith("R"):
             renames[fields[index + 1]] = fields[index + 2]
         index += count
-    return [[renames.get(path, path), entry] for path, entry in entries]
+    return renames
 
 
 def tightens_configuration(path, current, previous):
@@ -220,9 +220,13 @@ def check(root, ref):
     names = sorted(set(filter(None, git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split("\0"))))
     paths = [root / name for name in names if (root / name).is_file()]
     baseline = json.loads((root / BASELINE).read_text(encoding="utf-8"))
+    renames = renamed_paths(root, commit)
+    baseline_exceptions = [[renames.get(path, path), entry] for path, entry in base["existing"]]
+    base_config = {renames.get(path, path): settings for path, settings in base_config.items()}
+    base_ruff = {renames.get(path, path): commands for path, commands in base_ruff.items()}
     errors = []
     for label, current, previous in [
-        (BASELINE + " vs " + ref, baseline["existing"], relocated(root, commit, base["existing"])),
+        (BASELINE + " vs " + ref, baseline["existing"], baseline_exceptions),
         ("source vs " + BASELINE, inventory(root, paths), baseline["existing"]),
     ]:
         for (path, entry), count in sorted(additions(current, previous).items()):

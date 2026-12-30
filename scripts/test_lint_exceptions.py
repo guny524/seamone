@@ -87,6 +87,24 @@ class BaselineProtection(unittest.TestCase):
     def test_unchanged_snapshot_passes(self):
         self.assertEqual(self.errors(), '')
 
+    def test_moved_ruff_project_keeps_its_settings_and_recipes(self):
+        self.git('mv', 'pyproject.toml', 'research/pyproject.toml')
+        self.git('mv', 'research', 'model_eval')
+        self.data['configuration']['model_eval/pyproject.toml'] = self.data['configuration'].pop('pyproject.toml')
+        self.data['ruff_commands']['model_eval/Makefile'] = self.data['ruff_commands'].pop('research/Makefile')
+        self.save()
+        self.assertEqual(self.errors(), '')
+        manifest = self.root / 'model_eval/pyproject.toml'
+        weakened = self.ruff.replace('15', '16')
+        manifest.write_text(weakened)
+        self.data['configuration']['model_eval/pyproject.toml'] = configuration(manifest, weakened)
+        recipe = self.research_make.replace('format --check', 'format')
+        (self.root / 'model_eval/Makefile').write_text(recipe)
+        self.data['ruff_commands']['model_eval/Makefile'] = ruff_commands(recipe)
+        self.save()
+        self.assertIn('lint tables changed', self.errors())
+        self.assertIn('ruff recipes differ', self.errors())
+
     def test_unreadable_ref_and_missing_json_fail_closed(self):
         self.assertIn('cannot read lint baseline', '\n'.join(check(self.root, 'missing-ref')))
         self.git('rm', 'scripts/lint_exceptions.json')

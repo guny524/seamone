@@ -115,7 +115,7 @@ class LintExecution(unittest.TestCase):
         for step in ['run: make check-imports', 'run: "make build"',
                      'name: installer\n        run: |\n          make build ARGS=x\n',
                      'run: SEAMONE_CHROME="browser path" make ui-test',
-                     'run: echo ready; make build', 'run: env FLAGS=1 make -C research test-offline']:
+                     'run: echo ready; make build', 'run: env FLAGS=1 make -C model_eval test-offline']:
             with self.subTest(step=step):
                 self.assertTrue(make_step(step))
         for step in ['run: choco install make --version=4.4.1', 'run: echo "make build"',

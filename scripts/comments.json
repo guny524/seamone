@@ -62,27 +62,27 @@
       "text": "// SAFETY: CPAL initializes COM on this thread; COM interfaces remain owned here, the mix-format allocation is freed after Initialize, and property values own their returned strings."
     },
     {
-      "path": "research/seamone_research/data.py",
+      "path": "model_eval/seamone_research/data.py",
       "sha256": "b3277b24692ab82bbb846cbeb4555315fbdf19d267affff5cfa3dcad6d1558b7",
       "text": "# 머리글 없는 7열: id(문장), file_name, raw_transcription, transcription,"
     },
     {
-      "path": "research/seamone_research/data.py",
+      "path": "model_eval/seamone_research/data.py",
       "sha256": "82a9a9848a1b3c1c31552e7aaed072348985de912915a8eb2dc9e06be7ea151c",
       "text": "# 글자 나눔, num_samples, gender"
     },
     {
-      "path": "research/seamone_research/memory.py",
+      "path": "model_eval/seamone_research/memory.py",
       "sha256": "2964130d6e3d0975fcfb9988e2e0d24467cb0aee80c18e36053cbf80bbb1db05",
       "text": "# macOS 의 ru_maxrss 는 byte 단위다"
     },
     {
-      "path": "research/seamone_research/models.py",
+      "path": "model_eval/seamone_research/models.py",
       "sha256": "544de542f7eed32377138213ab47a87ba104d200d2b0bab5d20a2b97f7a7fa18",
       "text": "# CPU 에서 학습 시험을 할 때의 dtype(float16 은 CPU 의 역전파에 맞지 않는다)"
     },
     {
-      "path": "research/seamone_research/transcribe.py",
+      "path": "model_eval/seamone_research/transcribe.py",
       "sha256": "fb4bb9f73ae13a16f4e8b86b600c9171c1b2d3eb414614ede6b3f558d4b907b6",
       "text": "# Whisper 의 디코더 길이 한도는 448 이다"
     },
@@ -115,6 +115,51 @@
       "path": "scripts/check_runtime_api.py",
       "sha256": "245d03964d4cce2d56b2a59ceceac557d1033d6ba16a46dc8d08d7b50fb8556b",
       "text": "# Variants and trait members are public without a `pub` token."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "37767ade85f52d0e25a20ac94a762b1fa71d0fadc4b7e420eab19713e9970ce9",
+      "text": "// SAFETY: AXIsProcessTrusted takes no arguments and only reads this process's accessibility permission."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "224a4342bdcb50914ad5571c60b7d5eeb63938529649b09d8b02284b38933881",
+      "text": "// SAFETY: AXUIElementCreateSystemWide takes no arguments and returns an owned, non-null element."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "51979a39b9ceb081f28c88a35d2094a422eeae8dfe636fffffb0e4f2c89b2996",
+      "text": "// SAFETY: value is a live out pointer; on success AXUIElementCopyAttributeValue stores a +1 reference that CFRetained takes over once."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "f11b82e893d39679fed8be79b3fa69777f9a4b54f640a740774d85d6e0907a21",
+      "text": "// SAFETY: settable is a live out pointer to a Boolean that AXUIElementIsAttributeSettable writes once."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "d5b98f3f692d82719b9d02c49a7311c3bcda77cc385d905cc6db6ddda2271178",
+      "text": "// SAFETY: AXSelectedText takes a CFString value and both references stay alive for the call."
+    },
+    {
+      "path": "crates/seamone-runtime/src/access.rs",
+      "sha256": "374a767cdfbf7aa4a2eab12cd104627c12a01e15b6eb5457a3e859fd17fc2522",
+      "text": "// SAFETY: AVFoundation provides this immutable framework constant on the checked macOS version."
+    },
+    {
+      "path": "crates/seamone-runtime/src/access.rs",
+      "sha256": "4f81c8d66a2d760a41b89171f103cd93412a7c8542c2ad9a5b70548f78cf7510",
+      "text": "// SAFETY: media is the non-null AVFoundation audio media type and the call only reads the authorization status."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "5062f4ed1fcdeebc1fc31d8a3da1f5f9e06d80a3f305c580a4f6179a04cb0b4c",
+      "text": "// SAFETY: AXValueGetValue writes only a CFRange to this live CFRange and returns false if the encoded type differs."
+    },
+    {
+      "path": "crates/seamone-runtime/src/insert/macos.rs",
+      "sha256": "7a23381e86cb7593060da6868947cd0154be03d9c658644a14e5e6ffcd245576",
+      "text": "// SAFETY: AXStringForRange expects an AXValue made from a live CFRange. The copy call writes a +1 reference to the live out pointer on success."
     }
   ]
 }

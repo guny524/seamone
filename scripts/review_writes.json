@@ -16,6 +16,14 @@
     {
       "path": "crates/seamone-runtime/src/schema-v4.sql",
       "sha256": "a1e8bf7b92ac2245f3317b54e06d45b54126fe7752d4851ee56ddb5eb4204149"
+    },
+    {
+      "path": "crates/seamone-runtime/src/schema-v5.sql",
+      "sha256": "80b25134d75daf0e97281e0a2a6d0e5fa97c9d7f021412b3c1bae2d02ba0332d"
+    },
+    {
+      "path": "crates/seamone-runtime/src/schema-v6.sql",
+      "sha256": "4526174e996706ade611d83c171c9873815b40ce57e83e6d8f731de4ff039a2c"
     }
   ],
   "modules": [

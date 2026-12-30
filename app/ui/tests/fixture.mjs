@@ -1,9 +1,42 @@
-export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long, branch, microphone }) => {
+export const installReviewFixture = ({
+  wav, infoSeen, invalidFirst, quick, long, branch, microphone, keyboard,
+  firstTranscription, emptyLibrary, inferenceAvailable = false, failInitialLibrary, holdInitialLibrary, model,
+  language = {kind:'fixed',language:'ko'}, setup, permissions, failInitialSetup, failInitialPermissions,
+}) => {
+    const modelBytes = 487601967;
     const recording = { id: 'r', name: '시험 녹음.wav', samples: long ? 512000 : quick ? 102400 : 19200, revision: 1, engine: 'test', model: 'fixture' };
-    const segments = ['첫 번째 자동 전사문', '두 번째 자동 전사문', '세 번째 자동 전사문'].map((text, i) => ({
-      id: `s${i + 1}`, recording_id: 'r', recording_revision: 1, revision: 1, range: { start: i * 6400, end: (i + 1) * 6400 },
+    const pending = '아직 받아쓰지 않음';
+    if (firstTranscription) Object.assign(recording, {engine: pending, model: ''});
+    const transcribed = item => ['첫 번째 자동 전사문', '두 번째 자동 전사문', '세 번째 자동 전사문'].map((text, i) => ({
+      id: `${item.id === 'r' ? '' : item.id + '-'}s${i + 1}`, recording_id: item.id, recording_revision: item.revision,
+      revision: 1, range: { start: i * 6400, end: (i + 1) * 6400 },
       machine_text: text, text, verdict: null, needs_correction: false, verified: null,
     }));
+    const storage = firstTranscription && window.sessionStorage;
+    const restored = storage && JSON.parse(storage.getItem('first-transcription'));
+    const recordings = restored ? restored.recordings : emptyLibrary ? [] : [recording];
+    const segments = restored ? restored.segments : firstTranscription || emptyLibrary ? [] : transcribed(recording);
+    const summaries = {};
+    const cleanup = {};
+    if (keyboard) {
+      Object.assign(recording, {language:'ko',name:'받아쓰기 10시 24분', samples:keyboard === 'multiple' ? 19200 : 6400});
+      const raw = '어 내일 회의는 세 시 아니 네 시에 시작해요';
+      const cleaned = '내일 회의는 네 시에 시작해요.';
+      if (keyboard !== 'multiple') {
+        segments.splice(1);
+        Object.assign(segments[0], {machine_text:raw,text:raw});
+      }
+      const file = {...recording, id:'file', name:'발표.m4a', samples:307200};
+      const memo = {...recording, id:'memo', name:'주간 회의 녹음', samples:11592000};
+      recordings.push(memo,file);
+      Object.assign(summaries, {
+        r:{kind:'dictation', saved_at:'2026-12-17 10:24', target_app:keyboard === 'multiple' ? null : '메일', preview:cleaned, original:'unlabeled', cleanup:'unlabeled'},
+        file:{kind:'file', saved_at:'2026-12-16 09:45', original:'draft'},
+        memo:{kind:'recording', saved_at:'2026-12-17 10:15', original:'confirmed'},
+      });
+      cleanup.r = { transcript:{raw:keyboard === 'multiple' ? segments.map(s=>s.text).join(' ') : raw, cleaned, outcome:'cleaned'},
+        delivery:keyboard === 'multiple' ? 'no_field' : 'inserted', field_draft:null, edited:null, revision:0, confirmed:false, stale:false };
+    }
     if (invalidFirst) segments[0].range.end = 0;
     if (quick) {
       segments[0].range = {start:0,end:24000};
@@ -25,13 +58,45 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
       ];
     }
     const proofs = new Map(); const events = new Map(); const batches = new Map();
-    const state = { segments, recordings: [recording], saves: 0, delayNextSave: 0, failNextSave: false, infoSeen, exports: 0,
+    const state = { segments, recordings, summaries, cleanup, copied:[], cleanupSaves:[], saves: 0, holdNextSave: false, failNextSave: false, infoSeen, exports: 0,
       microphone: { state: microphone ? 'idle' : 'unavailable' }, finishCalls: [], failMicSave: false, nextImport: null,
-      marks: [], markCalls: [], rangeCalls: [], playCalls: [], controlCalls: [], reviewCalls: 0, reviewPlaybackCalls: 0, endedCalls: 0, holdNextPlayback: false, holdNextStop: false, failNextMark: false, lostMarkReply: false };
+      inferenceAvailable, transcribeCalls: [], modelControls: [],
+      download: restored?.download ?? (!inferenceAvailable ? {state:'unavailable'}
+        : !model || model === 'ready' ? {state:'ready'} : {state:model, received:0, total:modelBytes}),
+      failLibrary: failInitialLibrary ? '보관함 초기 조회 실패' : null, holdLibrary: holdInitialLibrary,
+      marks: restored?.marks ?? [], markCalls: [], rangeCalls: [], playCalls: [], speeds: [], controlCalls: [], reviewCalls: 0, reviewPlaybackCalls: 0, endedCalls: 0, holdNextPlayback: false, holdNextStop: false, failNextMark: false, lostMarkReply: false };
+    const storedLanguage = window.sessionStorage?.getItem('seamone-language');
+    Object.assign(state, {
+      setup: window.sessionStorage?.getItem('seamone-setup') ?? setup,
+      options: JSON.parse(window.sessionStorage?.getItem('seamone-options') ?? '{"verbatim":false,"collect_edits":false}'),
+      setupCalls: [], failSetup: failInitialSetup, failPermissions: failInitialPermissions,
+      permissions: permissions ?? {microphone:'unsupported',accessibility:'unsupported'},
+    });
+    Object.assign(state, { language: storedLanguage ? JSON.parse(storedLanguage) : language, languageCalls: [], failNextLanguage: null, dictation: {phase:'idle'}, invoked: [] });
+    const persist = () => {
+      if (storage) storage.setItem('first-transcription', JSON.stringify({
+        recordings, segments, marks: state.marks, download: state.download,
+      }));
+    };
+    state.setDownload = download => { state.download = download; state.pendingModelControl = null; persist(); };
+    const applyModelControl = () => {
+      const pending = state.pendingModelControl;
+      if (!pending) return;
+      const current = state.download;
+      const progress = {received: current.received ?? 0, total: current.total ?? modelBytes};
+      if (pending === 'cancel') state.setDownload({state:'missing', received:0, total:progress.total});
+      else if (pending === 'pause') state.setDownload({state:'paused', ...progress});
+      else if (current.state === 'waiting_for_network') state.setDownload({state:'downloading', ...progress});
+      state.pendingModelControl = null;
+    };
     state.output = {session:null, state:'idle', position:0, heard:false, error:null};
     state.autoOutput = true;
     state.statusPolls = 0;
     state.holdControl = false;
+    state.holdPlayReply = false;
+    state.holdStatusReply = false;
+    state.holdNextWave = false;
+    state.holdNextReviewPlayback = false;
     state.outputCommands = [];
     state.processOutput = () => {
       for (const action of state.outputCommands.splice(0)) {
@@ -75,6 +140,19 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
     };
     window.__REVIEW_TEST__ = state;
     const copy = value => JSON.parse(JSON.stringify(value));
+    const addRecording = (prefix, name) => {
+      let id = prefix;
+      for (let n = 2; recordings.some(item => item.id === id); n++) id = `${prefix}-${n}`;
+      const saved = {...recording, id, name, engine:pending, model:''};
+      recordings.unshift(saved);
+      persist();
+      return copy(saved);
+    };
+    const failOnce = key => {
+      const error = state[key];
+      state[key] = null;
+      if (error) throw error;
+    };
     const rangeWav = range => {
       const wave = new Uint8Array(44 + (range.end - range.start) * 2);
       wave.set(Uint8Array.from(atob(wav.slice(0,60)).slice(0,44), char => char.charCodeAt(0)));
@@ -92,12 +170,89 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
     };
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       if (args instanceof Map) throw 'IPC arguments must be plain JSON objects';
-      if (command === 'get_library') return { recordings: copy(state.recordings), info_seen: state.infoSeen, pending_training: segments.filter(s => s.verified).length, retry_training:0, inference_available: false };
-      if (command === 'get_segments') return { segments: args.recordingId === 'r' ? copy(segments) : [], next_offset: null };
+      state.invoked.push(command);
+      if (command === 'get_dictation') return copy(state.dictation);
+      if (command === 'get_dictation_options') {
+        failOnce('failReadOptions');
+        return copy(state.options);
+      }
+      if (command === 'set_dictation_options') {
+        if (typeof args.verbatim !== 'boolean' || typeof args.collect_edits !== 'boolean'
+            || Object.keys(args).length !== 2) throw '입력 동작 설정이 잘못됐습니다';
+        failOnce('failSaveOptions');
+        state.options = copy(args);
+        window.sessionStorage?.setItem('seamone-options', JSON.stringify(args));
+        return;
+      }
+      if (command === 'open_dictation') {
+        if (state.dictation.phase !== 'done' || args.token !== state.dictation.token ||
+            typeof args.token !== 'number' || Object.keys(args).length !== 1) throw '현재 결과가 아닙니다';
+        failOnce('failOpenDictation');
+        (state.openedDictations ??= []).push(copy(args));
+        state.dictation = {phase:'idle'};
+        return;
+      }
+      if (command === 'copy_dictation') {
+        failOnce('failCopyDictation');
+        state.dictationCopies = (state.dictationCopies ?? 0) + 1;
+        return;
+      }
+      if (command === 'close_dictation') {
+        failOnce('failCloseDictation');
+        state.dictation = {phase:'idle'};
+        return;
+      }
+      if (command === 'resolve_dictation') {
+        if (args.token !== state.dictation.token || state.dictation.phase !== 'save_pending'
+            || typeof args.save !== 'boolean' || Object.keys(args).length !== 2) throw '저장 요청이 아닙니다';
+        (state.resolutions ??= []).push(copy(args));
+        state.dictation = args.save ? {phase:'transcribing'} : {phase:'cancelled'};
+        return;
+      }
+      if (command === 'open_settings') {
+        failOnce('failSettings');
+        (state.settingsCalls ??= []).push(copy(args));
+        return;
+      }
+      if (command === 'get_setup') {
+        failOnce('failSetup');
+        if (!state.language) return 'language';
+        return state.setup === 'language' ? 'model' : state.setup ?? 'done';
+      }
+      if (command === 'set_setup') {
+        if (!['language','model','permissions','practice','done'].includes(args.step)) throw '잘못된 첫 실행 단계';
+        state.setupCalls.push(args.step);
+        failOnce('failSetup');
+        state.setup = args.step;
+        window.sessionStorage?.setItem('seamone-setup', args.step);
+        return;
+      }
+      if (command === 'get_permissions') {
+        if (!microphone) throw '이 기기에서는 권한을 조회할 수 없습니다';
+        failOnce('failPermissions');
+        return copy(state.permissions);
+      }
+      if (command === 'get_library') {
+        const page = { recordings: copy(recordings), summaries:copy(summaries), info_seen: state.infoSeen, pending_training: segments.filter(s => s.verified).length, retry_training:0, inference_available: state.inferenceAvailable };
+        if (state.holdLibrary) await new Promise(resolve => { state.releaseLibrary = resolve; });
+        failOnce('failLibrary');
+        return page;
+      }
+      if (command === 'get_segments') {
+        failOnce('failSegments');
+        return { segments: copy(segments.filter(s => s.recording_id === args.recordingId)), next_offset: null };
+      }
       if (command === 'get_capture_status') return copy(state.microphone);
       if (command === 'start_recording') {
         if (Object.keys(args).length) throw 'start takes no arguments';
         state.microphone = { state: 'starting', session_id: 'microphone-session' };
+        return copy(state.microphone);
+      }
+      if (command === 'pause_recording') {
+        if (args.sessionId !== state.microphone.session_id || !['recording','paused'].includes(state.microphone.state)) throw 'stale microphone session';
+        failOnce('failPause');
+        state.microphone.state = args.paused ? 'paused' : 'recording';
+        state.microphone.tenth ??= 0;
         return copy(state.microphone);
       }
       if (command === 'finish_recording') {
@@ -111,22 +266,66 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
         }
         state.microphone = { state: 'idle' };
         if (!args.save) return null;
-        const saved = { ...recording, id: 'captured', name: '마이크 녹음.wav' };
-        state.recordings.unshift(saved);
-        return saved;
+        return addRecording('captured', '마이크 녹음.wav');
       }
       if (command === 'import_audio') {
         if (Object.keys(args).length) throw 'import takes no path or audio payload';
+        failOnce('failImport');
         const filename = state.nextImport;
         state.nextImport = null;
         if (!filename) return null;
-        const saved = { ...recording, id: 'imported', name: filename };
-        state.recordings.unshift(saved);
-        return saved;
+        return addRecording('imported', filename);
       }
-      if (command === 'get_error_marks') return { marks: copy(state.marks), next_offset: null };
+      if (command === 'get_model_download') {
+        if (Object.keys(args).length) throw 'model download status takes no arguments';
+        applyModelControl();
+        return copy(state.download);
+      }
+      if (command === 'control_model_download') {
+        if (Object.keys(args).join() !== 'action' || !['start','pause','cancel'].includes(args.action)) throw 'model download control takes only an action';
+        state.modelControls.push(args.action);
+        const current = state.download;
+        if (['unavailable','ready','verifying'].includes(current.state)) return copy(current);
+        if (['downloading','waiting_for_network'].includes(current.state)) {
+          if (state.pendingModelControl !== 'cancel') state.pendingModelControl = args.action;
+          return copy(current);
+        }
+        const progress = {received: current.received ?? 0, total: current.total ?? modelBytes};
+        if (args.action === 'cancel') state.setDownload({state:'missing', received:0, total:progress.total});
+        else if (args.action === 'start') state.setDownload({state:'downloading', ...progress});
+        return copy(state.download);
+      }
+      if (command === 'get_transcription_progress') {
+        const rows = (state.completedLines?.[args.recordingId] ?? []).slice(args.offset, args.offset + 64);
+        if (state.holdProgress) await new Promise(resolve => { state.releaseProgress = resolve; });
+        return copy(rows);
+      }
+      if (command === 'transcribe_recording') {
+        state.transcribeCalls.push(copy(args));
+        if (!state.inferenceAvailable) throw '이 설치본에는 Whisper 엔진이 없습니다.';
+        if (state.download.state !== 'ready') throw '음성 인식 모델을 아직 받지 못했습니다. 모델 내려받기가 끝난 뒤 다시 받아쓰세요. 저장한 녹음은 그대로 있습니다.';
+        const selected = recordings.find(r => r.id === args.recordingId);
+        if (!selected || selected.engine !== pending) throw '이미 받아쓴 녹음입니다. 기존 수정본을 그대로 사용하세요.';
+        if (state.holdTranscription) await new Promise(resolve => { state.releaseTranscription = resolve; });
+        failOnce('failTranscription');
+        if (selected.engine !== pending) throw '다른 요청이 이 녹음을 이미 받아썼습니다.';
+        const result = state.emptyTranscription ? [] : transcribed(selected);
+        segments.push(...result);
+        selected.engine = 'whisper-rs 0.16 + Silero VAD 5.1.2';
+        selected.model = 'fixture';
+        persist();
+        return copy(result);
+      }
+      if (command === 'get_error_marks') {
+        failOnce('failMarks');
+        return { marks: copy(state.marks.filter(m => m.recording_id === args.recordingId)), next_offset: null };
+      }
       if (command === 'get_recording_playback') {
         state.rangeCalls.push(copy(args.range));
+        if (state.holdNextWave) {
+          state.holdNextWave = false;
+          await new Promise(resolve => { state.releaseWave = resolve; });
+        }
         return rangeWav(args.range);
       }
       if (command === 'save_error_marks') {
@@ -142,15 +341,63 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
           id:`${batch.id}-${i}`, range, recording_id:batch.recording_id,
           recording_revision:batch.recording_revision,
         }));
-        for (const s of segments.filter(s => batch.ranges.some(range => s.range.start < range.end && range.start < s.range.end))) {
+        for (const s of segments.filter(s => s.recording_id === batch.recording_id && s.recording_revision === batch.recording_revision
+            && batch.ranges.some(range => s.range.start < range.end && range.start < s.range.end))) {
           s.error_marked_text = s.text; s.verified = null; s.revision++;
         }
+        persist();
         if (state.lostMarkReply) { state.lostMarkReply = false; throw '시험 응답 유실'; }
         return;
       }
       if (command === 'dismiss_info') { state.infoSeen = true; return; }
-      if (command === 'export_text') { state.exports++; return segments.map(s => s.text).join('\n'); }
-      if (command === 'save_text_file') { state.exports++; return true; }
+      if (command === 'get_language') return copy(state.language);
+      if (command === 'set_language') {
+        state.languageCalls.push(copy(args.choice));
+        const fail = state.failNextLanguage;
+        state.failNextLanguage = null;
+        if (fail) throw fail;
+        state.language = copy(args.choice);
+        window.sessionStorage?.setItem('seamone-language', JSON.stringify(state.language));
+        return;
+      }
+      if (command === 'export_text') { state.exports++; return segments.filter(s => s.recording_id === args.recordingId).map(s => s.text).join('\n'); }
+      if (command === 'save_text_file') {
+        state.exports++;
+        if (state.holdTextFile) {
+          state.holdTextFile = false;
+          await new Promise(resolve => { state.releaseTextFile = resolve; });
+        }
+        const result = state.nextTextFile;
+        state.nextTextFile = null;
+        if (result === 'error') throw '텍스트 파일을 저장하지 못했습니다.';
+        return result !== 'cancel';
+      }
+      if (command === 'copy_dictation_text') {
+        const article = cleanup[args.recordingId]?.transcript;
+        if (!article || !['original','cleaned','inserted'].includes(args.part)) throw '받아쓴 글이 없습니다.';
+        failOnce('failCopyRecord');
+        state.copied.push(args.part === 'original' ? article.raw : article.cleaned ?? article.raw);
+        return;
+      }
+      if (command === 'get_cleanup_label') {
+        failOnce('failLabel');
+        const item = cleanup[args.recordingId];
+        if (!item) throw '받아쓰기 기록이 없습니다.';
+        return copy(item);
+      }
+      if (command === 'save_cleanup') {
+        state.cleanupSaves.push(copy(args));
+        const item = cleanup[args.recording_id];
+        const sources = segments.filter(s=>s.recording_id === args.recording_id);
+        if (!item || args.expected_revision !== item.revision || !args.edited.trim() ||
+            sources.length !== args.sources.length || sources.some((s,index)=>
+              s.recording_revision !== args.recording_revision || s.revision !== args.sources[index].revision || s.id !== args.sources[index].id)) throw '다른 수정본이 저장됐습니다';
+        if (args.confirm && sources.some(s=> s.verified?.revision !== s.revision)) throw '원문부터 확정하세요.';
+        failOnce('failCleanupSave');
+        Object.assign(item,{edited:args.edited, revision:item.revision+1, confirmed:args.confirm, stale:false});
+        summaries[args.recording_id].cleanup = args.confirm ? 'confirmed' : 'draft';
+        return copy(item);
+      }
       if (command === 'copy_saved_text') { state.exports++; return; }
       if (command === 'get_playback') {
         state.reviewPlaybackCalls++;
@@ -158,10 +405,16 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
         if (s.revision !== args.revision) throw '다른 수정본이 저장됐습니다';
         if (s.range.start >= s.range.end) throw '재생 구간이 비었습니다';
         const session = prepareOutput(s.id,s.revision,s.range);
-        return { segment_id:s.id, revision:s.revision, wav_base64:rangeWav(s.range), session };
+        const prepared = { segment_id:s.id, revision:s.revision, wav_base64:rangeWav(s.range), session };
+        if (state.holdNextReviewPlayback) {
+          state.holdNextReviewPlayback = false;
+          await new Promise(resolve => { state.releaseReviewPlayback = resolve; });
+        }
+        return prepared;
       }
       if (command === 'play_recording') {
         state.playCalls.push(copy(args.range));
+        state.speeds.push(args.speed ?? '1');
         prepareOutput(null,args.revision,args.range);
         state.outputCommands.push({kind:'play'});
         const prepared = copy(state.output);
@@ -174,7 +427,7 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
       }
       if (command === 'control_playback') {
         state.controlCalls.push(copy(args));
-        if (state.holdControl) {
+        if (state.holdControl === true || state.holdControl === args.action.kind) {
           state.holdControl = false;
           await new Promise(resolve => { state.releaseControl = resolve; });
         }
@@ -195,12 +448,22 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
           if (action.kind === 'seek' && (action.at < proof.start || action.at > proof.end)) throw 'outside playback range';
           state.outputCommands.push(copy(action));
         }
-        return copy(state.output);
+        const accepted = copy(state.output);
+        if (action.kind === 'play' && state.holdPlayReply) {
+          state.holdPlayReply = false;
+          await new Promise(resolve => { state.releasePlayReply = resolve; });
+        }
+        return accepted;
       }
       if (command === 'get_playback_status') {
         state.statusPolls++;
         state.advanceOutput(state.autoOutput ? 640 : 0);
-        return copy(state.output);
+        const observed = copy(state.output);
+        if (state.holdStatusReply) {
+          state.holdStatusReply = false;
+          await new Promise(resolve => { state.releaseStatusReply = resolve; });
+        }
+        return observed;
       }
       if (command === 'save_review') {
         state.reviewCalls++;
@@ -209,9 +472,13 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
         if (events.has(req.event_id)) {
           const old = events.get(req.event_id); if (old.canonical !== canonical) throw '충돌'; return copy(old.saved);
         }
-        const delay = state.delayNextSave; state.delayNextSave = 0;
-        if (delay) await new Promise(resolve => setTimeout(resolve,delay));
-        if (state.failNextSave) { state.failNextSave = false; throw '시험 저장 실패'; }
+        const fail = state.failNextSave;
+        state.failNextSave = false;
+        if (state.holdNextSave) {
+          state.holdNextSave = false;
+          await new Promise(resolve => { state.releaseReviewSave = resolve; });
+        }
+        if (fail) throw '시험 저장 실패';
         const s = segments.find(s => s.id === req.segment_id);
         if (s.revision !== req.expected_revision) throw '다른 수정본이 저장됐습니다';
         if (['judge','confirm_correction','correct_and_confirm'].includes(req.action.kind)) {
@@ -232,7 +499,15 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
         else if (req.action.kind === 'confirm_correction') s.verified = { revision:s.revision,text:s.text,source:'corrected' };
         else if (req.action.kind === 'dismiss_error_mark') delete s.error_marked_text;
         else if (req.action.kind === 'invalidate') { const unchanged=s.verdict==='no' && s.text.trim()===s.machine_text.trim(); s.verdict=null; if (unchanged) { s.text=s.machine_text; s.needs_correction=false; } else s.needs_correction ||= s.text !== s.machine_text; }
-        state.saves++; events.set(req.event_id,{ canonical,saved:copy(s) }); return copy(s);
+        if (cleanup[s.recording_id]) {
+          const item = cleanup[s.recording_id], summary = summaries[s.recording_id];
+          summary.original = segments.filter(t=>t.recording_id === s.recording_id).every(t=>t.verified) ? 'confirmed' : 'draft';
+          if (item.revision > 0) {
+            Object.assign(item,{confirmed:false,stale:true});
+            summary.cleanup = 'draft';
+          }
+        }
+        persist(); state.saves++; events.set(req.event_id,{ canonical,saved:copy(s) }); return copy(s);
       }
       throw `Unexpected test command: ${command}`;
     } } };

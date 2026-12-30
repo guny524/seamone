@@ -118,7 +118,7 @@ class DependencyBoundaries(unittest.TestCase):
         self.assertIn('build.rs: Cargo must run the checked host build script', result.stderr)
 
     def test_host_adapter_must_match_the_checked_source(self):
-        self.host_adapter.write_text(self.approved_host_adapter.replace('commands::trusted(&window)?;', ''), encoding='utf-8')
+        self.host_adapter.write_text(self.approved_host_adapter.replace('commands::trusted::<command::$command, R>(&window)?;', ''), encoding='utf-8')
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('src/ipc.rs: the checked host IPC adapter changed', result.stderr)

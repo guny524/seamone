@@ -8,14 +8,14 @@ use seamone_core::{
 use std::sync::Arc;
 use uuid::Uuid;
 
-struct Scope {
-    segment: String,
-    revision: u64,
+pub(super) enum Scope {
+    Review { segment: String, revision: u64 },
+    Preview(super::preview::Clock),
 }
 
 struct Session {
     id: String,
-    scope: Option<Scope>,
+    scope: Scope,
     output: Stream,
 }
 
@@ -69,7 +69,7 @@ impl Player {
         &mut self,
         samples: Vec<f32>,
         origin: u64,
-        scope: Option<(String, u64)>,
+        scope: Scope,
     ) -> Result<String, String> {
         self.session = SessionState::Idle;
         let source: Arc<[f32]> = samples.into();
@@ -90,7 +90,7 @@ impl Player {
         let id = Uuid::new_v4().to_string();
         self.session = SessionState::Loaded(Session {
             id: id.clone(),
-            scope: scope.map(|(segment, revision)| Scope { segment, revision }),
+            scope,
             output,
         });
         Ok(id)
@@ -103,7 +103,13 @@ impl Player {
         if session.id != id {
             return Err("재생이 바뀌었습니다. 현재 구간을 다시 여세요.".into());
         }
-        session.output.control(action)?;
+        let command = match (&session.scope, action) {
+            (Scope::Preview(clock), Action::Seek { at }) => Action::Seek {
+                at: clock.output_position(at)?,
+            },
+            _ => action,
+        };
+        session.output.control(command)?;
         Ok(self.status())
     }
 
@@ -123,7 +129,10 @@ impl Player {
         Status {
             session: Some(session.id.clone()),
             state: observed.state,
-            position: observed.position,
+            position: match &session.scope {
+                Scope::Review { .. } => observed.position,
+                Scope::Preview(clock) => clock.source_position(observed.position),
+            },
             heard: observed.heard,
             error: observed.error,
         }
@@ -134,9 +143,8 @@ impl Player {
             return false;
         };
         id == Some(session.id.as_str())
-            && session.scope.as_ref().is_some_and(|scope| {
-                scope.segment == request.segment_id && scope.revision == request.expected_revision
-            })
+            && matches!(&session.scope, Scope::Review {segment, revision}
+                if *segment == request.segment_id && *revision == request.expected_revision)
             && session.output.observation().heard
     }
 
