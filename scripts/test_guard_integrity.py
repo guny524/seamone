@@ -166,11 +166,25 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         self.assertEqual(result.returncode, 1)
         self.assertIn('Cargo.toml [workspace.lints]', result.stdout)
 
+    def test_claude_repo_instructions_require_review(self):
+        (self.root / 'CLAUDE.md').write_text('@AGENTS.md\n')
+        self.git('add', 'CLAUDE.md')
+        self.commit()
+        result = self.run_program('.github/workflows/guard-review-trusted.yml',
+                                  'Require human review of guard changes', LINT_BASE_REF=self.base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('CLAUDE.md: 검사와 규칙 파일이 바뀌었다', result.stdout)
+
     def test_cargo_configuration_toolchain_and_crate_lints_require_review(self):
         cargo = self.root / '.cargo/config.toml'
         cargo.parent.mkdir()
         cargo.write_text('[build]\nrustflags=["--cap-lints=allow"]\n')
         (self.root / 'rust-toolchain.toml').write_text('[toolchain]\nchannel="stable"\n')
+        component_makefiles = ('desktop/Makefile', 'phone/Makefile')
+        for name in component_makefiles:
+            path = self.root / name
+            path.parent.mkdir()
+            path.write_text('build:\n')
         crate = self.root / 'crates/demo/Cargo.toml'
         crate.parent.mkdir(parents=True)
         crate.write_text('[lints.rust]\nunsafe_code="allow"\n')
@@ -178,7 +192,7 @@ raise SystemExit(int(hashlib.sha256((root/'guard.rs').read_bytes()).hexdigest()!
         self.commit()
         result = self.run_program('.github/workflows/guard-review-trusted.yml', 'Require human review of guard changes', LINT_BASE_REF=self.base)
         self.assertEqual(result.returncode, 1)
-        for name in ('.cargo/config.toml', 'rust-toolchain.toml', 'crates/demo/Cargo.toml [lints]'):
+        for name in (*component_makefiles, '.cargo/config.toml', 'rust-toolchain.toml', 'crates/demo/Cargo.toml [lints]'):
             self.assertIn(name, result.stdout)
 
 

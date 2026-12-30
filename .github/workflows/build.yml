@@ -24,7 +24,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  TAURI_APP_PATH: ${{ github.workspace }}/app/src-tauri
 
 jobs:
   desktop:
@@ -171,15 +170,9 @@ jobs:
       - name: Point NDK_HOME at the NDK preinstalled on the runner
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
 
-      - name: Check crate imports before mobile packaging
-        run: make check-imports
-
-      - name: Generate the Android project
-        run: cargo tauri android init --ci --skip-targets-install
-
       # debug 로 빌드하면 Gradle 이 debug 키로 서명해 기기에 바로 설치된다, 레포에 키가 없으면 Gradle 이 만든다
       - name: Build the APK
-        run: cargo tauri android build --debug --apk --target aarch64
+        run: make phone-android-build
 
       # APK 를 올리기 전에 서명에 쓰인 키가 레포의 키와 같은지 확인한다, 다르면 APK 를 올리지 않는다
       - name: Check the debug keystore
@@ -230,15 +223,9 @@ jobs:
       - name: Install tauri-cli and trunk
         run: make install-ci-tools
 
-      - name: Check crate imports before mobile packaging
-        run: make check-imports
-
-      - name: Generate the Xcode project
-        run: cargo tauri ios init --ci --skip-targets-install
-
       # 서명 없이 시뮬레이터용으로만 빌드한다
       - name: Build the simulator app
-        run: cargo tauri ios build --debug --target aarch64-sim --no-sign
+        run: make phone-ios-build
 
       # upload-artifact 는 실행 권한을 지키지 않아서 .app 을 zip 으로 묶어 올린다
       - name: Zip the app
