@@ -1,6 +1,7 @@
 """Server side of a fixed public round, with one local byte pipe per participant."""
 
 import hashlib
+import struct
 import subprocess
 from dataclasses import dataclass
 from multiprocessing.connection import Connection, wait
@@ -22,6 +23,7 @@ from flwr.common import (
     recorddict_compat,
     serde,
 )
+from flwr.common.secure_aggregation.crypto.shamir import combine_shares
 from flwr.common.secure_aggregation.secaggplus_constants import (
     RECORD_KEY_CONFIGS,
     Key,
@@ -71,15 +73,37 @@ def reply(request: Message, data: bytes) -> Message:
     return Message(content, reply_to=request)
 
 
+def private_seeds(responses: list[Message]) -> tuple[bytes, ...]:
+    """Rebuild the seed of each member's private mask from the shares of all members."""
+    shares: dict[int, list[bytes]] = {node: [] for node in NODES}
+    for response in responses:
+        record = response.content.config_records[RECORD_KEY_CONFIGS]
+        owners = record[Key.NODE_ID_LIST]
+        if sorted(owners) != list(NODES):
+            raise ValueError("incomplete shares")
+        for owner, share in zip(owners, record[Key.SHARE_LIST], strict=True):
+            shares[owner].append(share)
+    return tuple(combine_shares(shares[node]) for node in NODES)
+
+
 @dataclass(frozen=True)
 class Intake:
-    """The server receives public keys and derives each slot from the assigned channel."""
+    """The server receives public keys and derives each slot from the assigned channel.
+
+    Enrollment must have started this round in the same directory.
+    """
 
     scope: TrialScope
     executable: Path
     directory: Path
 
+    def place(self, node: int) -> bytes:
+        """The offer, group and slot that enrollment fixed for this participant."""
+        slot = struct.pack("<I", NODES.index(node))
+        return self.scope.offer + b"".join(self.scope.keys) + slot
+
     def admit(self, request: Message, frame: bytes) -> tuple[Message, bytes | None]:
+        self.scope.check_deadline()
         node = request.metadata.dst_node_id
         stage = request.content.config_records[RECORD_KEY_CONFIGS][Key.STAGE]
         public = Ed25519PublicKey.from_public_bytes(self.scope.keys[NODES.index(node)])
@@ -96,7 +120,8 @@ class Intake:
             bytes_to_ndarray(array).astype("<u4").tobytes()
             for array in record[Key.MASKED_PARAMETERS]
         )
-        payload = self.scope.header(node) + hashlib.sha256(frame).digest() + protected
+        self.scope.check_deadline()
+        payload = self.place(node) + hashlib.sha256(frame).digest() + protected
         result = subprocess.run(
             [self.executable, self.directory],
             input=payload,
@@ -122,6 +147,7 @@ class TrialGrid:
         self.intake = intake
         self.spares = spares
         self.retrying: set[int] = set()
+        self.seeds: tuple[bytes, ...] = ()
 
     def receive(self, channel, request, pending):
         frame = channel.recv_bytes(FRAME_LIMIT)
@@ -149,6 +175,7 @@ class TrialGrid:
         requests = list(messages)
         if sorted(m.metadata.dst_node_id for m in requests) != list(NODES):
             raise ValueError("incomplete cohort")
+        stage = requests[0].content.config_records[RECORD_KEY_CONFIGS][Key.STAGE]
         pending = {self.channels[msg.metadata.dst_node_id]: msg for msg in requests}
         deadline = monotonic() + timeout
         try:
@@ -166,10 +193,11 @@ class TrialGrid:
                     response = self.receive(channel, pending.pop(channel), pending)
                     if response is not None:
                         responses.append(response)
-            return responses
         except (ConnectionError, EOFError, TimeoutError) as exc:
-            stage = requests[0].content.config_records[RECORD_KEY_CONFIGS][Key.STAGE]
             raise InterruptedRound(stage) from exc
+        if stage == Stage.UNMASK:
+            self.seeds = private_seeds(responses)
+        return responses
 
 
 def aggregate(grid: TrialGrid) -> np.ndarray:
@@ -198,13 +226,14 @@ def aggregate(grid: TrialGrid) -> np.ndarray:
 
 
 def serve(grid: TrialGrid, output: Connection) -> None:
+    """Report the seeds that open the stored sum, then Flower's own mean of it."""
     with output:
         try:
             result = aggregate(grid)
         except InterruptedRound as exc:
             output.send_bytes(str(exc).encode("ascii"))
         else:
-            output.send_bytes(result.astype("<f8").tobytes())
+            output.send_bytes(b"".join(grid.seeds) + result.astype("<f8").tobytes())
         finally:
             for channel in (*grid.channels.values(), *grid.spares.values()):
                 channel.close()

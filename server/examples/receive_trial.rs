@@ -1,5 +1,5 @@
 //! Private stdin bridge from the authenticated Flower test coordinator.
-//! Only the coordinator supplies the round, session, directory and verified slot.
+//! Only the coordinator supplies the round, group, directory and verified slot.
 #![forbid(unsafe_code)]
 
 use seamone_fl_contract::{ModelKey, Offer, RoundKey};
@@ -23,13 +23,16 @@ fn receive(mut input: impl Read, root: &Path) -> Option<Receipt> {
             model: ModelKey {
                 base: take(&mut input)?,
                 adapter_layout: take(&mut input)?,
+                adapter_version: u64::from_le_bytes(take(&mut input)?),
             },
         },
         coefficients: u32::from_le_bytes(take(&mut input)?).try_into().ok()?,
         participants: u32::from_le_bytes(take(&mut input)?).try_into().ok()?,
         expires_at_unix_seconds: u64::from_le_bytes(take(&mut input)?),
     };
-    let session = take(&mut input)?;
+    let members: Vec<_> = (0..offer.participants.get())
+        .map(|_| take(&mut input))
+        .collect::<Option<_>>()?;
     let slot = u32::from_le_bytes(take(&mut input)?);
     let digest = take(&mut input)?;
     let weight = u32::from_le_bytes(take(&mut input)?);
@@ -48,7 +51,7 @@ fn receive(mut input: impl Read, root: &Path) -> Option<Receipt> {
         .copied()
         .map(u32::from_le_bytes)
         .collect();
-    MaskedRound::activate(root, offer, session)
+    MaskedRound::resume(root, offer, &members)
         .ok()?
         .accept(slot, offer, digest, weight, &values)
         .ok()

@@ -5,6 +5,10 @@
 
 #[cfg(any(unix, windows))]
 pub mod contribution;
+#[cfg(any(unix, windows))]
+pub mod evaluation;
+#[cfg(any(unix, windows))]
+pub mod outbox;
 
 pub use seamone_fl_contract::{ModelKey, Offer, RoundKey};
 
@@ -17,6 +21,7 @@ pub enum Rejection {
 }
 
 /// A checked local factor. This type has no wire representation.
+#[derive(Debug)]
 pub struct LocalUpdate<'a> {
     installed: ModelKey,
     values: &'a [f32],
@@ -125,6 +130,7 @@ mod tests {
     const MODEL: ModelKey = ModelKey {
         base: [1; 32],
         adapter_layout: [2; 32],
+        adapter_version: 0,
     };
     const OFFER: Offer = Offer {
         key: RoundKey {
@@ -248,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_different_frozen_weights_and_different_adapter_layout() {
+    fn rejects_different_frozen_weights_adapter_layout_and_installed_version() {
         for installed in [
             ModelKey {
                 base: [3; 32],
@@ -256,6 +262,10 @@ mod tests {
             },
             ModelKey {
                 adapter_layout: [4; 32],
+                ..MODEL
+            },
+            ModelKey {
+                adapter_version: 6,
                 ..MODEL
             },
         ] {

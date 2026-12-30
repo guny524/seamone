@@ -5,6 +5,7 @@ fn pending(values: &[f32], participants: u32) -> PendingProtection<'_> {
     let model = ModelKey {
         base: [1; 32],
         adapter_layout: [2; 32],
+        adapter_version: 0,
     };
     let offer = Offer {
         key: RoundKey { model, round: 3 },

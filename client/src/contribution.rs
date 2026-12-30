@@ -1,12 +1,8 @@
 //! Local, fixed-point input to a future secure sum. Public-data experiment only.
 //! Neither a wire format nor a calibrated differential privacy guarantee.
-use crate::{AcceptedRound, LocalUpdate, Offer, PendingProtection, Rejection};
+use crate::{AcceptedRound, Offer, PendingProtection, Rejection, evaluation::EvaluatedUpdate};
 use num_traits::ToPrimitive;
-
-/// Trial units are shared across clients, independent of the local vector.
-pub const UNITS: i32 = 1 << 20;
-pub const RADIUS: i32 = UNITS / 16;
-const NOISE_BOUND: i32 = 32;
+pub use seamone_fl_contract::{NOISE_BOUND, RADIUS, UNITS};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -19,17 +15,15 @@ pub enum Failure {
 }
 
 impl AcceptedRound {
-    /// Match a reloaded local update to this offer before consuming randomness.
-    /// # Errors
-    /// Rejects stale updates, invalid cohorts, unrepresentable values or failed entropy.
-    pub fn sample_update(
+    /// Match an evaluated local update to this offer before consuming randomness.
+    /// The outbox calls this once per round, so that a retry never draws new noise.
+    pub(crate) fn sample_update(
         self,
-        offer: Offer,
-        update: LocalUpdate<'_>,
+        evaluated: EvaluatedUpdate<'_>,
         slot: u32,
         now: u64,
     ) -> Result<NoisyUpdate, Failure> {
-        self.prepare(offer, update, now)
+        self.prepare(self.0, evaluated.update, now)
             .map_err(Failure::Update)?
             .sample(slot, now)
     }
@@ -44,6 +38,14 @@ pub struct NoisyUpdate {
 }
 
 impl NoisyUpdate {
+    pub(crate) const fn restore(offer: Offer, slot: u32, values: Vec<i32>) -> Self {
+        Self {
+            offer,
+            slot,
+            values: Some(values),
+        }
+    }
+
     #[must_use]
     pub const fn offer(&self) -> Offer {
         self.offer
@@ -65,11 +67,10 @@ impl NoisyUpdate {
 
 impl PendingProtection<'_> {
     /// Clip one complete device contribution, quantize towards zero, then
-    /// add independent centered binomial noise in integer units.
-    /// # Errors
-    /// Rejects expired offers, singleton or overflowing sums, unrepresentable
-    /// contributions and any failure to obtain fresh operating-system randomness.
-    pub fn sample(self, slot: u32, now: u64) -> Result<NoisyUpdate, Failure> {
+    /// add independent centered binomial noise in integer units. Rejects expired
+    /// offers, singleton or overflowing sums, unrepresentable contributions and
+    /// any failure to obtain fresh operating-system randomness.
+    fn sample(self, slot: u32, now: u64) -> Result<NoisyUpdate, Failure> {
         self.sample_with(slot, now, |bytes| {
             getrandom::fill(bytes).map_err(|_| Failure::Entropy)
         })
@@ -88,10 +89,7 @@ impl PendingProtection<'_> {
         if slot >= offer.participants.get() {
             return Err(Failure::Scope);
         }
-        let count = i64::from(offer.participants.get());
-        if count < 2 || count * i64::from(RADIUS + NOISE_BOUND) > i64::from(i32::MAX) {
-            return Err(Failure::Cohort);
-        }
+        offer.sum_limit().ok_or(Failure::Cohort)?;
         let mut values = quantize(self.coefficients())?;
         let mut random = [0_u8; 4096];
         for block in values.chunks_mut(random.len() / 8) {
@@ -123,7 +121,7 @@ fn l2_norm(input: &[f32]) -> f64 {
     sum.sqrt()
 }
 
-fn quantize(input: &[f32]) -> Result<Vec<i32>, Failure> {
+pub(crate) fn quantize(input: &[f32]) -> Result<Vec<i32>, Failure> {
     let norm = l2_norm(input);
     if !norm.is_finite() || norm == 0.0 {
         return Err(Failure::Magnitude);

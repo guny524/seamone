@@ -150,8 +150,12 @@ fn run_device_jobs(store: &Mutex<Store>, foreground: &Foreground) -> Result<(), 
     if interrupted() {
         return Ok(());
     }
-    let Some(path) = store.lock().map_err(|e| e.to_string())?.training_model()? else {
-        return Ok(());
+    let (path, installed) = {
+        let store = store.lock().map_err(|e| e.to_string())?;
+        let Some(path) = store.training_model()? else {
+            return Ok(());
+        };
+        (path, output::installed_version(&store)?)
     };
     let Some(model) = seamone_asr::WhisperTranscriber::load_for_training(
         std::path::Path::new(&path),
@@ -165,7 +169,11 @@ fn run_device_jobs(store: &Mutex<Store>, foreground: &Foreground) -> Result<(), 
         && run_candidate(store, foreground, |example, audio, stop| {
             model
                 .fit_output_adapter(example, audio, "ko", stop)
-                .and_then(|result| result.map(|adapter| output::encode(&adapter)).transpose())
+                .and_then(|result| {
+                    result
+                        .map(|adapter| output::encode(&adapter, installed))
+                        .transpose()
+                })
         })?
     {}
     Ok(())

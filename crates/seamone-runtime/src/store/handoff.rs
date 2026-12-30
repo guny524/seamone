@@ -85,6 +85,20 @@ impl Ticket {
         Self::new(&verified, source, adapter).map(Some)
     }
 
+    /// Identifies this review, source and adapter to a round that outlives the process.
+    #[cfg(test)]
+    pub(super) fn evidence(&self) -> [u8; 32] {
+        let mut hash = Sha256::new();
+        for text in [&self.segment, &self.recording, &self.source, &self.adapter] {
+            hash.update((text.len() as u64).to_le_bytes());
+            hash.update(text);
+        }
+        hash.update(self.revision.to_le_bytes());
+        hash.update(self.recording_revision.to_le_bytes());
+        hash.update(self.label_snapshot);
+        hash.finalize().into()
+    }
+
     /// Each retry starts here. Only a short local consumer may run under the write lock.
     pub(super) fn with_current(
         &self,
@@ -187,6 +201,9 @@ fn read(root: &Path, key: &str) -> Result<Stored, String> {
 }
 
 #[cfg(test)]
+mod restart_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{playback_evidence::mutate_after_playback, store_tests::Fixture};
@@ -195,7 +212,7 @@ mod tests {
 
     const UPDATE: &[u8] = &[2, 7, 1];
 
-    fn review(store: &mut Store, segment: &Segment, action: Action) -> Segment {
+    pub(super) fn review(store: &mut Store, segment: &Segment, action: Action) -> Segment {
         mutate_after_playback(
             store,
             &Request {
@@ -208,7 +225,7 @@ mod tests {
         .unwrap()
     }
 
-    fn train(store: &mut Store, segment: &Segment) -> Ticket {
+    pub(super) fn train(store: &mut Store, segment: &Segment) -> Ticket {
         assert!(
             Ticket::select(&store.db, &segment.id, segment.revision)
                 .unwrap()
@@ -227,7 +244,7 @@ mod tests {
             .unwrap()
     }
 
-    fn trained(fixture: &Fixture) -> (Store, Segment, Ticket) {
+    pub(super) fn trained(fixture: &Fixture) -> (Store, Segment, Ticket) {
         let (mut store, segment) = fixture.transcribed();
         let confirmed = review(
             &mut store,

@@ -1,7 +1,10 @@
 use super::*;
+use crate::secure_sum::tests::cohort;
 use seamone_fl_contract::{ModelKey, RoundKey};
 use std::{
     cell::Cell,
+    fs,
+    path::PathBuf,
     sync::{
         Barrier,
         atomic::{AtomicUsize, Ordering},
@@ -14,6 +17,7 @@ const PLAN: Offer = Offer {
         model: ModelKey {
             base: [1; 32],
             adapter_layout: [2; 32],
+            adapter_version: 0,
         },
         round: 8,
     },
@@ -64,9 +68,9 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn masked_retries_bind_session_weight_frame_and_values() {
+fn masked_retries_bind_group_weight_frame_and_values() {
     let dir = Fixture::new();
-    let open = || MaskedRound::activate(&dir.0, PLAN, [5; 32]).unwrap();
+    let open = || MaskedRound::activate(&dir.0, &cohort(PLAN, 5)).unwrap();
     let submit = |digest, weight, data: &[u32]| open().accept(1, PLAN, digest, weight, data);
     assert_eq!(submit([4; 32], 6, &[7]), Err(Rejection::Shape));
     assert_eq!(submit([4; 32], 6, &[7, 8]), Ok(Receipt::Stored));
@@ -75,7 +79,7 @@ fn masked_retries_bind_session_weight_frame_and_values() {
     assert_eq!(submit([4; 32], 9, &[7, 8]), Err(Rejection::Conflict));
     assert_eq!(submit([4; 32], 6, &[8, 7]), Err(Rejection::Conflict));
     assert!(matches!(
-        MaskedRound::activate(&dir.0, PLAN, [0; 32]),
+        MaskedRound::activate(&dir.0, &cohort(PLAN, 0)),
         Err(Rejection::Scope)
     ));
     assert_eq!(Inbox::activate(&dir.0, PLAN).err(), Some(Rejection::Scope));
@@ -95,10 +99,10 @@ fn changing_admission_format_requires_a_new_round() {
     };
     let first = dir.open();
     assert_eq!(
-        MaskedRound::activate(&dir.0, PLAN, [0; 32]).err(),
+        MaskedRound::activate(&dir.0, &cohort(PLAN, 0)).err(),
         Some(Rejection::Scope)
     );
-    let second = MaskedRound::activate(&dir.0, next(9), [0; 32]).unwrap();
+    let second = MaskedRound::activate(&dir.0, &cohort(next(9), 0)).unwrap();
     assert_eq!(first.accept(0, PLAN, &[1, 2]), Err(Rejection::Scope));
     assert_eq!(
         second.accept(0, next(9), [4; 32], 1, &[1, 2]),
