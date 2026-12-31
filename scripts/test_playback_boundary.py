@@ -90,7 +90,7 @@ impl Volume {
 
     def test_callback_rejects_locks_allocations_and_external_progress_writes(self):
         for operation in ['self.progress.lock()', 'Vec::new()', 'vec![1]',
-                          'std::thread::sleep(duration)', 'source.to_vec()']:
+                          'std::thread::sleep(duration)', 'source.to_vec()', 'self.progress.r#lock()', 'Vec::r#new()']:
             with self.subTest(operation=operation):
                 self.assertTrue(realtime_errors('impl Renderer { fn render() { ' + operation + '; } }', 'renderer.rs'))
         self.assertEqual(realtime_errors('impl Renderer { fn render() { output.fill(0); } fn publish() { self.progress.end.store(1, ordering); } }', 'renderer.rs'), [])
@@ -104,14 +104,18 @@ impl Volume {
                        'fetch_add', 'fetch_sub', 'fetch_max', 'fetch_min', 'fetch_and', 'fetch_nand', 'fetch_or', 'fetch_xor',
                        'fetch_not', 'fetch_update'):
             for change in (f'self.progress.end.{method}(1, Ordering::SeqCst)',
+                           f'self.progress.end.r#{method}(1, Ordering::SeqCst)',
+                           f'AtomicU64::r#{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'AtomicU64::{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'<AtomicU64>::{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'[&self.progress.end].map(AtomicU64::{method})'):
                 with self.subTest(change=change):
                     changed = source + 'impl Reader { fn finish_early(&self) { let _ = ' + change + '; } }'
                     self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(changed, name)))
-        exclusive = source + 'impl Reader { fn finish_early(progress: &mut Progress) { *progress.end.get_mut() = 1; } }'
-        self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(exclusive, name)))
+        for access in ('get_mut', 'r#get_mut'):
+            exclusive = source + 'impl Reader { fn finish_early(progress: &mut Progress) { *progress.end.' + access + '() = 1; } }'
+            with self.subTest(access=access):
+                self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(exclusive, name)))
         ordinary = '''use crate::store::Store;
             fn read(&mut self) { self.progress.end.load(Ordering::SeqCst); std::mem::swap(&mut a, &mut b); self.runs.get_mut(0); }'''
         self.assertEqual(realtime_errors(source + ordinary, name), [])
