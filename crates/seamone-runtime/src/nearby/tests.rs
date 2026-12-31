@@ -6,14 +6,18 @@ use super::{
     link,
     network::{self, Network},
 };
-use crate::{LibraryService, store_tests::Fixture};
+use crate::{
+    LibraryService, LocalTrainer,
+    store_tests::Fixture,
+    training::{Foreground, run_next},
+};
 use rustls::{ClientConnection, ServerConnection};
 use seamone_asr::FakeTranscriber;
 use seamone_core::{
     nearby::{Message, Offer, ReceiveStep, SendStatus, SendStep, Visit},
     playback,
-    review::{Action, RecordingInfo, Request, Segment, Verdict},
-    speech::LanguageChoice,
+    review::{Action, EligibleExample, RecordingInfo, Request, Segment, Verdict},
+    speech::{Language, LanguageChoice},
 };
 use std::{
     fs,
@@ -305,20 +309,36 @@ fn listen_and_accept(library: &LibraryService, recording_id: &str) -> Segment {
     library.review(&judged, Some(&listened.session)).unwrap()
 }
 
+#[derive(Default)]
+struct Studied(Vec<(String, Language, usize)>);
+
+impl LocalTrainer for Studied {
+    fn train(&mut self, example: &EligibleExample, audio: &[f32]) -> Result<String, String> {
+        let text = example.segment().text.clone();
+        self.0.push((text, example.language().clone(), audio.len()));
+        Ok("candidate".into())
+    }
+}
+
 #[test]
-fn a_received_transcript_can_be_confirmed_on_the_desktop() {
+fn a_received_transcript_trains_the_desktop_only_after_it_is_confirmed_there() {
     let mut room = Room::new();
     let spoken = room.phone.library().unwrap().recordings[0].language.clone();
     assert!(spoken.is_some());
     room.meet();
     let received = room.accept();
-    assert_eq!(room.desktop.library().unwrap().pending_training, 0);
+    assert_eq!(received.language, spoken);
+    let foreground = Foreground::default();
+    let mut studied = Studied::default();
+    assert!(!run_next(&room.desktop.store, &foreground, &mut studied).unwrap());
 
     let confirmed = listen_and_accept(&room.desktop, &received.id);
-
-    assert!(confirmed.verified.is_some());
-    assert_eq!(received.language, spoken);
     assert_eq!(room.desktop.library().unwrap().pending_training, 1);
+
+    assert!(run_next(&room.desktop.store, &foreground, &mut studied).unwrap());
+    let samples = usize::try_from(confirmed.range.end - confirmed.range.start).unwrap();
+    assert_eq!(studied.0, [(TEXT.into(), spoken.unwrap(), samples)]);
+    assert_eq!(room.desktop.library().unwrap().pending_training, 0);
 }
 
 #[test]
