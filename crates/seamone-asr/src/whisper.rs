@@ -231,11 +231,6 @@ fn decode_window(
     decode: impl FnOnce(&[f32]) -> Result<Vec<TranscriptSegment>, TranscribeError>,
 ) -> Result<Vec<TranscriptSegment>, TranscribeError> {
     check_input(chunk, language)?;
-    if chunk.iter().any(|s| s.abs() > 1.0) {
-        return Err(TranscribeError::InvalidInput(
-            "PCM 표본은 -1부터 1 사이여야 합니다.".into(),
-        ));
-    }
     if chunk.len() < MIN_WINDOW_SAMPLES {
         return Ok(Vec::new());
     }
@@ -489,6 +484,26 @@ mod tests {
                 2 * minute..3 * minute
             ]),
             (Some(minute), vec![0..16_000, 32_000..16_000 + minute])
+        );
+    }
+
+    #[test]
+    fn first_speech_rejects_out_of_range_samples_without_a_detector() {
+        let mut audio = vec![0.1; MIN_WINDOW_SAMPLES];
+        audio[7] = 1.01;
+        assert!(matches!(
+            first_speech(std::iter::once(0..audio.len()).collect(), &mut |range| Ok(
+                audio[range].to_vec()
+            )),
+            Err(TranscribeError::InvalidInput(_))
+        ));
+        audio[7] = -1.0;
+        audio[8] = 1.0;
+        assert_eq!(
+            first_speech(std::iter::once(0..audio.len()).collect(), &mut |range| Ok(
+                audio[range].to_vec()
+            )),
+            Ok(Some(audio.clone()))
         );
     }
 

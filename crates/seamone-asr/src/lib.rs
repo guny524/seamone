@@ -43,7 +43,7 @@ pub const MODEL_PROVENANCE: &str =
 /// 받아쓰고, 있으면 그 언어로 받아쓴다.
 ///
 /// 계약
-/// - 입력이 잘못되면(빈 음성, 숫자가 아닌 표본, 빈 언어 힌트, 엔진이 받지 못하는 언어 힌트)
+/// - 입력이 잘못되면(빈 음성, 유한하지 않거나 범위 밖인 표본, 빈 언어 힌트, 엔진이 받지 못하는 언어 힌트)
 ///   모델을 불러오기 전에 `TranscribeError::InvalidInput` 으로 거절한다
 /// - 모델을 불러오지 못하면 `TranscribeError::ModelUnavailable`, 받아쓰는 도중 엔진이 실패하면
 ///   `TranscribeError::Failed` 다
@@ -119,18 +119,24 @@ impl fmt::Display for TranscribeError {
 
 impl std::error::Error for TranscribeError {}
 
-/// 모든 엔진이 받아쓰기 전에 부르는 입력 검사, 빈 음성과 숫자가 아닌 표본과 빈 언어 힌트를 거절한다.
+/// 모든 엔진이 받아쓰기 전에 부르는 입력 검사, 빈 음성과 정규화 PCM 범위를 벗어난 표본과 빈 언어 힌트를 거절한다.
 /// 엔진이 받지 못하는 언어인지는 엔진마다 다르므로 이 검사가 아니라 엔진이 가린다.
 /// # Errors
-/// Rejects empty audio, non-finite samples or an empty language hint.
+/// Rejects empty audio, non-finite or out-of-range PCM samples, or an empty language hint.
 pub fn check_input(audio: &[f32], language: Option<&str>) -> Result<(), TranscribeError> {
     if audio.is_empty() {
         return Err(TranscribeError::InvalidInput("음성이 비어 있다".to_owned()));
     }
-    if let Some(index) = audio.iter().position(|sample| !sample.is_finite()) {
-        return Err(TranscribeError::InvalidInput(format!(
-            "{index} 번째 표본이 숫자가 아니다"
-        )));
+    if let Some(index) = audio
+        .iter()
+        .position(|sample| !(-1.0..=1.0).contains(sample))
+    {
+        let reason = if audio[index].is_finite() {
+            format!("{index} 번째 표본의 진폭은 -1부터 1 사이여야 합니다")
+        } else {
+            format!("{index} 번째 표본이 숫자가 아니다")
+        };
+        return Err(TranscribeError::InvalidInput(reason));
     }
     if language.is_some_and(str::is_empty) {
         return Err(TranscribeError::InvalidInput(
@@ -248,6 +254,47 @@ mod tests {
     }
 
     #[test]
+    fn normalized_pcm_range_is_checked_before_transcription_or_model_failure() {
+        for invalid in [1.0 + f32::EPSILON, -1.0 - f32::EPSILON, f32::MAX, -f32::MAX] {
+            let audio = [0.0, invalid];
+            for mut engine in [
+                FakeTranscriber::new(),
+                FakeTranscriber::new().with_unavailable_model("model unavailable"),
+            ] {
+                assert!(matches!(
+                    engine.transcribe(&audio, None),
+                    Err(TranscribeError::InvalidInput(message)) if message.contains("1 번째") && message.contains("진폭")
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_streamed_pcm_cannot_reach_language_detection() {
+        let mut engine = FakeTranscriber::new();
+        let mut invalid = |_: std::ops::Range<usize>| Ok(vec![1.01, 0.0]);
+        assert!(matches!(
+            engine.detect_language(2, &mut invalid),
+            Err(TranscribeError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_streamed_pcm_cannot_emit_segments() {
+        let mut engine = FakeTranscriber::new();
+        let mut invalid = |_: std::ops::Range<usize>| Ok(vec![1.01, 0.0]);
+        let mut emitted = false;
+        assert!(matches!(
+            engine.transcribe_recording(2, Some("ko"), &mut invalid, &mut |_| {
+                emitted = true;
+                Ok(())
+            }),
+            Err(TranscribeError::InvalidInput(_))
+        ));
+        assert!(!emitted);
+    }
+
+    #[test]
     fn empty_language_hint_is_invalid_input() {
         let mut engine = FakeTranscriber::new();
 
@@ -290,7 +337,7 @@ mod tests {
 
     #[test]
     fn check_input_accepts_valid_input() {
-        assert_eq!(check_input(&[0.0, 0.5, -0.5], None), Ok(()));
+        assert_eq!(check_input(&[-1.0, 0.0, 0.5, -0.5, 1.0], None), Ok(()));
         assert_eq!(check_input(&[0.0], Some("ko")), Ok(()));
     }
 
