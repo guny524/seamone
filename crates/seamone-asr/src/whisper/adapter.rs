@@ -166,9 +166,7 @@ impl WhisperTranscriber {
         if audio.len() > 30 * 16_000 || segment.text.contains('\0') {
             return Ok(None);
         }
-        if u64::try_from(audio.len()).ok() != segment.range.end.checked_sub(segment.range.start)
-            || audio.iter().any(|v| v.abs() > 1.0)
-        {
+        if u64::try_from(audio.len()).ok() != segment.range.end.checked_sub(segment.range.start) {
             return Err("확인한 구간 전체가 인코더 입력 범위에 들어와야 합니다.".into());
         }
         let context = &self.context;

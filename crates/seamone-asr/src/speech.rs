@@ -153,11 +153,6 @@ fn ranges_in_blocks<Buffer: AsRef<[f32]>>(
             ));
         }
         check_input(audio, None)?;
-        if audio.iter().any(|x| x.abs() > 1.0) {
-            return Err(TranscribeError::InvalidInput(
-                "16 kHz mono 정규화 PCM이 필요합니다".into(),
-            ));
-        }
         for speech in detect(audio)? {
             if speech.end > audio.len() {
                 return Err(TranscribeError::Failed(
@@ -198,11 +193,6 @@ fn validate_speaker_input(audio: &[f32]) -> Result<(), TranscribeError> {
             "화자 비교는 표본을 최대 {}개까지 처리합니다",
             i32::MAX
         )));
-    }
-    if audio.iter().any(|x| x.abs() > 1.0) {
-        return Err(TranscribeError::InvalidInput(
-            "음성 표본의 진폭은 -1부터 1 사이여야 합니다".into(),
-        ));
     }
     if !audio.windows(2).any(|pair| (pair[0] - pair[1]).abs() > 0.0) {
         return Err(TranscribeError::InvalidInput(
