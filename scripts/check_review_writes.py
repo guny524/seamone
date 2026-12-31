@@ -103,7 +103,8 @@ def test_files(root):
 
 @lru_cache(maxsize=None)
 def functions(source, test_only=False):
-    code = list(tokens(source))
+    """Parse function scopes using canonical identifier names, not raw spelling."""
+    code = list(tokens(source, normalize_raw_identifiers=True))
     closing, stack = {}, []
     for index, token in enumerate(code):
         if token.text == '{':
@@ -117,6 +118,8 @@ def functions(source, test_only=False):
     containers, found = [], []
     for index, token in enumerate(code):
         if token.text not in {'impl', 'mod', 'fn'} or index + 1 >= len(code):
+            continue
+        if source.startswith('r#', token.start):
             continue
         if token.text == 'fn' and not re.fullmatch(r'[A-Za-z_]\w*', code[index + 1].text):
             continue

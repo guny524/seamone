@@ -116,6 +116,37 @@ impl Volume {
             fn read(&mut self) { self.progress.end.load(Ordering::SeqCst); std::mem::swap(&mut a, &mut b); self.runs.get_mut(0); }'''
         self.assertEqual(realtime_errors(source + ordinary, name), [])
 
+    def test_raw_identifiers_follow_the_same_output_policy(self):
+        for change in (
+            'progress.end.r#fetch_max(1, Ordering::Release)',
+            'AtomicU64::r#store(&progress.end, 1, Ordering::Release)',
+            '*progress.end.r#get_mut() = 1',
+        ):
+            with self.subTest(change=change):
+                source = 'fn changed(progress: &mut Progress) { ' + change + '; }'
+                self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(source, 'renderer.rs')))
+        for change in ('source.r#lock()', 'Vec::r#new()', 'source.r#to_vec()'):
+            with self.subTest(change=change):
+                source = 'impl Renderer { fn render() { ' + change + '; } }'
+                self.assertIn('real-time callback cannot', '\n'.join(realtime_errors(source, 'renderer.rs')))
+        self.assertEqual(realtime_errors(
+            'impl Renderer { fn render() { let r#fn = 1; output.fill(r#fn); } '
+            'fn r#publish() { self.progress.end.r#store(1, ordering); } }', 'renderer.rs'), [])
+        self.assertEqual(realtime_errors(
+            'fn read() { progress.end.r#load(Ordering::Acquire); let _ = r#"progress.end.r#store(1)"#; }',
+            'renderer.rs'), [])
+
+    def test_raw_identifiers_do_not_change_evidence_call_ownership(self):
+        root = self.product_copy()
+        path = root / RUNTIME / 'lib.rs'
+        original = path.read_text(encoding='utf-8')
+        path.write_text(original + 'fn unrelated() { p.r#render(token); }')
+        self.assertIn('unrelated cannot call render', '\n'.join(policy_errors(root)))
+        path.write_text(original.replace('self.listening.authorize_review(', 'self.listening.r#authorize_review(', 1))
+        self.assertEqual(policy_errors(root), [])
+        self.assertTrue(fake_device_errors('mod r#fake;', 'output.rs'))
+        self.assertEqual(fake_device_errors(GATE + ' mod r#fake;', 'output.rs'), [])
+
     def test_realtime_rules_cover_every_production_evidence_module(self):
         root = self.product_copy()
         with (root / EVIDENCE / 'player.rs').open('a', encoding='utf-8') as out:
