@@ -325,6 +325,33 @@ delegate = {package="seamone-phone", path="../phone"}
                 self.assertNotEqual(changed, source)
                 self.assertIn(reason, '\n'.join(host_adapter_errors(changed)))
 
+    def test_host_adapter_expands_the_registration_macro_only_from_the_shared_catalog(self):
+        source = self.approved_host_adapter
+        catalog = 'seamone_core::with_ipc_commands!(host_commands);'
+        empty = 'host_commands!(shared {} desktop_capture {});'
+        self.assertEqual(source.count(catalog), 1)
+        for bypass in (
+            '#[cfg(test)]\n' + catalog + '\n#[cfg(not(test))]\n' + empty,
+            '#[cfg(test)]\n' + catalog,
+            '#[cfg_attr(all(), cfg(test))] ' + catalog,
+            '#[cfg(test)]\n::' + catalog,
+            '#[cfg(test)] mod catalog { ' + catalog + ' }',
+            catalog + '\nmod product { ' + empty + ' }',
+            'macro_rules! ignore { ($($text:tt)*) => {}; }\nseamone_core::with_ipc_commands!(ignore);\n' + empty,
+            'macro_rules! with_ipc_commands { ($name:ident) => { $name!(shared {} desktop_capture {}); }; }\n'
+            'with_ipc_commands!(host_commands);',
+        ):
+            with self.subTest(bypass=bypass):
+                self.assertIn('must register the shared IPC catalog', '\n'.join(host_adapter_errors(source.replace(catalog, bypass))))
+        definition = 'pub(super) fn register_commands<'
+        self.assertEqual(source.count(definition), 1)
+        replaced = source.replace(definition, '#[cfg(not(debug_assertions))] pub(super) use crate::raw::same as register_commands;\n'
+                                  '        #[cfg(debug_assertions)] ' + definition)
+        self.assertIn('must register the shared IPC catalog', '\n'.join(host_adapter_errors(replaced)))
+        renamed = source.replace('host_commands', 'catalog_commands')
+        self.assertNotEqual(renamed, source)
+        self.assertEqual(list(host_adapter_errors(renamed)), [])
+
     def test_host_adapter_registers_both_catalog_groups_without_another_condition(self):
         source = self.approved_host_adapter
         shared, capture = '$($handler,)*', '$(#[cfg(native_capture)] $capture_handler,)*'
@@ -394,6 +421,45 @@ delegate = {package="seamone-phone", path="../phone"}
                 self.assertTrue(list(host_start_errors(START.replace(call, replacement))))
         renamed = START.replace('pub fn run()', 'pub fn unused()')
         self.assertTrue(list(host_start_errors(renamed + 'pub fn run() {}')))
+
+    def test_product_start_cannot_leave_run_before_the_app_starts(self):
+        call = '    register_commands(builder)'
+        self.assertEqual(self.product_entry.count(call), 1)
+        self.assertEqual(START.count(call), 1)
+        for exit_first in (
+            'if !cfg!(test) { return; }',
+            '#[cfg(not(test))]\n    return;',
+            'if cfg!(test) { trace(); } else { return }',
+            'match cfg!(test) { true => {} false => return, }',
+            'let _ = cfg!(test) || { return; };',
+            'let Some(_) = option_env!("SEAMONE_START") else { return; };',
+            'if !cfg!(test) { std::process::exit(0); }',
+            'if !cfg!(test) { std::process::abort(); }',
+            'if !cfg!(test) { Err("skipped")?; }',
+            'let skip: fn() = || {}; if !cfg!(test) { return skip(); }',
+        ):
+            for source in (START, self.product_entry):
+                with self.subTest(exit_first=exit_first, product=source is not START):
+                    changed = source.replace(call, '    ' + exit_first + '\n' + call)
+                    self.assertIn('without returning or exiting before it', '\n'.join(host_start_errors(changed)))
+        inside = START.replace(call, '    register_commands({ if !cfg!(test) { return; } builder })')
+        self.assertIn('without returning or exiting before it', '\n'.join(host_start_errors(inside)))
+
+    def test_product_start_accepts_exits_that_only_leave_a_closure_or_nested_function(self):
+        call, setup = '    register_commands(builder)', 'app.manage(open(app)?);'
+        self.assertEqual(START.count(setup), 1)
+        for changed in (
+            START.replace(setup, 'if app.is_hidden() { return Ok(()); }\n        ' + setup),
+            START.replace(call, '    let report = |error| -> Result<(), String> { return Err(error); };\n' + call),
+            START.replace(call, '    let ready = move || return true;\n' + call),
+            START.replace(call, '    watch(7, |event| match event { Event::Quit => { return; } _ => log(event) });\n' + call),
+            START.replace(call, '    spawn(async move { if load().await.is_err() { return; } });\n' + call),
+            START.replace(call, '    fn hidden(level: u8) -> bool { if level > 7 { return true; } false }\n' + call),
+            START.replace(call, '    let settings = read_settings()?;\n' + call),
+        ):
+            with self.subTest(changed=changed):
+                self.assertNotEqual(changed, START)
+                self.assertEqual(list(host_start_errors(changed)), [])
 
     def test_product_start_must_run_the_app_it_builds(self):
         run = '\n        .run(app_event)'
@@ -663,6 +729,23 @@ engine = {package="seamone-asr", path="../asr-layer", optional=true}
             with self.subTest(changed=changed):
                 self.assertNotEqual(changed, approved)
                 self.assertEqual(list(ui_bridge_errors(changed)), [])
+
+    def test_typed_bridge_checks_the_binding_under_every_extern_form(self):
+        approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')
+        block, call = 'extern "C" {', 'invoke(C::NAME, args)'
+        for text in (block, call):
+            self.assertEqual(approved.count(text), 1, text)
+        for form in ('extern {', 'unsafe extern {', 'unsafe extern "C" {', 'extern r"C" {', 'extern r#"C"# {', 'extern "system" {'):
+            changed = approved.replace(block, form)
+            with self.subTest(form=form):
+                self.assertEqual(list(ui_bridge_errors(changed)), [])
+                for original, bypass, reason in (
+                    (call, 'invoke(other::NAME, args)', 'accepts only a typed command NAME'),
+                    ('    async fn invoke', '    pub(crate) async fn invoke', 'must stay private'),
+                ):
+                    self.assertIn(reason, '\n'.join(ui_bridge_errors(changed.replace(original, bypass))))
+        hidden = 'macro_rules! declare { ($abi:literal) => { ' + approved.replace(block, 'extern $abi {') + ' }; }'
+        self.assertIn('direct Tauri access is forbidden', '\n'.join(ui_bridge_errors(hidden)))
 
     def test_typed_bridge_keeps_the_binding_private_and_accepts_ordinary_changes(self):
         approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')

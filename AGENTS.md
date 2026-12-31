@@ -22,7 +22,7 @@
 - Rust 일반 주석과 Python 주석은 바꿀 수 없는 외부 API, 플랫폼과 형식의 사정만 남긴다, 그 밖의 설명은 이름과 구조로 드러내거나 타입과 시험으로 옮긴다
 - test-support와 Whisper 없이도 runtime 제품 라이브러리에 죽은 코드가 없어야 한다, `make lint-runtime-minimal`을 `make lint`와 Linux, macOS CI에서 실행한다
 - 정책 검사가 실패해도 컴파일 진단을 확인한다, lint 진입점은 정책 검사와 컴파일 target을 `make -k`로 각각 실행하며 minimal, native workspace, WASM 컴파일도 `make -k`로 나눠 실행하고 CI는 정책과 native, iOS, WASM, domain 컴파일을 다른 step으로 실행한다, 컴파일 step의 `!cancelled()`와 `make test-architecture`의 실행 시험이 정책 실패 뒤에도 Clippy를 실행하는지 확인한다
-- research 삭제는 cache.remove_inside, .part 파일 공개는 cache.publish_partial 한 입구로 모은다, HF cache 삭제, rename과 위치 인자 하나인 replace, Make recipe의 rm과 eval/exec/compile을 검사한다, 문자열 replace는 허용한다, subprocess와 os 실행 허용 범위는 README의 미결정 정책을 따른다, 시험 코드에 직접 삭제 예외는 없다
+- `model_eval` 삭제는 cache.remove_inside, .part 파일 공개는 cache.publish_partial 한 입구로 모은다, HF cache 삭제, rename과 위치 인자 하나인 replace, Make recipe의 rm과 eval/exec/compile을 검사한다, 문자열 replace는 허용한다, subprocess와 os 실행 허용 범위는 README의 미결정 정책을 따른다, 시험 코드에 직접 삭제 예외는 없다
 - GitHub Actions는 PR에서 실행하지 않는다, `ci.yml`은 `develop` push와 수동 실행에서만 검사하고 `build.yml`은 `main` push와 수동 실행에서만 설치 파일을 만든다, merge 전 검증은 로컬의 `make lint`, `make check-architecture`, `make check-domain`, `make test`로 한다, CI의 lint 설정과 예외 목록은 검사하는 커밋의 첫 parent와 비교한다
 
 # 출처

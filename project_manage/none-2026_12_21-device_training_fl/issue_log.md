@@ -134,3 +134,9 @@
 - 공개 학습 자료는 레포 기준 `.tmp/research/training-fixture/`의 `fixture.json`과 `fixture.wav`다. 기존 첫 전사 시험이 공유하는 모델은 `.tmp/real-model/ggml-small.bin`이다. 보관함에는 시험 중 얻은 가중치를 따로 보관할 필요가 없다
 - 사용자가 직접 듣고 정리문을 확인하는 별도 화면은 `.tmp/hf/review-20261217/index.html`(공개 음성 8건), `.tmp/hf/review-20261217/synthetic/index.html`(합성 음성 3건)이다. 이 경로는 이 컴퓨터에만 있다. [검수 연습 자료의 화자 중복과 제외 사유](../../model_eval/results/2026_12_17_server_pilot.md)를 확인하고 모델 선정을 위한 독립 평가셋과 분리한다
 - [원격에 올린 11개 커밋](#원격에서-확인한-커밋)과 09:00의 종료 상태는 그대로다. 평가 결정과 검증 계획만 바뀌었다
+
+
+## 2026-12-31 13:20 `develop` 통합 및 의존성 경계 정리
+- W3(`ac4929c`)에서 재시작 안전 outbox(`.drawn` 마커), 2단계 평가(`Withheld::repairable()` 마진 조정 및 학습 기준 `adapter_version` 영구 저장), `SecureSum` 및 빈 명단 재개 차단, 서버 평가 중 설치 차단(`Refusal::Evaluating` 후보 파일 공유 잠금)을 모두 Astra 6.3 Extra High 검토를 거쳐 `develop`에 병합했다.
+- `develop`의 `client/` 의존 방향 검사(`seamone-fl-contract`만 허용)를 지키기 위해 12월 22일 기록에 있던 `client`의 `getrandom`과 `num-traits` 의존성을 제거하고 `Outbox::sample_once(update, now, entropy)`로 호출자가 난수를 넘기도록 바꿨다.
+- W7 통합 중 발견된 `desktop-whisper` runtime doctest 7개 실패(`store/handoff.rs`의 `crate::training::output::Trained` 역방향 참조)를 `ENCODED_ADAPTER_LEN` 상수로 분리해 해결했다.

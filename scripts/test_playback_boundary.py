@@ -90,7 +90,7 @@ impl Volume {
 
     def test_callback_rejects_locks_allocations_and_external_progress_writes(self):
         for operation in ['self.progress.lock()', 'Vec::new()', 'vec![1]',
-                          'std::thread::sleep(duration)', 'source.to_vec()']:
+                          'std::thread::sleep(duration)', 'source.to_vec()', 'self.progress.r#lock()', 'Vec::r#new()']:
             with self.subTest(operation=operation):
                 self.assertTrue(realtime_errors('impl Renderer { fn render() { ' + operation + '; } }', 'renderer.rs'))
         self.assertEqual(realtime_errors('impl Renderer { fn render() { output.fill(0); } fn publish() { self.progress.end.store(1, ordering); } }', 'renderer.rs'), [])
@@ -104,31 +104,25 @@ impl Volume {
                        'fetch_add', 'fetch_sub', 'fetch_max', 'fetch_min', 'fetch_and', 'fetch_nand', 'fetch_or', 'fetch_xor',
                        'fetch_not', 'fetch_update'):
             for change in (f'self.progress.end.{method}(1, Ordering::SeqCst)',
+                           f'self.progress.end.r#{method}(1, Ordering::SeqCst)',
+                           f'AtomicU64::r#{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'AtomicU64::{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'<AtomicU64>::{method}(&self.progress.end, 1, Ordering::SeqCst)',
                            f'[&self.progress.end].map(AtomicU64::{method})'):
                 with self.subTest(change=change):
                     changed = source + 'impl Reader { fn finish_early(&self) { let _ = ' + change + '; } }'
                     self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(changed, name)))
-        exclusive = source + 'impl Reader { fn finish_early(progress: &mut Progress) { *progress.end.get_mut() = 1; } }'
-        self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(exclusive, name)))
+        for access in ('get_mut', 'r#get_mut'):
+            exclusive = source + 'impl Reader { fn finish_early(progress: &mut Progress) { *progress.end.' + access + '() = 1; } }'
+            with self.subTest(access=access):
+                self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(exclusive, name)))
         ordinary = '''use crate::store::Store;
             fn read(&mut self) { self.progress.end.load(Ordering::SeqCst); std::mem::swap(&mut a, &mut b); self.runs.get_mut(0); }'''
         self.assertEqual(realtime_errors(source + ordinary, name), [])
 
     def test_raw_identifiers_follow_the_same_output_policy(self):
-        for change in (
-            'progress.end.r#fetch_max(1, Ordering::Release)',
-            'AtomicU64::r#store(&progress.end, 1, Ordering::Release)',
-            '*progress.end.r#get_mut() = 1',
-        ):
-            with self.subTest(change=change):
-                source = 'fn changed(progress: &mut Progress) { ' + change + '; }'
-                self.assertIn('only Renderer::publish', '\n'.join(realtime_errors(source, 'renderer.rs')))
-        for change in ('source.r#lock()', 'Vec::r#new()', 'source.r#to_vec()'):
-            with self.subTest(change=change):
-                source = 'impl Renderer { fn render() { ' + change + '; } }'
-                self.assertIn('real-time callback cannot', '\n'.join(realtime_errors(source, 'renderer.rs')))
+        source = 'impl Renderer { fn render() { source.r#to_vec(); } }'
+        self.assertIn('real-time callback cannot', '\n'.join(realtime_errors(source, 'renderer.rs')))
         self.assertEqual(realtime_errors(
             'impl Renderer { fn render() { let r#fn = 1; output.fill(r#fn); } '
             'fn r#publish() { self.progress.end.r#store(1, ordering); } }', 'renderer.rs'), [])

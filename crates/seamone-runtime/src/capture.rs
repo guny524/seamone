@@ -1,13 +1,14 @@
 //! The input thread owns the stream from open through release. IPC only handles session state.
 use crate::{
-    audio::{AudioLibrary, AudioWriter, StagedAudio},
-    normalize::{InputRate, Normalizer, channel_average, check_input, finite},
+    audio::{AudioLibrary, AudioWriter, MAX_RECORDING_SAMPLES, StagedAudio},
+    normalize::{InputRate, Normalizer, channel_average, check_input, finite, input_capacity},
     training::ForegroundGuard,
 };
 use cpal::{
     Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, StreamError,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use num_traits::ToPrimitive;
 use rtrb::{Consumer, Producer, RingBuffer};
 use seamone_core::{
     capture::{MAX_RECORDING_SECONDS, Status},
@@ -42,7 +43,19 @@ const FRAMES_BEFORE_CONTROL_CHECK: u16 = 1_024;
 pub struct Recorder {
     state: Mutex<State>,
     #[cfg(any(test, feature = "test-support"))]
-    fake: bool,
+    fake: Option<FakeInput>,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+struct FakeInput {
+    ready: Arc<AtomicBool>,
+    refuse_save: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Origin {
+    Library,
+    Keyboard,
 }
 
 #[derive(Default)]
@@ -52,6 +65,7 @@ struct State {
 }
 
 struct Session {
+    origin: Origin,
     control: Arc<Control>,
     pending: Pending,
 }
@@ -67,7 +81,9 @@ struct Control {
     request: AtomicU8,
     fault: AtomicU8,
     has_audio: AtomicBool,
-    seconds: AtomicU32,
+    tenths: AtomicU32,
+    paused: AtomicBool,
+    level: AtomicU8,
     status: Mutex<Status>,
 }
 
@@ -82,7 +98,9 @@ impl Control {
             request: AtomicU8::new(RUNNING),
             fault: AtomicU8::new(0),
             has_audio: AtomicBool::new(false),
-            seconds: AtomicU32::new(0),
+            tenths: AtomicU32::new(0),
+            paused: AtomicBool::new(false),
+            level: AtomicU8::new(0),
         }
     }
 
@@ -91,12 +109,26 @@ impl Control {
             .status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match &*status {
-            Status::Recording { session_id, .. } => Status::Recording {
-                session_id: session_id.clone(),
-                elapsed_seconds: self.seconds.load(Ordering::Relaxed),
-            },
-            _ => status.clone(),
+        let Status::Recording { session_id, .. } = &*status else {
+            return status.clone();
+        };
+        let time = self.tenths.load(Ordering::Relaxed);
+        let elapsed_seconds = time / 10;
+        let tenth = u8::try_from(time % 10).unwrap_or_default();
+        let session_id = session_id.clone();
+        if self.paused.load(Ordering::Acquire) {
+            Status::Paused {
+                session_id,
+                elapsed_seconds,
+                tenth,
+            }
+        } else {
+            Status::Recording {
+                session_id,
+                elapsed_seconds,
+                tenth,
+                level: self.level.load(Ordering::Relaxed),
+            }
         }
     }
 
@@ -130,9 +162,13 @@ impl Recorder {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub fn status(&self) -> Status {
+    pub(crate) fn status(&self, origin: Origin) -> Status {
         let state = self.state();
-        let Some(session) = &state.session else {
+        let Some(session) = state
+            .session
+            .as_ref()
+            .filter(|session| session.origin == origin)
+        else {
             return Status::Idle;
         };
         if matches!(session.pending, Pending::Finishing) {
@@ -144,30 +180,44 @@ impl Recorder {
         }
     }
 
-    pub fn start(
+    pub(crate) fn start(
         &self,
+        origin: Origin,
         library: AudioLibrary,
         foreground: ForegroundGuard,
     ) -> Result<Status, String> {
         #[cfg(any(test, feature = "test-support"))]
-        if self.fake {
-            return self.start_using(library, foreground, |_| {
-                let (mut producer, consumer) = RingBuffer::new(48_000);
-                for _ in 0..48_000 {
+        if let Some(fake) = &self.fake {
+            let ready = Arc::clone(&fake.ready);
+            return self.start_using(origin, library, foreground, move |control| {
+                while !ready.load(Ordering::Acquire) {
+                    if control.discarded() {
+                        return Ok(None);
+                    }
+                    thread::sleep(INPUT_POLL);
+                }
+                if control.discarded() {
+                    return Ok(None);
+                }
+                let (mut producer, consumer) = RingBuffer::new(16_000);
+                for _ in 0..16_000 {
                     producer.push(0.25).unwrap();
                 }
                 Ok(Some(Input {
                     stream: (),
                     consumer,
-                    rate: check_input(48_000, 2)?,
+                    rate: check_input(16_000, 1)?,
                 }))
             });
         }
-        self.start_using(library, foreground, open_native_input)
+        self.start_using(origin, library, foreground, |control| {
+            open_native_input(&control)
+        })
     }
 
     fn start_using<S: 'static>(
         &self,
+        origin: Origin,
         library: AudioLibrary,
         foreground: ForegroundGuard,
         open: impl FnOnce(Arc<Control>) -> Result<Option<Input<S>>, String> + Send + 'static,
@@ -187,7 +237,7 @@ impl Recorder {
         let thread = thread::Builder::new()
             .name("seamone-input".into())
             .spawn(move || {
-                let result = record(&library, &worker, MAX_RECORDING_SECONDS, open);
+                let result = record(&library, &worker, MAX_RECORDING_SAMPLES, open);
                 drop(foreground);
                 if let Err(message) = &result {
                     worker.set_status(Status::Failed {
@@ -198,35 +248,64 @@ impl Recorder {
             })
             .map_err(|e| format!("녹음을 시작하지 못했습니다. {e}"))?;
         state.session = Some(Session {
+            origin,
             control: Arc::clone(&control),
             pending: Pending::Input(thread),
         });
         Ok(control.status())
     }
 
-    pub fn finish(
+    pub(crate) fn pause(&self, id: &str, paused: bool) -> Result<Status, String> {
+        let state = self.state();
+        let session = state
+            .session
+            .as_ref()
+            .filter(|session| session.origin == Origin::Library && session.control.id == id)
+            .ok_or("현재 긴 녹음과 요청한 녹음이 다릅니다.")?;
+        let control = &session.control;
+        if !matches!(session.pending, Pending::Input(_))
+            || control.request.load(Ordering::Acquire) != RUNNING
+            || !matches!(
+                control.status(),
+                Status::Recording { .. } | Status::Paused { .. }
+            )
+        {
+            return Err("일시 정지하거나 다시 시작할 수 있는 녹음이 없습니다.".into());
+        }
+        control.paused.store(paused, Ordering::Release);
+        Ok(control.status())
+    }
+
+    pub(crate) fn finish(
         &self,
+        origin: Origin,
         id: &str,
         save: bool,
         commit: impl FnOnce(&mut StagedAudio, &dyn Fn() -> bool) -> Result<RecordingInfo, String>,
     ) -> Result<Option<RecordingInfo>, String> {
-        let (pending, control) = {
+        let (pending, control, save) = {
             let mut state = self.state();
             let session = state
                 .session
                 .as_mut()
-                .filter(|session| session.control.id == id)
+                .filter(|session| session.origin == origin && session.control.id == id)
                 .ok_or("이 녹음은 이미 끝났습니다.")?;
             if matches!(session.pending, Pending::Finishing) {
                 return Err("이 녹음을 이미 마무리하고 있습니다.".into());
             }
             let status = session.control.status();
-            if save && matches!(status, Status::Starting { .. } | Status::Failed { .. }) {
+            if origin == Origin::Library
+                && save
+                && matches!(status, Status::Starting { .. } | Status::Failed { .. })
+            {
                 return Err(match status {
                     Status::Failed { message } => message,
                     _ => "마이크가 시작될 때까지 기다리세요.".into(),
                 });
             }
+            let save = save
+                && (!matches!(status, Status::Starting { .. })
+                    || session.control.has_audio.load(Ordering::Acquire));
             session
                 .control
                 .request
@@ -234,6 +313,7 @@ impl Recorder {
             (
                 std::mem::replace(&mut session.pending, Pending::Finishing),
                 Arc::clone(&session.control),
+                save,
             )
         };
         let mut staged = match pending {
@@ -247,7 +327,18 @@ impl Recorder {
         let result = if save {
             match &mut staged {
                 Ok(Some(audio)) if !control.discarded() => {
-                    commit(audio, &|| !control.discarded()).map(Some)
+                    let publish = || {
+                        #[cfg(any(test, feature = "test-support"))]
+                        if self
+                            .fake
+                            .as_ref()
+                            .is_some_and(|fake| fake.refuse_save.load(Ordering::Acquire))
+                        {
+                            return Err("시험 저장 실패".into());
+                        }
+                        commit(audio, &|| !control.discarded()).map(Some)
+                    };
+                    publish()
                 }
                 Err(error) => Err(error.clone()),
                 Ok(_) => Err(WINDOW_CLOSED.into()),
@@ -314,8 +405,16 @@ impl Recorder {
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn fake() -> Self {
+        Self::controlled(
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(AtomicBool::new(false)),
+        )
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn controlled(ready: Arc<AtomicBool>, refuse_save: Arc<AtomicBool>) -> Self {
         Self {
-            fake: true,
+            fake: Some(FakeInput { ready, refuse_save }),
             state: Mutex::default(),
         }
     }
@@ -336,7 +435,7 @@ struct Input<S> {
 fn record<S>(
     library: &AudioLibrary,
     control: &Arc<Control>,
-    max_seconds: u32,
+    sample_capacity: u64,
     open: impl FnOnce(Arc<Control>) -> Result<Option<Input<S>>, String>,
 ) -> Result<Option<StagedAudio>, String> {
     if control.discarded() {
@@ -353,22 +452,20 @@ fn record<S>(
     };
     let mut converter = Normalizer::new(rate);
     let mut write = |sample| output.write(sample);
-    let started = Instant::now();
-    let mut last_input = started;
+    let mut last_input = Instant::now();
     let mut frames = 0;
-    let limit = u64::from(rate.hz()) * u64::from(max_seconds);
+    let limit = input_capacity(rate.hz(), sample_capacity);
     let mut interruption = None;
-    while control.request.load(Ordering::Acquire) == RUNNING
-        && frames < limit
-        && started.elapsed() < Duration::from_secs(u64::from(max_seconds))
-    {
+    while control.request.load(Ordering::Acquire) == RUNNING && frames < limit {
         if let Some(reason) = control.input_fault() {
             interruption = Some(reason);
             break;
         }
         let mut count = 0;
+        let mut peak = 0.0_f64;
         for _ in 0..(limit - frames).min(u64::from(FRAMES_BEFORE_CONTROL_CHECK)) {
             let Ok(sample) = consumer.pop() else { break };
+            peak = peak.max(sample.abs());
             converter.push(sample, &mut write)?;
             count += 1;
         }
@@ -378,14 +475,24 @@ fn record<S>(
                 control.set_status(Status::Recording {
                     session_id: control.id.clone(),
                     elapsed_seconds: 0,
+                    tenth: 0,
+                    level: 0,
                 });
             }
             frames += count;
-            control.seconds.store(
-                u32::try_from(frames / u64::from(rate.hz())).unwrap_or(MAX_RECORDING_SECONDS),
+            control.tenths.store(
+                u32::try_from(frames * 10 / u64::from(rate.hz()))
+                    .unwrap_or(MAX_RECORDING_SECONDS * 10),
+                Ordering::Relaxed,
+            );
+            control.level.store(
+                (peak.min(1.0) * 100.0).round().to_u8().unwrap_or_default(),
                 Ordering::Relaxed,
             );
             last_input = Instant::now();
+        } else if control.paused.load(Ordering::Acquire) {
+            last_input = Instant::now();
+            thread::sleep(INPUT_POLL);
         } else if last_input.elapsed() >= INPUT_TIMEOUT {
             interruption = Some(STALLED);
             break;
@@ -440,12 +547,12 @@ impl Drop for NativeStream {
     }
 }
 
-fn open_native_input(control: Arc<Control>) -> Result<Option<Input<NativeStream>>, String> {
+fn open_native_input(control: &Arc<Control>) -> Result<Option<Input<NativeStream>>, String> {
     let device = cpal::default_host()
         .default_input_device()
         .ok_or("기본 마이크가 없습니다. 입력 장치를 연결하고 시스템에서 기본으로 선택하세요.")?;
     #[cfg(target_os = "macos")]
-    authorize_macos(&control)?;
+    authorize_macos(control)?;
     if control.discarded() {
         return Ok(None);
     }
@@ -457,7 +564,7 @@ fn open_native_input(control: Arc<Control>) -> Result<Option<Input<NativeStream>
     let (producer, consumer) = RingBuffer::new(QUEUE_FRAMES);
     macro_rules! build {
         ($sample:ty) => {
-            input_stream::<$sample>(&device, &config, producer, control)
+            input_stream::<$sample>(&device, &config, producer, Arc::clone(control))
         };
     }
     let stream = match supported.sample_format() {
@@ -477,6 +584,9 @@ fn open_native_input(control: Arc<Control>) -> Result<Option<Input<NativeStream>
         format!("마이크를 열지 못했습니다. 기본 입력 장치와 녹음 권한을 확인하세요. {e}")
     })?;
     let stream = NativeStream(stream);
+    if control.discarded() {
+        return Ok(None);
+    }
     stream.0.play().map_err(|e| {
         format!("마이크를 시작하지 못했습니다. 입력 장치와 녹음 권한을 확인하세요. {e}")
     })?;
@@ -487,45 +597,62 @@ fn open_native_input(control: Arc<Control>) -> Result<Option<Input<NativeStream>
     }))
 }
 
+struct InputBuffer {
+    producer: Producer<f64>,
+    channels: u16,
+    frames: u64,
+    limit: u64,
+}
+
+impl InputBuffer {
+    fn push<T: Sample>(&mut self, input: &[T], control: &Control)
+    where
+        f64: FromSample<T>,
+    {
+        for frame in input.chunks_exact(usize::from(self.channels)) {
+            if self.frames == self.limit
+                || control.request.load(Ordering::Acquire) != RUNNING
+                || control.fault.load(Ordering::Acquire) != 0
+                || control.paused.load(Ordering::Acquire)
+            {
+                break;
+            }
+            let sum = frame
+                .iter()
+                .map(|&sample| finite(sample.to_sample::<f64>()))
+                .sum();
+            let mono = channel_average(sum, self.channels);
+            if self.producer.push(mono).is_err() {
+                control.fault.store(OVERFLOW, Ordering::Release);
+                break;
+            }
+            if self.frames == 0 {
+                control.has_audio.store(true, Ordering::Release);
+            }
+            self.frames += 1;
+        }
+    }
+}
+
 fn input_stream<T: Sample + SizedSample>(
     device: &Device,
     config: &StreamConfig,
-    mut producer: Producer<f64>,
+    producer: Producer<f64>,
     control: Arc<Control>,
 ) -> Result<Stream, cpal::BuildStreamError>
 where
     f64: FromSample<T>,
 {
-    let channels = usize::from(config.channels);
-    let channel_count = config.channels;
-    let limit = u64::from(config.sample_rate.0) * u64::from(MAX_RECORDING_SECONDS);
+    let mut buffer = InputBuffer {
+        producer,
+        channels: config.channels,
+        frames: 0,
+        limit: input_capacity(config.sample_rate.0, MAX_RECORDING_SAMPLES),
+    };
     let faults = Arc::clone(&control);
-    let mut frames = 0;
     device.build_input_stream(
         config,
-        move |input: &[T], _| {
-            for frame in input.chunks_exact(channels) {
-                if frames == limit
-                    || control.request.load(Ordering::Acquire) != RUNNING
-                    || control.fault.load(Ordering::Acquire) != 0
-                {
-                    break;
-                }
-                let sum = frame
-                    .iter()
-                    .map(|&sample| finite(sample.to_sample::<f64>()))
-                    .sum();
-                let mono = channel_average(sum, channel_count);
-                if producer.push(mono).is_err() {
-                    control.fault.store(OVERFLOW, Ordering::Release);
-                    break;
-                }
-                if frames == 0 {
-                    control.has_audio.store(true, Ordering::Release);
-                }
-                frames += 1;
-            }
-        },
+        move |input: &[T], _| buffer.push(input, &control),
         move |error| {
             faults.fault.store(
                 if matches!(error, StreamError::DeviceNotAvailable) {

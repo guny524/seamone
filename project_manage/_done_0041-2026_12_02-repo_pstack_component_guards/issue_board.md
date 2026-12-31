@@ -26,17 +26,18 @@ TODO
 - 사용자 지시는 1절(사용자 지시 원문)에 보관한다
 
 ## 7. 할 일과 검증
-- [ ] 이 작업은 별도 브랜치에서 진행한다. 레포의 `AGENTS.md`와 `CLAUDE.md`가 같은 레포 전용 규칙과 집행 명령을 가리키게 한다
-- [ ] 허용 Cargo 의존 방향과 패키지 위치를 한 곳에서 검사하고, `make check-architecture`와 CI에 연결한다. 두 앱의 직접 상호 의존, client·server 구현의 직접 의존, 새 위치에서의 금지 경로와 의존 별칭·조건부 의존 우회를 검사한다
-- [ ] 규칙을 위반한 구성은 파일·경계·수정 방향을 알려 주며 실패하고 정상 앱 → client 구성은 통과한다. 어느 Rust workspace 패키지가 어느 구성요소인지 경로로 판정하고, 새 workspace 멤버가 검사에서 빠지지 않게 한다
-- [ ] 기존 제품 JSON, 보관함 및 검수 정책, 린트 예외 없는 기존 검사, 보호된 CI 검사 흐름을 유지한다
-- [ ] 사용자 홈, `~/llms`, 전역 하네스 설정과 다른 레포는 변경하지 않는다
+- [x] 이 작업은 별도 브랜치에서 진행한다. 레포의 `AGENTS.md`와 `CLAUDE.md`가 같은 레포 전용 규칙과 집행 명령을 가리키게 한다 (`GEMINI.md` 포함)
+- [x] 허용 Cargo 의존 방향과 패키지 위치를 한 곳에서 검사하고, `make check-architecture`와 CI에 연결한다. 두 앱의 직접 상호 의존, client·server 구현의 직접 의존, 새 위치에서의 금지 경로와 의존 별칭·조건부 의존 우회를 검사한다
+- [x] 규칙을 위반한 구성은 파일·경계·수정 방향을 알려 주며 실패하고 정상 앱 → client 구성은 통과한다. 어느 Rust workspace 패키지가 어느 구성요소인지 경로로 판정하고, 새 workspace 멤버가 검사에서 빠지지 않게 한다
+- [x] 기존 제품 JSON, 보관함 및 검수 정책, 린트 예외 없는 기존 검사, 보호된 CI 검사 흐름을 유지한다 (PD26에 따라 스냅샷 차단만 제거)
+- [x] 사용자 홈, `~/llms`, 전역 하네스 설정과 다른 레포는 변경하지 않는다
 
 ## 8. 수정 요약
-TODO
+- `scripts/check_crate_boundaries.py`와 `scripts/test_crate_boundaries.py`에 `desktop/`, `phone/`, `client/`, `server/`, `crates/seamone-fl-contract/` 의존 방향과 별칭·플랫폼 조건 검사를 통합했다.
+- `CLAUDE.md`와 `GEMINI.md`에 `@AGENTS.md`를 두어 모든 하네스가 같은 레포 진입 문서를 읽게 맞췄다.
 
 ## 9. 지금 상태
-프로젝트 board 4절(이슈)에서 현재 상태와 다음 행동을 본다.
+- 완료 및 GitHub 이슈 `#41` 종료(2026-12-31, `develop` `314db2f`). 통합 `develop`에서 `make check-architecture LINT_BASE_REF=origin/develop`(167개 Python 시험) 통과를 확인했다.
 
 ## 10. Closing
 TODO

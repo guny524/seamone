@@ -120,12 +120,20 @@ class ReviewWrites(unittest.TestCase):
         ordinary = 'fn r#read(&self) { let r#fn = 1; self.db.r#query_row("SELECT body FROM segments WHERE id=?1", params, callback); }'
         self.assertEqual(self.errors(ordinary), '')
 
+    def test_raw_keyword_function_names_do_not_introduce_fake_parent_scopes(self):
+        for keyword in ('mod', 'impl', 'fn'):
+            with self.subTest(keyword=keyword):
+                source = 'impl Store { fn r#' + keyword + '(&self) { fn read() {} read(); } }'
+                names = [scope.name for scope in check_review_writes.functions(source)[1]]
+                self.assertEqual(names, ['Store::' + keyword, 'Store::' + keyword + '::read'])
+
     def test_repository_writes_match_the_boundary(self):
         self.assertEqual(check(ROOT), [])
 
     def test_protected_sql_belongs_to_the_private_permit(self):
-        body = '''fn review(authorization: AuthorizedReview<'_>) {
+        body = '''fn review(authorization: AuthorizedReview<'_>, next: &Segment) {
             authorization.admit(previous, next)?;
+            let body = serde_json::to_string(next)?;
             db.execute("UPDATE segments SET body=?1 WHERE id=?2", params);
             db.execute("INSERT INTO training_queue(segment_id,revision) VALUES (?1,?2)", params);
         }'''
@@ -182,6 +190,61 @@ class ReviewWrites(unittest.TestCase):
         self.assertIn('review writes training_queue before admitting an AuthorizedReview', diagnostic)
         self.assertIn('confirm_all writes training_queue before admitting an AuthorizedReview', diagnostic)
 
+    def test_the_review_must_compare_the_stored_transcript_with_the_saved_one(self):
+        original = (ROOT / GATE_MODULE).read_text(encoding='utf-8')
+        admitted = 'authorization.admit(&current, &expected)?;'
+        equality = 'if next != &expected {'
+        serialized = 'let body = serde_json::to_string(next)'
+        for text in (admitted, equality, serialized):
+            self.assertEqual(original.count(text), 1, text)
+        reason = 'that compares the stored transcript with the saved one'
+        for text, replacement in (
+            (admitted, 'authorization.admit(&current, &current)?;'),
+            (admitted, 'authorization.admit(&expected, &expected)?;'),
+            (admitted, 'authorization.admit(&expected, &current)?;'),
+            (admitted, 'authorization.admit(&expected, next)?;'),
+            (admitted, 'authorization.admit(next, &expected)?;'),
+            (admitted, 'authorization.admit(&current, &current.clone())?;'),
+            (admitted, 'authorization.admit(&expected.clone(), &expected)?;'),
+            (admitted, 'let copy = current.clone(); authorization.admit(&current, &copy)?;'),
+            (admitted, 'let current = expected.clone(); ' + admitted),
+            (admitted, '#[cfg(not(test))] let current: Segment = expected.clone(); ' + admitted),
+            (admitted, 'let ref current = expected; ' + admitted),
+            (admitted, 'let (current, samples) = (Segment::clone(&expected), 1); ' + admitted),
+            (admitted, 'let copy = (&expected).clone(); let current = copy; ' + admitted),
+            (admitted, 'let current = current.apply(request, samples)?; ' + admitted),
+            (admitted, 'current = expected.clone(); ' + admitted),
+            (admitted, 'let expected = current.clone(); ' + admitted),
+            (admitted, 'let next = &current; authorization.admit(&current, next)?;'),
+            (admitted, 'let copy = expected.clone(); authorization.admit(&copy, &expected)?;'),
+            (admitted, 'let after = current.apply(request, samples)?; authorization.admit(&after, &expected)?;'),
+            (admitted, 'authorization.admit(&current.apply(request, samples)?, &expected)?;'),
+            (admitted, 'authorization.admit(&current, &current).map_err(|error| error.to_string())?;'),
+            (admitted, 'if let Err(error) = authorization.admit(&current, &current) { return Err(error); }'),
+            (admitted, 'if authorization.admit(&current, &current).is_err() { return Err(REFUSED.into()); }'),
+            (equality, 'if cfg!(test) && next != &expected {'),
+            (equality, 'if next == &expected {'),
+            (serialized, 'let body = serde_json::to_string(&forged)'),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertIn(reason, self.errors(original.replace(text, replacement), GATE_MODULE))
+        overwritten = original.replace('let current: Segment =', 'let mut current: Segment =').replace(
+            admitted, 'current.verified = expected.verified.clone(); ' + admitted)
+        self.assertIn('let mut current: Segment =', overwritten)
+        self.assertIn(reason, self.errors(overwritten, GATE_MODULE))
+        for text, replacement in (
+            (admitted, 'authorization.admit(&current, next)?;'),
+            (admitted, 'authorization.admit(&current, &expected,)?;'),
+            (admitted, 'let stored = &current; authorization.admit(stored, &expected)?;'),
+            (admitted, 'let stored = read_segment(connection, &next.id)?; authorization.admit(&stored, &expected)?;'),
+            (admitted, 'if &current == next { return Ok(()); } ' + admitted),
+            (equality, 'if samples == 0 || next != &expected {'),
+            (equality, 'if expected != *next {'),
+            (serialized, 'let body = serde_json::to_string(&expected)'),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertEqual(self.errors(original.replace(text, replacement), GATE_MODULE), '')
+
     def test_every_form_that_stops_on_a_refusal_may_write(self):
         write = 'db.execute("UPDATE segments SET body=?1 WHERE id=?2", params);'
         for guard in (
@@ -191,7 +254,8 @@ class ReviewWrites(unittest.TestCase):
             'if authorization.admit(previous, next).is_err() { return Err(REFUSED.into()); }',
             'let count = match kind { Kind::One => { 1 } _ => 2 }; for item in items { log(item); } authorization.admit(previous, next)?;',
         ):
-            source = f"impl WritePermit<'_> {{ fn review(authorization: evidence::AuthorizedReview<'_>) {{ {guard} if changed {{ {write} }} }} }}"
+            source = (f"impl WritePermit<'_> {{ fn review(authorization: evidence::AuthorizedReview<'_>, next: &Segment) {{ "
+                      f'{guard} let body = serde_json::to_string(next)?; if changed {{ {write} }} }} }}')
             with self.subTest(guard=guard):
                 self.assertEqual(self.errors(source, GATE_MODULE), '')
         for guard in (
@@ -258,9 +322,16 @@ pub fn total(db: &Connection) -> i64 {
             (copied, 'SELECT segment_id,revision+1,recording_revision'),
             (copied, 'SELECT segment_id,recording_revision,revision'),
             (copied, 'SELECT segment_id,revision,1'),
-            (source, "FROM queue_v1 UNION ALL SELECT 'segment-5',7,25,'pending',NULL;"),
+            (source, "FROM queue_v1 UNION ALL SELECT 'segment-5',1,2,'pending',NULL;"),
             (source, "FROM queue_v1 UNION ALL SELECT segment_id||'-copy',revision,recording_revision,'pending',NULL FROM queue_v1;"),
             (source, "FROM queue_v1 WHERE status!='stale';"),
+            (source, 'FROM queue_v1 WHERE revision > 2;'),
+            (source, 'FROM queue_v1 WHERE revision > 1;'),
+            (source, 'FROM queue_v1 WHERE revision < 1000000;'),
+            (source, 'FROM queue_v1 WHERE recording_revision > 2;'),
+            (source, 'FROM queue_v1 WHERE recording_revision > 1;'),
+            (source, 'FROM queue_v1 WHERE recording_revision < 1000000;'),
+            (source, "FROM queue_v1 WHERE NOT (status='complete' AND revision=1);"),
         ):
             with self.subTest(replacement=replacement):
                 self.assertEqual(original.count(text), 1)
@@ -321,7 +392,8 @@ pub fn total(db: &Connection) -> i64 {
                 self.assertIn('uses dynamic SQL', self.errors('fn bypass() {' + call + ';}'))
 
     def test_dynamic_sql_is_rejected_before_it_can_hide_a_write(self):
-        for call in ['db.execute(sql, params)', 'db.prepare(&query)', 'db.execute_batch(format!("{}", query))']:
+        for call in ['db.execute(sql, params)', 'db.prepare(&query)', 'db.execute_batch(format!("{}", query))',
+                     'db.r#execute(sql, params)', 'Connection::r#execute(&tx, sql, params)']:
             with self.subTest(call=call):
                 self.assertIn('uses dynamic SQL', self.errors('fn bypass() {' + call + ';}'))
 
@@ -335,6 +407,7 @@ pub fn total(db: &Connection) -> i64 {
         for source in (
             'fn bypass() { let c = rusqlite::Connection::open(path); }',
             'fn bypass() { <rusqlite::Connection>::open(path); }',
+            'fn bypass() { rusqlite::Connection::r#open(path); }',
             'type Db = rusqlite::Connection; fn bypass() { Db::open(path); }',
             'fn bypass() { db.authorizer(None::<fn(rusqlite::hooks::AuthContext)>); }',
             'use rusqlite::Connection as Db; fn bypass() { Db::open_in_memory(); }',

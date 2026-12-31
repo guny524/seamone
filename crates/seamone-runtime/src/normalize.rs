@@ -1,10 +1,11 @@
 //! Streaming mono resampling to the library's fixed PCM16 rate.
+use crate::audio::MAX_RECORDING_SAMPLES;
 use num_traits::ToPrimitive;
-use seamone_core::{capture::MAX_RECORDING_SECONDS, review::SAMPLE_RATE};
+use seamone_core::review::SAMPLE_RATE;
 use std::{collections::VecDeque, f64::consts::PI};
 
 const PHASES: u16 = 128;
-pub const LENGTH_ERROR: &str = "음성 길이는 30분 이하여야 합니다.";
+pub const LENGTH_ERROR: &str = "변환한 음성이 단일 WAV 파일의 용량 한도를 넘습니다.";
 pub const EMPTY_ERROR: &str = "저장할 음성이 없습니다.";
 
 #[derive(Clone, Copy)]
@@ -18,6 +19,12 @@ impl InputRate {
     pub fn hz(self) -> u32 {
         self.hz
     }
+}
+
+/// Last input frame count whose rounded 16 kHz output still fits the WAV.
+pub fn input_capacity(hz: u32, samples: u64) -> u64 {
+    let rate = u64::from(hz);
+    ((samples + 1) * rate - rate / 2 - 1) / SAMPLE_RATE
 }
 
 pub fn check_input(rate: u32, channels: usize) -> Result<InputRate, String> {
@@ -80,7 +87,7 @@ impl Normalizer {
         mono: f64,
         mut write: impl FnMut(i16) -> Result<(), String>,
     ) -> Result<(), String> {
-        if self.frames >= u64::from(self.rate.hz()) * u64::from(MAX_RECORDING_SECONDS) {
+        if self.frames >= input_capacity(self.rate.hz(), MAX_RECORDING_SAMPLES) {
             return Err(LENGTH_ERROR.into());
         }
         self.frames += 1;

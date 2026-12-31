@@ -2,11 +2,15 @@
 
 mod output;
 mod player;
+mod preview;
+
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+pub(super) use preview::Clock;
 
 use crate::store::Store;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use seamone_core::{
-    playback::{Action, Status},
+    playback::{Action, PreviewSpeed, Status},
     review::{Error, PlaybackReply, Request, SampleRange},
 };
 use std::{io::Cursor, sync::Mutex};
@@ -67,6 +71,15 @@ fn samples(wav: &[u8]) -> Result<Vec<f32>, String> {
         .collect()
 }
 
+/// 검수 증거 없이 들을 구간의 소리와, 그 소리의 위치를 원본 위치로 바꾸는 시간축.
+pub(super) fn preview_sound(
+    wav: &[u8],
+    range: SampleRange,
+    speed: PreviewSpeed,
+) -> Result<(Vec<f32>, preview::Clock), String> {
+    preview::time_stretch(samples(wav)?, range, speed)
+}
+
 impl Playbacks {
     pub(super) fn new() -> Self {
         Self {
@@ -103,7 +116,10 @@ impl Playbacks {
         let session = self.player.lock().map_err(|e| e.to_string())?.load(
             samples(&wav)?,
             segment.range.start,
-            Some((id.into(), revision)),
+            player::Scope::Review {
+                segment: id.into(),
+                revision,
+            },
         )?;
         Ok(PlaybackReply {
             segment_id: id.into(),
@@ -119,6 +135,7 @@ impl Playbacks {
         id: &str,
         revision: u64,
         range: SampleRange,
+        speed: PreviewSpeed,
     ) -> Result<Status, String> {
         let recording = store.recording(id)?;
         if recording.revision != revision {
@@ -126,8 +143,9 @@ impl Playbacks {
         }
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         drop(store);
+        let (sound, clock) = preview_sound(&wav, range, speed)?;
         let mut player = self.player.lock().map_err(|e| e.to_string())?;
-        let session = player.load(samples(&wav)?, range.start, None)?;
+        let session = player.load(sound, range.start, player::Scope::Preview(clock))?;
         player.control(&session, Action::Play)
     }
 

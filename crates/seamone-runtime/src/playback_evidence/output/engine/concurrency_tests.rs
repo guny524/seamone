@@ -1,6 +1,16 @@
 use super::*;
-use crate::{LibraryService, playback_evidence::player::Player, store_tests::Fixture};
-use seamone_core::review::{Action as ReviewAction, Request, Verdict};
+use crate::{
+    LibraryService,
+    playback_evidence::{
+        player::{Player, Scope},
+        preview,
+    },
+    store_tests::Fixture,
+};
+use seamone_core::{
+    playback::PreviewSpeed,
+    review::{Action as ReviewAction, Request, SampleRange, Verdict},
+};
 use std::{
     sync::{
         Mutex,
@@ -164,22 +174,31 @@ fn pending_review_during_device_open_leaves_library_reads_and_draft_saves_availa
     }
 }
 
+fn load_preview(player: &mut Player) -> Result<String, String> {
+    let (samples, clock) = preview::time_stretch(
+        vec![0.25; 16_000],
+        SampleRange {
+            start: 0,
+            end: 16_000,
+        },
+        PreviewSpeed::Normal,
+    )?;
+    player.load(samples, 0, Scope::Preview(clock))
+}
+
 #[test]
 fn failed_device_start_on_load_discards_any_previously_heard_session() {
     for previously_heard in [false, true] {
         let mut harness = DeviceHarness::new();
         if previously_heard {
-            let session = harness.player.load(vec![0.25; 16_000], 0, None).unwrap();
+            let session = load_preview(&mut harness.player).unwrap();
             harness.player.control(&session, Action::Play).unwrap();
             harness.player.finish().unwrap();
             assert!(harness.player.status().heard);
         }
         harness.control.fail.store(true, Ordering::SeqCst);
         assert_eq!(
-            harness
-                .player
-                .load(vec![0.25; 16_000], 0, None)
-                .unwrap_err(),
+            load_preview(&mut harness.player).unwrap_err(),
             "device latency unavailable"
         );
         let failed = harness.player.status();
@@ -195,7 +214,14 @@ fn failed_device_start_after_stop_revokes_heard_review_authority() {
     let mut harness = DeviceHarness::new();
     let session = harness
         .player
-        .load(vec![0.25; 16_000], 0, Some(("segment".into(), 7)))
+        .load(
+            vec![0.25; 16_000],
+            0,
+            Scope::Review {
+                segment: "segment".into(),
+                revision: 7,
+            },
+        )
         .unwrap();
     harness.player.control(&session, Action::Play).unwrap();
     harness.player.finish().unwrap();

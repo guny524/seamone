@@ -8,7 +8,9 @@ from pathlib import Path
 from html.parser import HTMLParser
 
 from rust_tokens import enclosing_attribute, module_path_attribute, tokens
-from check_review_writes import block_statements, closing_brackets, contains, functions, innermost, outline, string_value
+from check_review_writes import (
+    block_statements, closing_brackets, contains, functions, innermost, outline, split_outside_brackets, string_value,
+)
 from ui_entry import UI_DIST, UI_INDEX, tauri_config_errors, trunk_config_errors, trunk_entry_errors
 
 
@@ -72,7 +74,7 @@ HOST_IPC_ADAPTER = Path('src/ipc.rs')
 HOST_REGISTRATION_NAMES = {'invoke_handler', 'generate_handler', 'extend_api'}
 HOST_IPC_ERROR = 'Tauri command registration belongs in src/ipc.rs; add commands to the shared IPC catalog'
 HOST_START_ERROR = ('run() must build the app from register_commands(builder) imported from src/ipc.rs '
-                    'and run it in the same unconditional statement')
+                    'and run it in the same unconditional statement, without returning or exiting before it')
 METHOD_CALL = r' \. \w+(?: : : <[^;()]*>)? \( \)'
 START_CHAIN = re.compile(rf'register_commands \( \)(?:{METHOD_CALL})* \. build \( \)(?:{METHOD_CALL}| \?)* \. run \( \)(?: ;)?')
 REGISTRATION = re.compile(rf'\w+(?:{METHOD_CALL})* \. invoke_handler \( \)(?:{METHOD_CALL})*')
@@ -150,16 +152,6 @@ def source_loading_error(code, index, layer):
     if token == '$' and (enclosing_attribute(code, index) is not None or macro_invocation_at(code, index + 2)):
         return f'{layer} macro variables cannot choose a Rust attribute or invoke a macro; declare a module under src'
     return None
-
-
-def first_argument(code, opening, closing):
-    depth, argument = 0, []
-    for token in code[opening + 1:closing]:
-        if not depth and token.text == ',':
-            break
-        depth += (token.text in {'(', '[', '{'}) - (token.text in {')', ']', '}'})
-        argument.append(token.text)
-    return argument
 
 
 def namespace_entry(code, index):
@@ -246,11 +238,13 @@ def ui_bridge_errors(source):
     code = list(tokens(source, normalize_raw_identifiers=True))
     closing = closing_brackets(code)
     names, scopes = type_names(code), functions(source)[1]
-    bindings = set()
-    for index, token in enumerate(code):
-        if token.text != 'extern' or index + 2 >= len(code) or code[index + 2].text != '{':
+    bindings, blocks = set(), []
+    for index, token in enumerate(code[:-2]):
+        opening = index + (1 if string_value(code[index + 1]) is None else 2)
+        if token.text != 'extern' or code[opening].text != '{':
             continue
-        for item in range(index + 3, closing.get(index + 2, len(code))):
+        blocks.append((opening, closing[opening]))
+        for item in range(opening + 1, closing[opening]):
             if code[item].text == 'fn':
                 bindings.add(code[item + 1].text)
             elif code[item].text == 'pub':
@@ -260,12 +254,12 @@ def ui_bridge_errors(source):
         error = source_loading_error(code, index, 'UI')
         value = string_value(token)
         if (error is None and TAURI_IPC_GLOBAL.search(token.text if value is None else value)
-                and not namespace_entry(code, index)):
+                and not (namespace_entry(code, index) and any(start < index < end for start, end in blocks))):
             error = UI_IPC_ERROR
         if error is None and token.text in bindings and code[index - 1].text != 'fn':
             called = index + 1 in closing and code[index + 1].text == '('
-            if not called or not shared_command_name(
-                    first_argument(code, index + 1, closing[index + 1]), innermost(scopes, token), names):
+            arguments = split_outside_brackets(code[index + 2:closing[index + 1]], ',') if called else [[]]
+            if not shared_command_name([item.text for item in arguments[0]], innermost(scopes, token), names):
                 error = 'the Tauri binding accepts only a typed command NAME; add commands to the shared IPC catalog'
         if error is not None:
             line = source.count('\n', 0, token.start) + 1
@@ -340,6 +334,22 @@ def repetitions(code):
     return found
 
 
+def expands_shared_catalog(code):
+    """True when only an unconditional call of the shared catalog expands the macro that defines register_commands."""
+    texts, closing = [token.text for token in code], closing_brackets(code)
+    macros = [texts[index + 2] for index in range(len(code) - 3)
+              if texts[index:index + 2] == ['macro_rules', '!'] and index + 3 in closing
+              and contains(texts[index + 3:closing[index + 3]], 'fn', 'register_commands')]
+    if len(macros) != 1 or texts.count(macros[0]) != 2 or texts.count('register_commands') != 1:
+        return False
+    call, index = ['seamone_core', ':', ':', 'with_ipc_commands', '!', '(', macros[0], ')', ';'], 0
+    while index < len(code):
+        if texts[index:index + len(call)] == call:
+            return index == 0 or texts[index - 1] in {';', '}'}
+        index = closing.get(index, index) + 1
+    return False
+
+
 def host_adapter_errors(source):
     """Require every registered handler to come from the shared catalog and check its window first."""
     code = list(tokens(source, normalize_raw_identifiers=True))
@@ -376,16 +386,60 @@ def host_adapter_errors(source):
     result = block_statements(registration[0].body)[-1:] if len(registration) == 1 else []
     if (not result or 'return' in [token.text for token in registration[0].body] or not REGISTRATION.fullmatch(outline(result[0]))
             or not contains([token.text for token in result[0]], 'invoke_handler', '(', 'tauri', ':', ':', 'generate_handler', '!')
-            or texts.count('invoke_handler') != 1
-            or not contains(texts, 'with_ipc_commands', '!', '(')):
+            or texts.count('invoke_handler') != 1 or not expands_shared_catalog(code)):
         yield 'register_commands must register the shared IPC catalog through with_ipc_commands! and invoke_handler'
 
 
+def deferred_bodies(code):
+    """List the closure, async and nested function bodies, whose exits do not leave the surrounding function."""
+    texts, closing, found = [token.text for token in code], closing_brackets(code), []
+    for index, text in enumerate(texts):
+        previous = texts[index - 1] if index else None
+        if text == '|':
+            enclosing = max((start for start, end in closing.items() if start < index < end), default=None)
+            argument = previous == ',' and enclosing is not None and texts[enclosing] != '{'
+            if not argument and previous not in {'(', '=', 'move', 'async'}:
+                continue
+            body = index + len(split_outside_brackets(code[index + 1:], '|')[0]) + 2
+            if texts[body:body + 2] != ['-', '>']:
+                rest = split_outside_brackets(code[body:closing.get(enclosing, len(code))], ',')[0]
+                found.append((body, body + len(split_outside_brackets(rest, ';')[0])))
+                continue
+        elif text == 'fn' and re.fullmatch(r'[A-Za-z_]\w*', ''.join(texts[index + 1:index + 2])):
+            body = index
+        elif text == 'async':
+            body = index + 1 + (texts[index + 1:index + 2] == ['move'])
+            if texts[body:body + 1] != ['{']:
+                continue
+        else:
+            continue
+        opening = next((item for item in range(body, len(code)) if texts[item] in {'{', ';'}), None)
+        if opening in closing:
+            found.append((opening, closing[opening]))
+    return found
+
+
+def leaves_function(code):
+    """True when a return, a process exit or a ? inside a block can end the function that owns these tokens."""
+    closing, deferred = closing_brackets(code), deferred_bodies(code)
+    blocks = [(start, end) for start, end in closing.items() if code[start].text == '{']
+    for index, token in enumerate(code):
+        if any(start <= index < end for start, end in deferred):
+            continue
+        exits = (token.text in {'exit', 'abort'} and index + 1 in closing and (index == 0 or code[index - 1].text != '.'))
+        if token.text == 'return' or exits or (
+                token.text == '?' and any(start < index < end for start, end in blocks)):
+            return True
+    return False
+
+
 def built_from_registration(body):
-    """Find whether one unconditional statement registers the shared commands, builds the app and runs it."""
+    """Find whether run() always reaches one statement that registers the shared commands, builds the app and runs it."""
     if [token.text for token in body].count('register_commands') != 1:
         return False
     for statement in block_statements(body):
+        if leaves_function(statement):
+            return False
         if START_CHAIN.fullmatch(outline(statement)):
             closing = closing_brackets(statement)
             return any(contains([token.text for token in statement[index + 1:closing[index]]], 'generate_context', '!')
