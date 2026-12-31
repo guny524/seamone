@@ -3,6 +3,18 @@
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
+/// 빠른 검수와 미리듣기만 속도를 고른다. 검수용 조각 재생은 항상 원래 속도다.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PreviewSpeed {
+    #[default]
+    #[serde(rename = "1")]
+    Normal,
+    #[serde(rename = "1.2")]
+    OnePointTwo,
+    #[serde(rename = "1.5")]
+    OnePointFive,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {

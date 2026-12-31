@@ -231,6 +231,39 @@ mod tests {
     }
 
     #[test]
+    fn only_play_reopens_stopped_output_and_stop_closes_it_again() {
+        let mut stream = fixture();
+        stream.control(Action::Play).unwrap();
+        stream.advance(4_800).unwrap();
+        stream.control(Action::Stop).unwrap();
+        let stopped = stream.observation();
+        assert_eq!(stopped.state, State::Paused);
+        assert!(stopped.position > 32_000 && stopped.position < 40_000);
+        for (action, position) in [
+            (Action::Pause, stopped.position),
+            (Action::Seek { at: 40_000 }, 40_000),
+        ] {
+            stream.control(action).unwrap();
+            assert!(stream.running.is_none());
+            let paused = stream.observation();
+            assert_eq!(paused.state, State::Paused);
+            assert_eq!(paused.position, position);
+            assert!(!paused.heard);
+        }
+        stream.control(Action::Play).unwrap();
+        stream.advance(4_800).unwrap();
+        let resumed = stream.observation();
+        assert_eq!(resumed.state, State::Playing);
+        assert!(resumed.position > 40_000);
+        stream.control(Action::Stop).unwrap();
+        assert!(stream.running.is_none());
+        let closed = stream.observation();
+        assert_eq!(closed.state, State::Paused);
+        assert_eq!(closed.position, resumed.position);
+        assert!(!closed.heard);
+    }
+
+    #[test]
     fn stopping_closes_device_and_resume_keeps_only_confirmed_coverage() {
         let mut stream = fixture();
         assert!(stream.control(Action::Seek { at: 31_999 }).is_err());

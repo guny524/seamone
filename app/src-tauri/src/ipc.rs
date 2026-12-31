@@ -40,7 +40,7 @@ macro_rules! wrap_command {
             request: Request<'_>,
         ) -> Result<<command::$command as TypedCommand>::Reply, String> {
             let args = read_arguments::<command::$command>(request.body())?;
-            commands::trusted(&window)?;
+            commands::trusted::<command::$command, R>(&window)?;
             commands::$handler(window, args).await
         }
     };

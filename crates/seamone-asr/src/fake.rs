@@ -13,6 +13,7 @@ pub struct FakeTranscriber {
     segment_ms: u64,
     texts: Vec<String>,
     model_error: Option<String>,
+    detected: Option<String>,
 }
 
 impl Default for FakeTranscriber {
@@ -29,7 +30,15 @@ impl FakeTranscriber {
             segment_ms: 1_000,
             texts: Vec::new(),
             model_error: None,
+            detected: Some(SUPPORTED_LANGUAGES[0].to_owned()),
         }
+    }
+
+    /// 자동 언어 감지가 돌려줄 언어를 정한다, `None` 이면 말소리를 찾지 못한 녹음을 흉내 낸다, 기본은 `ko` 다.
+    #[must_use]
+    pub fn with_detected_language(mut self, language: Option<&str>) -> Self {
+        self.detected = language.map(str::to_owned);
+        self
     }
 
     /// 조각 하나의 길이(밀리초)를 정한다, 0 이면 1 로 본다.
@@ -93,5 +102,17 @@ impl Transcriber for FakeTranscriber {
             start_ms = end_ms;
         }
         Ok(segments)
+    }
+
+    fn detect_language(
+        &mut self,
+        samples: usize,
+        read: &mut crate::RecordingReader<'_>,
+    ) -> Result<Option<String>, TranscribeError> {
+        if let Some(reason) = &self.model_error {
+            return Err(TranscribeError::ModelUnavailable(reason.clone()));
+        }
+        check_input(&read(0..samples.min(crate::MAX_WINDOW_SAMPLES))?, None)?;
+        Ok(self.detected.clone())
     }
 }

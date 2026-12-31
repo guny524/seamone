@@ -33,6 +33,10 @@ tauri = { version = "2.12.7", features = [] }
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-fs = "2.7.1"
 
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-http = { version = "2.10.0", default-features = false, features = ["rustls-tls", "blocking"] }
+
 [dev-dependencies]
 seamone-runtime = { path = "../../crates/seamone-runtime", features = ["test-support"] }
 tempfile = "3"
