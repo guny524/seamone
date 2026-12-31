@@ -490,6 +490,7 @@ fn batch_saves_disjoint_ranges_idempotently() {
             },
         ],
         speaker: None,
+        others: Vec::new(),
     };
     service.save_error_marks(&batch).unwrap();
     service.save_error_marks(&batch).unwrap();

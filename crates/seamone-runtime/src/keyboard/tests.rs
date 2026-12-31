@@ -227,10 +227,12 @@ fn skipped_failed_incomplete_and_rejected_outputs_only_offer_the_original() {
 fn a_late_reply_cannot_insert_twice_or_replace_the_original() {
     let fixture = Fixture::new();
     let mut service = service(&fixture);
+    let (enter, entered) = mpsc::channel();
     let (release, released) = mpsc::channel();
     let mut blocked = true;
     let engine = fake(move |_, _| {
         if std::mem::take(&mut blocked) {
+            enter.send(()).unwrap();
             released.recv_timeout(Duration::from_secs(60)).unwrap();
         }
         Ok(CLEAN.into())
@@ -252,6 +254,7 @@ fn a_late_reply_cannot_insert_twice_or_replace_the_original() {
     assert_eq!(before.transcript.as_ref(), Some(&result));
     assert_eq!(before.delivery, Some(Delivery::Inserted));
 
+    entered.recv_timeout(Duration::from_secs(60)).unwrap();
     service.keyboard.cleanup.set_timeout(None);
     let busy = record(&service);
     let (waiting, _) = service.transcribe_dictation(&busy, || {}).unwrap();

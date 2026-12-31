@@ -448,22 +448,27 @@ impl Store {
             &self.writes,
             &mark.recording_id,
             mark.recording_revision,
-            &[mark.range],
-            mark.speaker.as_ref(),
+            &[(mark.speaker.as_ref(), &[mark.range])],
         )?;
         insert_error_mark(&tx, mark)?;
         tx.commit().map_err(|e| e.to_string())
     }
 
     pub fn save_error_marks(&mut self, batch: &ErrorMarkBatch) -> Result<(), String> {
-        if batch.id.is_empty() || batch.id.len() > 128 || !(1..=256).contains(&batch.ranges.len()) {
+        if batch.id.is_empty()
+            || batch.id.len() > 128
+            || batch.others.len() >= 256
+            || batch
+                .targets()
+                .any(|(_, ranges)| !(1..=256).contains(&ranges.len()))
+        {
             return Err("오류 구간 요청이 잘못됐습니다.".into());
         }
         let mut request = batch.clone();
-        request
-            .ranges
-            .sort_unstable_by_key(|range| (range.start, range.end));
-        request.ranges.dedup();
+        sort_ranges(&mut request.ranges);
+        for other in &mut request.others {
+            sort_ranges(&mut other.ranges);
+        }
         let encoded = encode(&request)?;
         let tx = self
             .db
@@ -472,7 +477,7 @@ impl Store {
         let previous: Option<String> = tx
             .query_row(
                 "SELECT request FROM error_mark_batches WHERE id=?1",
-                [&batch.id],
+                [&request.id],
                 |r| r.get(0),
             )
             .optional()
@@ -484,70 +489,38 @@ impl Store {
                 Err("같은 요청 ID에 다른 내용이 들어왔습니다.".into())
             };
         }
+        let targets: Vec<_> = request.targets().collect();
         validate_error_ranges(
             &tx,
-            &batch.recording_id,
-            batch.recording_revision,
-            &request.ranges,
+            &request.recording_id,
+            request.recording_revision,
+            targets.iter().flat_map(|(_, ranges)| *ranges),
         )?;
-        let speaker = batch.speaker.as_ref().map(encode).transpose()?;
-        let covered = {
-            let mut query = tx.prepare(
-                "SELECT start_sample,end_sample FROM error_marks
-                 WHERE recording_id=?1 AND recording_revision=?2 AND end_sample>?3 AND start_sample<?4
-                 AND (speaker IS NULL OR speaker=?5)
-                 ORDER BY start_sample,end_sample",
-            ).map_err(|e| e.to_string())?;
-            let end = request
-                .ranges
-                .iter()
-                .map(|range| range.end)
-                .max()
-                .unwrap_or_default();
-            let rows = query
-                .query_map(
-                    params![
-                        batch.recording_id,
-                        batch.recording_revision,
-                        request.ranges[0].start,
-                        end,
-                        speaker
-                    ],
-                    |row| {
-                        Ok(SampleRange {
-                            start: row.get(0)?,
-                            end: row.get(1)?,
-                        })
-                    },
-                )
-                .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|e| e.to_string())?
-        };
-        let ranges = uncovered_ranges(&request.ranges, &covered);
         flag_overlapping_segments(
             &tx,
             &self.writes,
-            &batch.recording_id,
-            batch.recording_revision,
-            &request.ranges,
-            batch.speaker.as_ref(),
+            &request.recording_id,
+            request.recording_revision,
+            &targets,
         )?;
-        for range in ranges {
-            insert_error_mark(
-                &tx,
-                &ErrorMark {
-                    id: Uuid::new_v4().to_string(),
-                    recording_id: batch.recording_id.clone(),
-                    recording_revision: batch.recording_revision,
-                    range,
-                    speaker: batch.speaker.clone(),
-                },
-            )?;
+        for (speaker, ranges) in targets {
+            let covered = marked_ranges(&tx, &request, speaker, ranges)?;
+            for range in uncovered_ranges(ranges, &covered) {
+                insert_error_mark(
+                    &tx,
+                    &ErrorMark {
+                        id: Uuid::new_v4().to_string(),
+                        recording_id: request.recording_id.clone(),
+                        recording_revision: request.recording_revision,
+                        range,
+                        speaker: speaker.cloned(),
+                    },
+                )?;
+            }
         }
         tx.execute(
             "INSERT INTO error_mark_batches(id,request) VALUES (?1,?2)",
-            params![batch.id, encoded],
+            params![request.id, encoded],
         )
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())
@@ -803,11 +776,53 @@ fn speaker_name(name: Option<String>) -> Result<Option<String>, String> {
     Ok(name)
 }
 
-fn validate_error_ranges(
+fn sort_ranges(ranges: &mut Vec<SampleRange>) {
+    ranges.sort_unstable_by_key(|range| (range.start, range.end));
+    ranges.dedup();
+}
+
+/// 같은 화자를 고른 표시끼리만 이미 저장한 구간으로 본다. 모든 화자의 표시와 한 화자의 표시는 서로를 대신하지 않는다.
+fn marked_ranges(
+    tx: &Transaction<'_>,
+    batch: &ErrorMarkBatch,
+    speaker: Option<&SpeakerLine>,
+    ranges: &[SampleRange],
+) -> Result<Vec<SampleRange>, String> {
+    let start = ranges.iter().map(|range| range.start).min();
+    let end = ranges.iter().map(|range| range.end).max();
+    let mut query = tx
+        .prepare(
+            "SELECT start_sample,end_sample FROM error_marks
+             WHERE recording_id=?1 AND recording_revision=?2 AND end_sample>?3 AND start_sample<?4
+             AND speaker IS ?5
+             ORDER BY start_sample,end_sample",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map(
+            params![
+                batch.recording_id,
+                batch.recording_revision,
+                start,
+                end,
+                speaker.map(encode).transpose()?
+            ],
+            |row| {
+                Ok(SampleRange {
+                    start: row.get(0)?,
+                    end: row.get(1)?,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+fn validate_error_ranges<'a>(
     tx: &Transaction<'_>,
     recording_id: &str,
     revision: u64,
-    ranges: &[SampleRange],
+    ranges: impl IntoIterator<Item = &'a SampleRange>,
 ) -> Result<(), String> {
     let (samples, current, complete): (u64, u64, bool) = tx
         .query_row(
@@ -881,8 +896,7 @@ fn flag_overlapping_segments(
     writes: &crate::write_guard::WriteAccess,
     recording_id: &str,
     revision: u64,
-    ranges: &[SampleRange],
-    speaker: Option<&SpeakerLine>,
+    targets: &[(Option<&SpeakerLine>, &[SampleRange])],
 ) -> Result<(), String> {
     let mut stmt = tx
         .prepare("SELECT body FROM segments WHERE recording_id=?1 ORDER BY rowid")
@@ -891,21 +905,22 @@ fn flag_overlapping_segments(
         .query_map([recording_id], |r| r.get::<_, String>(0))
         .map_err(|e| e.to_string())?;
     let mut affected = Vec::new();
-    let mut known = speaker.is_none();
+    let mut missing: Vec<_> = targets.iter().filter_map(|(speaker, _)| *speaker).collect();
     for row in rows {
         let segment: Segment = decode(&row.map_err(|e| e.to_string())?)?;
-        if segment.recording_revision != revision
-            || speaker.is_some_and(|speaker| !speaker.contains(&segment))
-        {
+        if segment.recording_revision != revision {
             continue;
         }
-        known = true;
-        if ranges.iter().any(|&range| overlaps(segment.range, range)) {
+        missing.retain(|speaker| !speaker.contains(&segment));
+        if targets.iter().any(|(speaker, ranges)| {
+            speaker.is_none_or(|speaker| speaker.contains(&segment))
+                && ranges.iter().any(|&range| overlaps(segment.range, range))
+        }) {
             affected.push(segment);
         }
     }
     drop(stmt);
-    if !known {
+    if !missing.is_empty() {
         return Err("고른 화자의 전사가 이 녹음에 없습니다. 목록을 새로 불러오세요.".into());
     }
     writes.clear_verification(tx, affected)

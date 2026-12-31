@@ -149,37 +149,61 @@ impl Transcriber for WhisperTranscriber {
         samples: usize,
         read: &mut crate::RecordingReader<'_>,
     ) -> Result<Option<String>, TranscribeError> {
-        let ranges = if let Some(vad) = &mut self.vad {
-            vad.ranges_from(samples, &mut *read)?
-        } else {
-            std::iter::once(0..samples).collect()
-        };
+        let ranges = speech_candidates(self.vad.as_mut(), samples, &mut *read)?;
         first_speech(ranges, read)?
             .map(|speech| self.detect(&speech))
             .transpose()
     }
 }
 
-/// 말소리 구간을 앞에서부터 한 창까지만 모은다. 말소리가 없거나 Whisper가 처리할 수 있는 길이보다 짧으면 `None`이다.
+/// 발화 감지기가 고른 구간, 감지기가 없으면 녹음 전체를 말소리 후보로 돌려준다.
+fn speech_candidates<Buffer: AsRef<[f32]>>(
+    vad: Option<&mut SpeechDetector>,
+    samples: usize,
+    read: impl FnMut(Range<usize>) -> Result<Buffer, TranscribeError>,
+) -> Result<Vec<Range<usize>>, TranscribeError> {
+    match vad {
+        Some(vad) => vad.ranges_from(samples, read),
+        None => Ok(std::iter::once(0..samples).collect()),
+    }
+}
+
+/// 원본 PCM16의 한 단계, 이보다 큰 표본이 하나도 없으면 무음이다.
+const SILENCE_PEAK: f32 = 1.0 / 32_768.0;
+
+fn is_silent(audio: &[f32]) -> bool {
+    audio.iter().all(|sample| sample.abs() <= SILENCE_PEAK)
+}
+
+/// 말소리 후보를 앞에서부터 읽어 무음을 건너뛰고 한 창까지만 모은다. 끝까지 무음이거나 모은 소리가 Whisper가 처리할 수 있는 길이보다 짧으면 `None`이다.
 fn first_speech(
     ranges: Vec<Range<usize>>,
     read: &mut crate::RecordingReader<'_>,
 ) -> Result<Option<Vec<f32>>, TranscribeError> {
     let mut speech = Vec::new();
     for range in ranges {
-        let room = crate::MAX_WINDOW_SAMPLES.saturating_sub(speech.len());
-        if room == 0 {
-            break;
+        let mut start = range.start;
+        loop {
+            let room = crate::MAX_WINDOW_SAMPLES.saturating_sub(speech.len());
+            if room == 0 {
+                return Ok(Some(speech));
+            }
+            let end = range.end.min(start.saturating_add(room));
+            let part = read(start..end)?;
+            check_input(&part, None)?;
+            if part.len() != end - start {
+                return Err(TranscribeError::Failed(
+                    "녹음의 길이가 바뀌었습니다.".into(),
+                ));
+            }
+            if !is_silent(&part) {
+                speech.extend(part);
+            }
+            start = end;
+            if start >= range.end {
+                break;
+            }
         }
-        let end = range.end.min(range.start.saturating_add(room));
-        let part = read(range.start..end)?;
-        check_input(&part, None)?;
-        if part.len() != end - range.start {
-            return Err(TranscribeError::Failed(
-                "녹음의 길이가 바뀌었습니다.".into(),
-            ));
-        }
-        speech.extend(part);
     }
     Ok((speech.len() >= MIN_WINDOW_SAMPLES).then_some(speech))
 }
@@ -239,11 +263,7 @@ impl WhisperTranscriber {
                 "지원하지 않는 언어 코드입니다.".into(),
             ));
         }
-        let ranges = if let Some(vad) = &mut self.vad {
-            vad.ranges_from(samples, &mut read)?
-        } else {
-            std::iter::once(0..samples).collect()
-        };
+        let ranges = speech_candidates(self.vad.as_mut(), samples, &mut read)?;
         crate::recording::transcribe_ranges(
             ranges,
             read,
@@ -453,6 +473,53 @@ mod tests {
             ]),
             (Some(minute), vec![0..16_000, 32_000..16_000 + minute])
         );
+    }
+
+    #[test]
+    fn without_a_detector_silence_never_reaches_language_detection() {
+        const MINUTE: usize = crate::MAX_WINDOW_SAMPLES;
+        let detected = |audio: &[f32]| {
+            let mut reads = Vec::new();
+            let mut read = |range: Range<usize>| {
+                reads.push(range.clone());
+                Ok(audio[range].to_vec())
+            };
+            let ranges = speech_candidates(None, audio.len(), &mut read).unwrap();
+            let speech = first_speech(ranges, &mut read);
+            (speech, reads)
+        };
+        let step = 1.0 / 32_768.0;
+        for quiet in [0.0, -0.0, step, -step] {
+            assert_eq!(
+                detected(&vec![quiet; 16_000]),
+                (Ok(None), std::iter::once(0..16_000).collect())
+            );
+        }
+        for sound in [2.0 * step, -2.0 * step] {
+            let mut audio = vec![0.0; 16_000];
+            audio[15_999] = sound;
+            assert_eq!(detected(&audio).0, Ok(Some(audio)));
+        }
+        assert_eq!(
+            detected(&vec![0.0; 2 * MINUTE + 1]),
+            (
+                Ok(None),
+                vec![0..MINUTE, MINUTE..2 * MINUTE, 2 * MINUTE..2 * MINUTE + 1]
+            )
+        );
+        let mut late = vec![0.0; MINUTE];
+        late.resize(MINUTE + 16_000, 0.25);
+        assert_eq!(
+            detected(&late),
+            (
+                Ok(Some(vec![0.25; 16_000])),
+                vec![0..MINUTE, MINUTE..MINUTE + 16_000]
+            )
+        );
+        assert!(matches!(
+            detected(&[]).0,
+            Err(TranscribeError::InvalidInput(_))
+        ));
     }
 
     #[test]

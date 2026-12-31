@@ -257,7 +257,7 @@ mod tests {
         SegmentPlaybackArgs, TypedCommand, command,
     };
     use crate::{
-        error_marks::{ErrorMark, ErrorMarkBatch},
+        error_marks::{ErrorMark, ErrorMarkBatch, SpeakerLine, SpeakerRanges},
         playback::Action,
         review::SampleRange,
     };
@@ -398,9 +398,45 @@ mod tests {
                     recording_revision: 3,
                     ranges: vec![range],
                     speaker: None,
+                    others: Vec::new(),
                 },
             },
             json!({"batch":{"id":"event","recording_id":"recording","recording_revision":3,"ranges":[{"start":8,"end":16}]}}),
+        );
+    }
+
+    #[test]
+    fn one_error_mark_request_carries_every_marked_speaker() {
+        let range = |start| SampleRange {
+            start,
+            end: start + 8,
+        };
+        assert_arguments::<command::SaveErrorMarks>(
+            SaveErrorMarksArgs {
+                batch: ErrorMarkBatch {
+                    id: "event".into(),
+                    recording_id: "recording".into(),
+                    recording_revision: 3,
+                    ranges: vec![range(8)],
+                    speaker: Some(SpeakerLine::Named("B".into())),
+                    others: vec![
+                        SpeakerRanges {
+                            ranges: vec![range(0), range(16)],
+                            speaker: Some(SpeakerLine::Unknown),
+                        },
+                        SpeakerRanges {
+                            ranges: vec![range(24)],
+                            speaker: None,
+                        },
+                    ],
+                },
+            },
+            json!({"batch":{"id":"event","recording_id":"recording","recording_revision":3,
+            "ranges":[{"start":8,"end":16}],"speaker":{"named":"B"},
+            "others":[
+                {"ranges":[{"start":0,"end":8},{"start":16,"end":24}],"speaker":"unknown"},
+                {"ranges":[{"start":24,"end":32}]},
+            ]}}),
         );
     }
 }

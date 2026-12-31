@@ -256,11 +256,16 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let folder = tempfile::tempdir_in(root).unwrap();
         let (service, segment) = seamone_runtime::test_support::transcribed(folder.path()).unwrap();
-        let app = register_commands(mock_builder())
+        (folder, review_app(service), segment)
+    }
+
+    fn review_app(
+        service: seamone_runtime::LibraryService,
+    ) -> tauri::App<tauri::test::MockRuntime> {
+        register_commands(mock_builder())
             .manage(service)
             .build(mock_context(noop_assets()))
-            .unwrap();
-        (folder, app, segment)
+            .unwrap()
     }
 
     fn required_argument_commands() -> Vec<&'static str> {
@@ -935,6 +940,7 @@ mod tests {
                 },
             ],
             speaker: None,
+            others: Vec::new(),
         };
         let args = json!({ "batch": batch });
         assert!(invoke(&other, "save_error_marks", args.clone()).is_err());
@@ -989,6 +995,55 @@ mod tests {
             .map(|mark| mark.get("speaker").cloned())
             .collect();
         assert_eq!(speakers, [None, None, Some(json!("unknown"))]);
+    }
+
+    #[test]
+    fn registered_batch_saves_every_speaker_or_none_through_trusted_ipc() {
+        use serde_json::json;
+        let folder = tempfile::tempdir().unwrap();
+        let spoken = |speaker: &str| seamone_core::TranscriptSegment {
+            speaker: Some(speaker.into()),
+            ..seamone_core::TranscriptSegment::new(0, 1_000, "같은 때 한 말")
+        };
+        let (library, saved) = seamone_runtime::test_support::with_lines(
+            folder.path(),
+            vec![spoken("A"), spoken("B")],
+        )
+        .unwrap();
+        let app = review_app(library);
+        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let recording = &saved[0].recording_id;
+        let save = |id: &str, other: &str| {
+            invoke(
+                &window,
+                "save_error_marks",
+                json!({"batch":{
+                    "id":id,"recording_id":recording,"recording_revision":1,
+                    "ranges":[{"start":0,"end":4_000}],"speaker":{"named":"A"},
+                    "others":[{"ranges":[{"start":8_000,"end":10_000}],"speaker":{"named":other}}],
+                }}),
+            )
+        };
+        let speakers = || {
+            let page = invoke(
+                &window,
+                "get_error_marks",
+                json!({"recordingId":recording,"offset":0}),
+            )
+            .unwrap();
+            page["marks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|mark| mark["speaker"]["named"].clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(save("same request", "C").is_err());
+        assert_eq!(speakers(), [json!(null); 0]);
+        save("same request", "B").unwrap();
+        assert_eq!(speakers(), [json!("A"), json!("B")]);
     }
 
     #[cfg(native_capture)]

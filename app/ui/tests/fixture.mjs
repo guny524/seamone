@@ -69,7 +69,7 @@ export const installReviewFixture = ({
       download: restored?.download ?? (!inferenceAvailable ? {state:'unavailable'}
         : !model || model === 'ready' ? {state:'ready'} : {state:model, received:0, total:modelBytes}),
       failLibrary: failInitialLibrary ? '보관함 초기 조회 실패' : null, holdLibrary: holdInitialLibrary,
-      marks: restored?.marks ?? [], markCalls: [], rangeCalls: [], playCalls: [], speeds: [], controlCalls: [], reviewCalls: 0, reviewPlaybackCalls: 0, endedCalls: 0, holdNextPlayback: false, holdNextStop: false, failNextMark: false, lostMarkReply: false };
+      marks: restored?.marks ?? [], markCalls: [], rangeCalls: [], playCalls: [], speeds: [], controlCalls: [], reviewCalls: 0, reviewPlaybackCalls: 0, endedCalls: 0, holdNextPlayback: false, holdNextStop: false, failNextMark: false, failMarkSpeaker: null, lostMarkReply: false };
     const storedLanguage = window.sessionStorage?.getItem('seamone-language');
     Object.assign(state, {
       setup: window.sessionStorage?.getItem('seamone-setup') ?? setup,
@@ -341,16 +341,22 @@ export const installReviewFixture = ({
           return;
         }
         if (state.failNextMark) { state.failNextMark = false; throw '시험 오류 구간 저장 실패'; }
+        const targets = [{speaker:batch.speaker,ranges:batch.ranges}, ...(batch.others ?? [])];
+        if (state.failMarkSpeaker && targets.some(({speaker}) => speaker?.named === state.failMarkSpeaker)) {
+          state.failMarkSpeaker = null;
+          throw '시험 화자 오류 저장 실패';
+        }
         batches.set(batch.id, JSON.stringify(batch));
-        batch.ranges.toSorted((a,b) => a.start-b.start).forEach((range, i) => state.marks.push({
-          id:`${batch.id}-${i}`, range, recording_id:batch.recording_id,
-          recording_revision:batch.recording_revision,
-          ...(batch.speaker ? {speaker:batch.speaker} : {}),
-        }));
-        const chosen = s => !batch.speaker
-          || (batch.speaker === 'unknown' ? !s.speaker : s.speaker === batch.speaker.named);
-        for (const s of segments.filter(s => chosen(s) && s.recording_id === batch.recording_id && s.recording_revision === batch.recording_revision
-            && batch.ranges.some(range => s.range.start < range.end && range.start < s.range.end))) {
+        targets.flatMap(({speaker,ranges}) => ranges.toSorted((a,b) => a.start-b.start).map(range => ({speaker,range})))
+          .forEach(({speaker,range}, i) => state.marks.push({
+            id:`${batch.id}-${i}`, range, recording_id:batch.recording_id,
+            recording_revision:batch.recording_revision,
+            ...(speaker ? {speaker} : {}),
+          }));
+        const chosen = (s, {speaker,ranges}) => (!speaker || (speaker === 'unknown' ? !s.speaker : s.speaker === speaker.named))
+          && ranges.some(range => s.range.start < range.end && range.start < s.range.end);
+        for (const s of segments.filter(s => s.recording_id === batch.recording_id && s.recording_revision === batch.recording_revision
+            && targets.some(target => chosen(s,target)))) {
           s.error_marked_text = s.text; s.verified = null; s.revision++;
         }
         persist();

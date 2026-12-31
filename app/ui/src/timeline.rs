@@ -21,6 +21,15 @@ struct Row {
     marks: Vec<SampleRange>,
 }
 
+impl Row {
+    /// 이 화자를 골라 표시했고 이 줄의 전사와 시각이 겹치는 오류만 줄 아래에 놓는다
+    fn shows(&self, mark: &ErrorMark) -> bool {
+        self.speaker.is_some()
+            && self.speaker == mark.speaker
+            && self.lines.iter().any(|line| mark.applies_to(line))
+    }
+}
+
 #[derive(Clone, PartialEq)]
 struct Rows {
     lines: Vec<Row>,
@@ -148,12 +157,12 @@ fn timeline_rows(
     let mut rows = visible_rows(lines, range, named);
     let mut shared = Vec::new();
     for mark in marks {
-        if let Some(row) = rows
-            .iter_mut()
-            .find(|row| row.speaker.is_some() && row.speaker == mark.speaker)
-        {
+        let mut placed = false;
+        for row in rows.iter_mut().filter(|row| row.shows(&mark)) {
             row.marks.push(mark.range);
-        } else {
+            placed = true;
+        }
+        if !placed {
             shared.push(mark);
         }
     }
@@ -405,8 +414,85 @@ fn percentage(range: SampleRange, sample: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::percentage;
-    use seamone_core::review::SampleRange;
+    use super::{percentage, timeline_rows};
+    use seamone_core::{
+        error_marks::{ErrorMark, SpeakerLine},
+        review::{SampleRange, Segment},
+    };
+
+    #[test]
+    fn a_speaker_mark_sits_under_every_overlapping_line_and_no_other() {
+        let range = |start, end| SampleRange { start, end };
+        let line = |id: &str, speaker: &str, range| Segment {
+            id: id.into(),
+            recording_id: "r".into(),
+            recording_revision: 1,
+            revision: 1,
+            range,
+            speaker: Some(speaker.into()),
+            machine_text: "글".into(),
+            machine_timing: None,
+            text: "글".into(),
+            verdict: None,
+            needs_correction: false,
+            error_marked_text: None,
+            verified: None,
+        };
+        let lines = vec![
+            line("a1", "A", range(0, 32_000)),
+            line("b", "B", range(8_000, 40_000)),
+            line("a2", "A", range(16_000, 48_000)),
+            line("a3", "A", range(56_000, 64_000)),
+        ];
+        let first = range(0, 8_000);
+        let both = range(24_000, 28_000);
+        let second = range(40_000, 44_000);
+        let touching = range(48_000, 56_000);
+        let a = || Some(SpeakerLine::Named("A".into()));
+        let mark = |speaker, range| ErrorMark {
+            id: "m".into(),
+            recording_id: "r".into(),
+            recording_revision: 1,
+            range,
+            speaker,
+        };
+        let rows = timeline_rows(
+            lines,
+            vec![
+                mark(a(), second),
+                mark(a(), both),
+                mark(a(), first),
+                mark(a(), touching),
+                mark(None, both),
+            ],
+            range(0, 64_000),
+            true,
+        );
+        assert_eq!(
+            rows.lines
+                .iter()
+                .map(|row| (
+                    row.lines
+                        .iter()
+                        .map(|line| line.id.as_str())
+                        .collect::<Vec<_>>(),
+                    row.marks.clone()
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (vec!["a1", "a3"], vec![both, first]),
+                (vec!["b"], vec![]),
+                (vec!["a2"], vec![second, both]),
+            ]
+        );
+        assert_eq!(
+            rows.shared
+                .into_iter()
+                .map(|mark| (mark.speaker, mark.range))
+                .collect::<Vec<_>>(),
+            [(a(), touching), (None, both)]
+        );
+    }
 
     #[test]
     fn percentage_preserves_sample_positions_and_clamps_to_the_viewport() {

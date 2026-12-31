@@ -86,6 +86,15 @@ pub enum Half {
 /// Both sides must be long enough to listen to (a quarter second each).
 pub const MIN_PREVIEW_SAMPLES: u64 = SAMPLE_RATE / 4;
 
+/// 한 화자 줄에 표시할 구간들, 화자가 없으면 같은 시각의 모든 줄을 뜻한다
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeakerRanges {
+    pub ranges: Vec<SampleRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<SpeakerLine>,
+}
+
+/// 한 번에 저장하는 오류 표시 요청, `others` 에 든 다른 화자의 표시까지 모두 저장하거나 하나도 저장하지 않는다
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorMarkBatch {
     pub id: String,
@@ -94,6 +103,19 @@ pub struct ErrorMarkBatch {
     pub ranges: Vec<SampleRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaker: Option<SpeakerLine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<SpeakerRanges>,
+}
+
+impl ErrorMarkBatch {
+    /// 요청에 든 화자별 구간을 적힌 순서대로 돌려준다
+    pub fn targets(&self) -> impl Iterator<Item = (Option<&SpeakerLine>, &[SampleRange])> {
+        core::iter::once((self.speaker.as_ref(), self.ranges.as_slice())).chain(
+            self.others
+                .iter()
+                .map(|other| (other.speaker.as_ref(), other.ranges.as_slice())),
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

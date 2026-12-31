@@ -1429,13 +1429,27 @@ try {
     await expect(bar(page,'retained',12000,24000)).toHaveAttribute('aria-label','화자 B의 보관한 오류 0:00.750 ~ 0:01.500');
     await page.keyboard.press('ArrowLeft');
     await captureReview(page,'speakers-narrow');
+    await page.evaluate(() => { window.__REVIEW_TEST__.failMarkSpeaker = 'A'; });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('alert')).toHaveText('시험 화자 오류 저장 실패');
+    expect(await readState(page,'markCalls')).toHaveLength(1);
+    expect(await readState(page,'marks')).toEqual([]);
+    expect((await readState(page,'segments')).map(s=>Boolean(s.error_marked_text))).toEqual([false,false,false]);
+    await expect(page.locator('.correction-marks li')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.locator('.correction-marks li')).toHaveText([
       '화자 B · 0:00.750 ~ 0:01.500','화자 A · 0:00.000 ~ 0:00.750',
     ]);
-    expect((await readState(page,'markCalls')).map(({speaker,ranges})=>({speaker,ranges}))).toEqual([
+    const speakerCalls = await readState(page,'markCalls');
+    expect(speakerCalls).toHaveLength(2);
+    expect(speakerCalls[0]).toEqual(speakerCalls[1]);
+    expect(speakerCalls.map(({speaker,ranges,others})=>[{speaker,ranges},...others])[1]).toEqual([
       {speaker:{named:'B'},ranges:[{start:12000,end:24000}]},
       {speaker:{named:'A'},ranges:[{start:0,end:12000}]},
+    ]);
+    expect((await readState(page,'marks')).map(({speaker,range})=>({speaker,range}))).toEqual([
+      {speaker:{named:'B'},range:{start:12000,end:24000}},
+      {speaker:{named:'A'},range:{start:0,end:12000}},
     ]);
     expect((await readState(page,'segments')).map(s=>Boolean(s.error_marked_text))).toEqual([true,true,false]);
     await page.getByRole('button',{name:'교정 목록 열기',exact:true}).click();
@@ -1445,7 +1459,7 @@ try {
     await expect(page.getByRole('group',{name:'화자 A · 교정할 전사',exact:true})).toContainText('첫 번째 최신전사문');
     await expect(page.getByLabel('화자 A의 저장한 오류 구간',{exact:true}).locator('.timeline-bar')).toHaveCount(1);
     await expect(page.getByText('표시한 오류 구간 0:00.000 ~ 0:00.750',{exact:true})).toBeVisible();
-    await finish(page,errors,'겹친 세 화자 가운데 고른 두 화자에게만 오류를 표시하고 교정한다');
+    await finish(page,errors,'겹친 세 화자 가운데 고른 두 화자의 오류를 한 요청으로 저장하고, 실패하면 하나도 남기지 않은 뒤 같은 요청으로 다시 저장해 교정한다');
   }
   {
     const { page, errors } = await fixture({ quick:true, branch:true });

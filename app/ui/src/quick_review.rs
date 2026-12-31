@@ -2,8 +2,8 @@ use crate::{api, timeline::ReviewTimeline};
 use leptos::{prelude::*, task::spawn_local};
 use seamone_core::{
     error_marks::{
-        ErrorMark, ErrorMarkBatch, Half, MIN_PREVIEW_SAMPLES, Narrowing, SpeakerLine, candidate,
-        overlaps,
+        ErrorMark, ErrorMarkBatch, Half, MIN_PREVIEW_SAMPLES, Narrowing, SpeakerLine,
+        SpeakerRanges, candidate, overlaps,
     },
     ipc::{
         ControlPlaybackArgs, EmptyArgs, PreviewArgs, RecordingPlaybackArgs, SaveErrorMarksArgs,
@@ -70,7 +70,7 @@ impl Clip {
 struct Marking {
     target: Target,
     parked: Vec<(Target, Narrowing)>,
-    attempt: Option<Vec<ErrorMarkBatch>>,
+    attempt: Option<ErrorMarkBatch>,
 }
 
 impl Marking {
@@ -749,21 +749,24 @@ impl QuickReview {
         }
     }
 
-    fn batches(
+    /// 화자마다 좁힌 구간을 한 요청에 모은다, 표시한 구간이 없으면 `None`이다
+    fn batch(
         self,
         recording: &RecordingInfo,
-        mut new_id: impl FnMut() -> String,
-    ) -> Vec<ErrorMarkBatch> {
-        untrack(|| self.marked())
-            .into_iter()
-            .map(|(speaker, ranges)| ErrorMarkBatch {
-                id: new_id(),
-                recording_id: recording.id.clone(),
-                recording_revision: recording.revision,
-                ranges,
-                speaker,
-            })
-            .collect()
+        new_id: impl FnOnce() -> String,
+    ) -> Option<ErrorMarkBatch> {
+        let mut marked = untrack(|| self.marked()).into_iter();
+        let (speaker, ranges) = marked.next()?;
+        Some(ErrorMarkBatch {
+            id: new_id(),
+            recording_id: recording.id.clone(),
+            recording_revision: recording.revision,
+            ranges,
+            speaker,
+            others: marked
+                .map(|(speaker, ranges)| SpeakerRanges { ranges, speaker })
+                .collect(),
+        })
     }
 
     pub fn confirm(self, on_saved: Callback<()>) {
@@ -773,33 +776,24 @@ impl QuickReview {
         let Some(recording) = self.recording.get_untracked() else {
             return;
         };
-        let batches = self
+        let Some(batch) = self
             .marking
             .with_untracked(|marking| marking.attempt.clone())
-            .unwrap_or_else(|| self.batches(&recording, api::event_id));
-        if batches.is_empty() {
+            .or_else(|| self.batch(&recording, api::event_id))
+        else {
             self.cancel_search();
             return;
-        }
+        };
 
         self.marking
-            .update(|marking| marking.attempt = Some(batches.clone()));
+            .update(|marking| marking.attempt = Some(batch.clone()));
         self.saving.set(true);
         self.stop_audio();
         self.error.set(String::new());
         spawn_local(async move {
-            for (index, batch) in batches.into_iter().enumerate() {
-                let result =
-                    api::call_typed::<command::SaveErrorMarks>(SaveErrorMarksArgs { batch }).await;
-                if result.is_err() {
-                    self.receive_save(result, on_saved);
-                    if index > 0 {
-                        on_saved.run(());
-                    }
-                    return;
-                }
-            }
-            self.receive_save(Ok(()), on_saved);
+            let result =
+                api::call_typed::<command::SaveErrorMarks>(SaveErrorMarksArgs { batch }).await;
+            self.receive_save(result, on_saved);
         });
     }
 
@@ -1743,13 +1737,14 @@ mod tests {
                 quick.choose(Half::Back);
                 let ranges = quick.narrowing.get_untracked().unwrap().final_ranges();
                 assert_eq!(ranges.len(), 1);
-                let attempt = vec![ErrorMarkBatch {
+                let attempt = ErrorMarkBatch {
                     id: "attempt".into(),
                     recording_id: "r".into(),
                     recording_revision: 1,
                     ranges,
                     speaker: None,
-                }];
+                    others: Vec::new(),
+                };
                 quick
                     .marking
                     .update(|marking| marking.attempt = Some(attempt));
@@ -1964,18 +1959,20 @@ mod tests {
             assert!(quick.narrowing.with_untracked(Option::is_some));
 
             let recording = quick.recording.get_untracked().unwrap();
-            let mut ids = ["first", "second"].map(String::from).into_iter();
-            let attempt = quick.batches(&recording, || ids.next().unwrap());
+            let attempt = quick.batch(&recording, || "both".into()).unwrap();
             assert_eq!(
-                attempt
-                    .iter()
-                    .map(|batch| (
-                        batch.id.as_str(),
-                        batch.speaker.clone(),
-                        batch.ranges.clone()
-                    ))
-                    .collect::<Vec<_>>(),
-                [("first", b, vec![front]), ("second", a, vec![back])]
+                attempt,
+                ErrorMarkBatch {
+                    id: "both".into(),
+                    recording_id: "r".into(),
+                    recording_revision: 1,
+                    ranges: vec![front],
+                    speaker: b,
+                    others: vec![SpeakerRanges {
+                        ranges: vec![back],
+                        speaker: a,
+                    }],
+                }
             );
             quick
                 .marking

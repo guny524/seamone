@@ -1,6 +1,6 @@
 use crate::{audio::canonical_spec, playback_evidence::mutate_after_playback, store::Store};
 use seamone_asr::FakeTranscriber;
-use seamone_core::error_marks::ErrorMark;
+use seamone_core::error_marks::{ErrorMark, ErrorMarkBatch, SpeakerLine, SpeakerRanges};
 use seamone_core::review::{Action, LabelSource, Request, SampleRange, Segment, Verdict};
 use seamone_core::speech::{Language, LanguageChoice};
 use std::{fs, io::Cursor, path::PathBuf};
@@ -167,8 +167,6 @@ fn saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling() 
 
 #[test]
 fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
-    use seamone_core::error_marks::ErrorMarkBatch;
-
     let f = Fixture::new();
     let (mut store, segment) = f.transcribed();
     let checked = mutate_after_playback(
@@ -195,6 +193,7 @@ fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
         recording_revision: checked.recording_revision,
         ranges: vec![four, zero_and_one, four],
         speaker: None,
+        others: Vec::new(),
     };
     let db = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_second BEFORE INSERT ON error_marks WHEN NEW.start_sample=8000 BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
@@ -262,8 +261,6 @@ fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
 
 #[test]
 fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
-    use seamone_core::error_marks::ErrorMarkBatch;
-
     let f = Fixture::new();
     let (mut store, segment) = f.transcribed();
     let zero_and_one = SampleRange {
@@ -280,6 +277,7 @@ fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
         recording_revision: segment.recording_revision,
         ranges: vec![zero_and_one, four],
         speaker: None,
+        others: Vec::new(),
     };
     store.save_error_marks(&batch).unwrap();
     let marked = store.segment(&segment.id).unwrap();
@@ -407,25 +405,9 @@ fn speakers_survive_reopening_while_blank_names_stay_unknown_and_long_names_are_
 
 #[test]
 fn marking_one_speaker_keeps_the_overlapping_speakers_confirmed_until_they_are_marked() {
-    use seamone_core::error_marks::{ErrorMarkBatch, SpeakerLine};
-
     let f = Fixture::new();
     let (mut store, saved) = speaker_lines(&f);
-    let checked: Vec<_> = saved
-        .iter()
-        .map(|segment| {
-            mutate_after_playback(
-                &mut store,
-                &request(
-                    segment,
-                    Action::Judge {
-                        verdict: Verdict::Yes,
-                    },
-                ),
-            )
-            .unwrap()
-        })
-        .collect();
+    let checked = confirm_all(&mut store, &saved);
     let id = &saved[0].recording_id;
     let range = SampleRange {
         start: 4_800,
@@ -437,6 +419,7 @@ fn marking_one_speaker_keeps_the_overlapping_speakers_confirmed_until_they_are_m
         recording_revision: 1,
         ranges: vec![range],
         speaker,
+        others: Vec::new(),
     };
     let confirmed = |store: &Store| {
         store
@@ -480,7 +463,193 @@ fn marking_one_speaker_keeps_the_overlapping_speakers_confirmed_until_they_are_m
             .into_iter()
             .map(|mark| mark.speaker)
             .collect::<Vec<_>>(),
-        [named("A"), Some(SpeakerLine::Unknown), None]
+        [named("A"), Some(SpeakerLine::Unknown), None, named("B")]
+    );
+}
+
+fn confirm_all(store: &mut Store, segments: &[Segment]) -> Vec<Segment> {
+    segments
+        .iter()
+        .map(|segment| {
+            mutate_after_playback(
+                store,
+                &request(
+                    segment,
+                    Action::Judge {
+                        verdict: Verdict::Yes,
+                    },
+                ),
+            )
+            .unwrap()
+        })
+        .collect()
+}
+
+fn marks_for_a_and_b(recording_id: &str) -> ErrorMarkBatch {
+    ErrorMarkBatch {
+        id: "a and b".into(),
+        recording_id: recording_id.into(),
+        recording_revision: 1,
+        ranges: vec![SampleRange {
+            start: 4_800,
+            end: 8_000,
+        }],
+        speaker: Some(SpeakerLine::Named("A".into())),
+        others: vec![SpeakerRanges {
+            ranges: vec![SampleRange {
+                start: 9_600,
+                end: 11_200,
+            }],
+            speaker: Some(SpeakerLine::Named("B".into())),
+        }],
+    }
+}
+
+fn assert_nothing_marked(store: &Store, confirmed: &[Segment]) {
+    let id = &confirmed[0].recording_id;
+    assert_eq!(store.segments(id).unwrap(), confirmed);
+    assert_eq!(
+        u64::try_from(confirmed.len()),
+        Ok(store.library(false).unwrap().pending_training)
+    );
+    assert_eq!(store.error_mark_page(id, 0).unwrap().marks, []);
+}
+
+#[test]
+fn marks_for_several_speakers_are_saved_together_or_not_at_all() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let checked = confirm_all(&mut store, &saved);
+    let id = &saved[0].recording_id;
+    let batch = marks_for_a_and_b(id);
+
+    let db = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_second_speaker BEFORE INSERT ON error_marks WHEN NEW.start_sample=9600 BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
+    assert_eq!(store.save_error_marks(&batch).unwrap_err(), "test failure");
+    assert_nothing_marked(&store, &checked);
+    db.execute_batch("DROP TRIGGER fail_second_speaker;")
+        .unwrap();
+
+    store.save_error_marks(&batch).unwrap();
+    store.save_error_marks(&batch).unwrap();
+    let conflicting = ErrorMarkBatch {
+        others: Vec::new(),
+        ..batch.clone()
+    };
+    assert!(store.save_error_marks(&conflicting).is_err());
+    let after = store.segments(id).unwrap();
+    for (before, now) in checked.iter().zip(&after).take(2) {
+        assert_eq!(now.verified, None);
+        assert_eq!(now.revision, before.revision + 1);
+        assert_eq!(now.error_marked_text.as_ref(), Some(&before.text));
+    }
+    assert_eq!(after[2], checked[2]);
+    assert_eq!(store.library(false).unwrap().pending_training, 1);
+
+    let [first, second] = [batch.ranges[0], batch.others[0].ranges[0]];
+    let named = |name: &str| Some(SpeakerLine::Named(name.into()));
+    let everyone = ErrorMarkBatch {
+        id: "everyone and a".into(),
+        speaker: None,
+        others: vec![SpeakerRanges {
+            ranges: vec![first],
+            speaker: named("A"),
+        }],
+        ..batch
+    };
+    store.save_error_marks(&everyone).unwrap();
+    for (before, now) in after.iter().zip(store.segments(id).unwrap()) {
+        assert_eq!(now.revision, before.revision + 1);
+    }
+    drop(store);
+    assert_eq!(
+        f.store()
+            .error_mark_page(id, 0)
+            .unwrap()
+            .marks
+            .into_iter()
+            .map(|mark| (mark.speaker, mark.range))
+            .collect::<Vec<_>>(),
+        [(named("A"), first), (named("B"), second), (None, first)]
+    );
+}
+
+#[test]
+fn one_invalid_speaker_rejects_the_marks_of_every_speaker() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let checked = confirm_all(&mut store, &saved);
+    let batch = marks_for_a_and_b(&saved[0].recording_id);
+    let valid = &batch.others[0];
+    let absent = SpeakerRanges {
+        speaker: Some(SpeakerLine::Named("C".into())),
+        ..valid.clone()
+    };
+    let outside = SpeakerRanges {
+        ranges: vec![SampleRange {
+            start: 15_999,
+            end: 16_001,
+        }],
+        ..valid.clone()
+    };
+    let empty = SpeakerRanges {
+        ranges: Vec::new(),
+        ..valid.clone()
+    };
+    for others in [
+        vec![absent],
+        vec![outside],
+        vec![empty],
+        vec![valid.clone(); 256],
+    ] {
+        let request = ErrorMarkBatch {
+            others,
+            ..batch.clone()
+        };
+        assert!(store.save_error_marks(&request).is_err());
+        assert_nothing_marked(&store, &checked);
+    }
+}
+
+#[test]
+fn a_speaker_mark_is_kept_on_top_of_a_mark_for_every_speaker() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let id = &saved[0].recording_id;
+    let named = |name: &str| Some(SpeakerLine::Named(name.into()));
+    let range = |start, end| SampleRange { start, end };
+    let mut save = |name: &str, speaker, range| {
+        store
+            .save_error_marks(&ErrorMarkBatch {
+                id: name.into(),
+                recording_id: id.clone(),
+                recording_revision: 1,
+                ranges: vec![range],
+                speaker,
+                others: Vec::new(),
+            })
+            .unwrap();
+    };
+    save("everyone", None, range(0, 16_000));
+    save("b", named("B"), range(4_000, 8_000));
+    save("b again", named("B"), range(5_000, 9_000));
+    save("unknown", Some(SpeakerLine::Unknown), range(4_000, 8_000));
+    save("everyone again", None, range(4_000, 8_000));
+    drop(store);
+    assert_eq!(
+        f.store()
+            .error_mark_page(id, 0)
+            .unwrap()
+            .marks
+            .into_iter()
+            .map(|mark| (mark.speaker, mark.range))
+            .collect::<Vec<_>>(),
+        [
+            (None, range(0, 16_000)),
+            (named("B"), range(4_000, 8_000)),
+            (named("B"), range(8_000, 9_000)),
+            (Some(SpeakerLine::Unknown), range(4_000, 8_000)),
+        ]
     );
 }
 

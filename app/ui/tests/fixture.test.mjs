@@ -321,3 +321,22 @@ test('a late resume can reopen stopped output while the waveform is still loadin
   assert.equal(state.output.position,640);
   assert.equal(state.output.heard,false);
 });
+
+test('an error mark request for several speakers saves every speaker or none and replays with the same id', async () => {
+  const {state,invoke} = fixture({quick:true,overlap:true});
+  const batch = {
+    id:'both',recording_id:'r',recording_revision:1,
+    ranges:[{start:12000,end:16000}],speaker:{named:'B'},
+    others:[{ranges:[{start:4000,end:6000},{start:0,end:2000}],speaker:{named:'A'}}],
+  };
+  const flagged = () => state.segments.map(s => Boolean(s.error_marked_text));
+  state.failMarkSpeaker = 'A';
+  await assert.rejects(invoke('save_error_marks',{batch}), /시험 화자 오류 저장 실패/);
+  assert.deepEqual(state.marks,[]);
+  assert.deepEqual(flagged(),[false,false,false]);
+  await invoke('save_error_marks',{batch});
+  await invoke('save_error_marks',{batch});
+  await assert.rejects(invoke('save_error_marks',{batch:{...batch,others:[]}}), /충돌/);
+  assert.deepEqual(state.marks.map(({speaker,range}) => [speaker.named,range.start]),[['B',12000],['A',0],['A',4000]]);
+  assert.deepEqual(flagged(),[true,true,false]);
+});
