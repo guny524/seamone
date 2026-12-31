@@ -553,7 +553,12 @@ fn only_the_first_answer_to_an_offer_counts() {
     room.meet();
     let declined = room.compare().session;
     room.desktop.answer_handoff(&declined, false).unwrap();
-    assert!(room.desktop.answer_handoff(&declined, true).is_err());
+    let step = room.desktop.receive_status().unwrap().visit.unwrap().step;
+    assert_eq!(step, ReceiveStep::Declined);
+    for accept in [false, true] {
+        let again = room.desktop.answer_handoff(&declined, accept);
+        assert!(again.unwrap_err().contains("이미 거절한"));
+    }
     room.sent("a refusal", |step| *step == SendStep::Declined);
     room.visit("a refusal", |step| *step == ReceiveStep::Declined);
     assert!(room.desktop.answer_handoff(&declined, true).is_err());
@@ -568,6 +573,7 @@ fn only_the_first_answer_to_an_offer_counts() {
     assert!(matches!(step, ReceiveStep::Receiving { .. }), "{step:?}");
     assert!(room.desktop.answer_handoff(&accepted, true).is_err());
     room.desktop.answer_handoff(&accepted, false).unwrap();
+    assert!(room.desktop.answer_handoff(&accepted, false).is_err());
     drop(busy);
     room.visit("the cancellation", |step| *step == ReceiveStep::Cancelled);
     room.assert_desktop_is_empty();

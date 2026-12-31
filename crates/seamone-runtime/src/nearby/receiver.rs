@@ -84,6 +84,15 @@ struct Visitor {
     total: u64,
 }
 
+impl Visitor {
+    /// What the person decided stays on the screen while the connection is still being closed.
+    fn show(&mut self, step: ReceiveStep) {
+        if !self.visit.step.is_over() {
+            self.visit.step = step;
+        }
+    }
+}
+
 impl Desk {
     fn visitor(&self) -> MutexGuard<'_, Option<Visitor>> {
         self.visitor.lock().unwrap_or_else(PoisonError::into_inner)
@@ -111,23 +120,23 @@ impl Desk {
     fn present(&self, code: String, offer: &Offer, total: u64) {
         if let Some(visitor) = self.visitor().as_mut() {
             visitor.total = total;
-            visitor.visit.step = ReceiveStep::Offered {
+            visitor.show(ReceiveStep::Offered {
                 code,
                 title: offer.title.clone(),
                 samples: offer.audio.samples,
                 lines: offer.lines,
-            };
+            });
         }
     }
 
     fn show(&self, step: ReceiveStep) {
         if let Some(visitor) = self.visitor().as_mut() {
-            visitor.visit.step = step;
+            visitor.show(step);
         }
     }
 
-    /// Only the first answer counts. An accepted offer becomes a transfer before the lock is
-    /// released, so that declining it afterwards means cancelling that transfer.
+    /// Only the first answer counts, and the status says so before the lock is released: an
+    /// accepted offer is a transfer that can be cancelled once, and a refusal is the end.
     fn answer(&self, session: &str, accepted: bool) -> Result<(), String> {
         const TOO_LATE: &str = "이미 받기로 했거나 끝난 전송입니다.";
         let mut visitor = self.visitor();
@@ -139,29 +148,27 @@ impl Desk {
             .as_mut()
             .filter(|visitor| visitor.visit.session == session)
             .ok_or("이미 다른 전송으로 바뀌었습니다.")?;
-        match (&visit.step, accepted) {
-            (ReceiveStep::Offered { .. }, true) => {
-                if !control.decide(true) {
-                    return Err("이미 거절한 전송입니다.".into());
-                }
-                visit.step = ReceiveStep::Receiving {
-                    received: 0,
-                    total: *total,
-                };
-                Ok(())
-            }
+        visit.step = match (&visit.step, accepted) {
+            (ReceiveStep::Offered { .. }, true) if control.decide(true) => ReceiveStep::Receiving {
+                received: 0,
+                total: *total,
+            },
             (ReceiveStep::Comparing { .. }, true) => {
-                Err("휴대폰에서 번호를 확인한 뒤에 받을 수 있습니다.".into())
+                return Err("휴대폰에서 번호를 확인한 뒤에 받을 수 있습니다.".into());
             }
             (ReceiveStep::Offered { .. } | ReceiveStep::Comparing { .. }, false)
                 if control.decide(false) =>
             {
-                Ok(())
+                ReceiveStep::Declined
             }
-            (ReceiveStep::Receiving { .. }, false) if control.cancel() => Ok(()),
-            (ReceiveStep::Saving, false) => Err("이미 저장하기 시작해 취소할 수 없습니다.".into()),
-            _ => Err(TOO_LATE.into()),
-        }
+            (ReceiveStep::Receiving { .. }, false) if control.cancel() => ReceiveStep::Cancelled,
+            (ReceiveStep::Declined, _) => return Err("이미 거절한 전송입니다.".into()),
+            (ReceiveStep::Saving, false) => {
+                return Err("이미 저장하기 시작해 취소할 수 없습니다.".into());
+            }
+            _ => return Err(TOO_LATE.into()),
+        };
+        Ok(())
     }
 
     /// Gives up the right to cancel, unless the person has used it.
@@ -443,5 +450,114 @@ impl Receiver {
 impl Drop for Receiver {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nearby::PATIENCE;
+    use seamone_core::handoff::AudioIdentity;
+
+    const CODE: &str = "012345";
+
+    struct Visited {
+        desk: Desk,
+        control: Arc<Control>,
+        offer: Offer,
+    }
+
+    impl Visited {
+        fn new() -> Self {
+            let desk = Desk {
+                name: "서재 맥".into(),
+                place: Place::loopback(0),
+                port: 0,
+                open: AtomicBool::new(true),
+                visitor: Mutex::new(None),
+            };
+            let control = Arc::new(Control::new(PATIENCE));
+            desk.welcome(&control, "휴대폰".into(), CODE.into());
+            Self {
+                desk,
+                control,
+                offer: Offer {
+                    title: "회의".into(),
+                    audio: AudioIdentity {
+                        sha256: [0; 32],
+                        samples: 1,
+                    },
+                    lines: 0,
+                    content_length: 100,
+                },
+            }
+        }
+
+        fn present(&self) {
+            self.desk.present(CODE.into(), &self.offer, 100);
+        }
+
+        fn answer(&self, accepted: bool) -> Result<(), String> {
+            self.desk.answer(&self.control.session, accepted)
+        }
+
+        fn step(&self) -> ReceiveStep {
+            self.desk.status().visit.unwrap().step
+        }
+
+        /// No later report from the transfer's own thread may bring the buttons back.
+        fn assert_over(&self, step: &ReceiveStep) {
+            assert_eq!(self.step(), *step);
+            for accepted in [false, true] {
+                assert!(self.answer(accepted).is_err());
+            }
+            self.present();
+            self.desk.show(ReceiveStep::Receiving {
+                received: 1,
+                total: 100,
+            });
+            self.desk.show(ReceiveStep::Failed {
+                reason: Stop::Disconnected.reason().into(),
+            });
+            assert_eq!(self.step(), *step);
+            assert!(self.answer(false).is_err());
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_final_before_the_phone_hears_of_it() {
+        for named in [false, true] {
+            let visited = Visited::new();
+            if named {
+                visited.present();
+            }
+            visited.answer(false).unwrap();
+            assert_eq!(visited.control.answer(), Some(false));
+            visited.assert_over(&ReceiveStep::Declined);
+        }
+    }
+
+    #[test]
+    fn an_accepted_offer_can_be_cancelled_once() {
+        let visited = Visited::new();
+        visited.present();
+        visited.answer(true).unwrap();
+        assert!(visited.answer(true).is_err());
+        visited.answer(false).unwrap();
+        assert!(!visited.control.is_open());
+        visited.assert_over(&ReceiveStep::Cancelled);
+    }
+
+    #[test]
+    fn of_many_refusals_at_the_same_moment_one_succeeds() {
+        for _ in 0..200 {
+            let visited = Visited::new();
+            visited.present();
+            let refused = thread::scope(|scope| {
+                let refusing = [(); 4].map(|()| scope.spawn(|| visited.answer(false).is_ok()));
+                refusing.map(|refusal| refusal.join().unwrap())
+            });
+            assert_eq!(refused.into_iter().filter(|refused| *refused).count(), 1);
+        }
     }
 }

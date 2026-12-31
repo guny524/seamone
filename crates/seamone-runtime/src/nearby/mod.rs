@@ -182,9 +182,10 @@ impl Control {
         }
     }
 
-    /// Returns whether this is the answer that counts, which is the first one.
+    /// Returns whether this is the answer that counts, which is the first one even if a later one
+    /// says the same.
     fn decide(&self, accepted: bool) -> bool {
-        *self.answer.get_or_init(|| accepted) == accepted
+        self.answer.set(accepted).is_ok()
     }
 
     fn answer(&self) -> Option<bool> {
