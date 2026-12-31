@@ -25,18 +25,38 @@ struct Delivery {
 }
 
 impl Delivery {
+    fn step(&self) -> MutexGuard<'_, SendStep> {
+        self.step.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn show(&self, step: SendStep) {
-        *self.step.lock().unwrap_or_else(PoisonError::into_inner) = step;
+        *self.step() = step;
+    }
+
+    /// Fails once the desktop may be keeping the recording, and the status says so by then.
+    fn cancel(&self) -> Result<(), String> {
+        let _step = self.step();
+        if self.control.cancel() {
+            Ok(())
+        } else {
+            Err("데스크톱이 이미 저장하기 시작해 취소할 수 없습니다.".into())
+        }
+    }
+
+    /// Gives up the right to cancel, unless the person has used it.
+    fn commit(&self) -> Result<(), Stop> {
+        let mut step = self.step();
+        if !self.control.commit() {
+            return Err(Stop::Cancelled);
+        }
+        *step = SendStep::Saving;
+        Ok(())
     }
 
     fn status(&self) -> SendStatus {
         SendStatus {
             session: self.control.session.clone(),
-            step: self
-                .step
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
+            step: self.step().clone(),
         }
     }
 }
@@ -51,7 +71,8 @@ impl Sender {
     }
 
     pub(crate) fn find(&self) -> Result<Vec<Desktop>, String> {
-        let found = discovery::find(&self.place.doors()?)?;
+        let networks = (self.place.networks)();
+        let found = discovery::find(&self.place.doors(&networks)?, &networks)?;
         let desktops = found.iter().map(|found| found.desktop.clone()).collect();
         *self.found.lock().unwrap_or_else(PoisonError::into_inner) = found;
         Ok(desktops)
@@ -71,6 +92,12 @@ impl Sender {
             .find(|found| found.desktop.id == desktop)
             .map(|found| found.address)
             .ok_or("찾은 목록에 없는 데스크톱입니다. 다시 찾으세요.")?;
+        if !self.place.reaches(address.ip()) {
+            return Err(
+                "이제 같은 네트워크에 있지 않은 데스크톱입니다. 네트워크를 확인하고 다시 찾으세요."
+                    .into(),
+            );
+        }
         let mut current = self.current();
         if current
             .as_ref()
@@ -112,14 +139,14 @@ impl Sender {
     }
 
     pub(crate) fn cancel(&self, session: &str) -> Result<(), String> {
-        named(self.current().as_ref(), session)?.control.cancel();
-        Ok(())
+        named(self.current().as_ref(), session)?.cancel()
     }
 
     pub(crate) fn status(&self) -> Option<SendStatus> {
         self.current().as_ref().map(|delivery| delivery.status())
     }
 
+    /// A recording the desktop was told to keep is still kept.
     pub(crate) fn close(&self) {
         if let Some(delivery) = self.current().as_ref() {
             delivery.control.cancel();
@@ -188,11 +215,23 @@ fn deliver(
     link.flush(control)?;
 
     match link.receive(control, control.patience)? {
-        Message::Receipt { saved: true } => Ok(SendStep::Saved),
-        Message::Receipt { saved: false } => Ok(SendStep::Failed {
-            reason: "데스크톱이 녹음을 저장하지 못했습니다. 데스크톱 화면에서 이유를 확인하세요."
-                .into(),
-        }),
-        _ => Err(Stop::Confused),
+        Message::Ready => delivery.commit()?,
+        Message::Receipt { saved: false } => return Ok(not_saved()),
+        _ => return Err(Stop::Confused),
+    }
+    let receipt = link
+        .send(&Message::Keep, control)
+        .and_then(|()| link.receive(control, control.patience));
+    match receipt {
+        Ok(Message::Receipt { saved: true }) => Ok(SendStep::Saved),
+        Ok(Message::Receipt { saved: false }) => Ok(not_saved()),
+        _ => Err(Stop::Unconfirmed),
+    }
+}
+
+fn not_saved() -> SendStep {
+    SendStep::Failed {
+        reason: "데스크톱이 녹음을 저장하지 못했습니다. 데스크톱 화면에서 이유를 확인하세요."
+            .into(),
     }
 }

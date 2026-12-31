@@ -930,6 +930,55 @@ mod tests {
     }
 
     #[test]
+    fn a_save_that_fails_only_at_the_commit_leaves_no_audio_and_can_be_repeated() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let plain = folder.path().join("회의.wav");
+        fs::write(&plain, &wav).unwrap();
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let kept = || fs::read_dir(desktop_path.join("audio")).unwrap().count();
+        let other = rusqlite::Connection::open(desktop_path.join("seamone.sqlite3")).unwrap();
+        other
+            .execute_batch(
+                "CREATE TABLE owner(id INTEGER PRIMARY KEY);
+                 CREATE TABLE debt(id INTEGER REFERENCES owner(id) DEFERRABLE INITIALLY DEFERRED);
+                 CREATE TRIGGER owe AFTER INSERT ON recordings BEGIN INSERT INTO debt VALUES(1); END;",
+            )
+            .unwrap();
+
+        let id = decode(
+            &desktop.store().unwrap().audio.clone(),
+            fs::File::open(&wire).unwrap(),
+            None,
+            || true,
+        )
+        .unwrap()
+        .recording_id()
+        .unwrap();
+        for left_before in [false, true] {
+            if left_before {
+                fs::write(desktop_path.join(format!("audio/{id}.wav")), &wav).unwrap();
+            }
+            let error = desktop.import_path(&wire, || true).unwrap_err();
+            assert!(error.contains("FOREIGN KEY"), "{error}");
+            assert_eq!(kept(), 0);
+        }
+        let error = desktop.import_path(&plain, || true).unwrap_err();
+        assert!(error.contains("FOREIGN KEY"), "{error}");
+        assert_eq!(kept(), 0);
+        assert_eq!(desktop.library().unwrap().recordings, []);
+
+        other.execute_batch("DROP TRIGGER owe").unwrap();
+        assert_eq!(desktop.import_path(&wire, || true).unwrap().id, id);
+        desktop.import_path(&plain, || true).unwrap();
+        assert_eq!(kept(), 2);
+        assert_eq!(desktop.library().unwrap().recordings.len(), 2);
+    }
+
+    #[test]
     fn final_commit_check_still_discards_a_completely_read_bundle() {
         let folder = workspace();
         let (manifest, wav) = source(32);

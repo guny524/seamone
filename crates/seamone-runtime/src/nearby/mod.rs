@@ -5,23 +5,25 @@
 mod beacon;
 mod discovery;
 mod link;
+mod network;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod receiver;
 mod sender;
-#[cfg(test)]
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
 mod tests;
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(crate) use receiver::{Receiver, Shelf};
 pub(crate) use sender::Sender;
 
+use network::Network;
 use seamone_core::nearby::GROUP;
 use std::{
-    net::{Ipv4Addr, SocketAddr},
-    sync::{
-        Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    sync::OnceLock,
     time::Duration,
 };
 
@@ -38,6 +40,7 @@ pub(crate) struct Place {
     address: Ipv4Addr,
     port: u16,
     patience: Duration,
+    networks: fn() -> Vec<Network>,
 }
 
 impl Place {
@@ -57,6 +60,7 @@ impl Place {
             address: Ipv4Addr::UNSPECIFIED,
             port: seamone_core::nearby::PORT,
             patience: PATIENCE,
+            networks: network::attached,
         }
     }
 
@@ -67,18 +71,26 @@ impl Place {
             address: Ipv4Addr::LOCALHOST,
             port,
             patience: PATIENCE,
+            networks: || vec![Network::new(Ipv4Addr::LOCALHOST, 8)],
         }
+    }
+
+    /// Whether a device at this address is on the same network as this one right now.
+    fn reaches(self, peer: IpAddr) -> bool {
+        network::contain(&(self.networks)(), peer)
     }
 
     /// The group reaches desktops wherever multicast works. The neighbours in the same /24 are asked
     /// one by one because many access points drop multicast and iOS sends it only for apps that
     /// hold Apple's multicast entitlement.
-    fn doors(self) -> Result<Vec<SocketAddr>, String> {
+    fn doors(self, networks: &[Network]) -> Result<Vec<SocketAddr>, String> {
         if self.address.is_loopback() {
             return Ok(vec![SocketAddr::from((self.address, self.port))]);
         }
-        let [first, second, third, _] = discovery::own_address(self.port)?.octets();
-        let neighbours = (1..=254).map(|last| Ipv4Addr::new(first, second, third, last));
+        if networks.is_empty() {
+            return Err("연결된 네트워크가 없습니다. Wi-Fi나 유선 네트워크를 확인하세요.".into());
+        }
+        let neighbours = networks.iter().flat_map(|network| network.neighbours());
         Ok(std::iter::once(Ipv4Addr::from(GROUP))
             .chain(neighbours)
             .map(|address| SocketAddr::from((address, self.port)))
@@ -96,6 +108,7 @@ enum Stop {
     Silent,
     Confused,
     Unprepared,
+    Unconfirmed,
 }
 
 impl Stop {
@@ -114,16 +127,27 @@ impl Stop {
             Self::Silent => "상대 기기가 오래 응답하지 않아 전송을 멈췄습니다.",
             Self::Confused => "상대 기기와 전송 순서가 맞지 않습니다. 두 앱의 버전을 확인하세요.",
             Self::Unprepared => "암호화 연결을 준비하지 못했습니다.",
+            Self::Unconfirmed => {
+                "데스크톱이 저장하는 중에 연결이 끊겨 결과를 확인하지 못했습니다. 데스크톱 보관함에 녹음이 있는지 확인하고, 없으면 다시 보내세요."
+            }
         }
     }
 }
 
-/// What the person decided about one transfer, shared with the thread that carries it out.
+/// Which came first, the person's cancellation or the moment after which the recording is kept.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    Cancelled,
+    Committed,
+}
+
+/// What the person decided about one transfer, shared with the thread that carries it out. Each
+/// decision is made once and never replaced.
 struct Control {
     session: String,
     patience: Duration,
-    cancelled: AtomicBool,
-    answer: Mutex<Option<bool>>,
+    turn: OnceLock<Turn>,
+    answer: OnceLock<bool>,
 }
 
 impl Control {
@@ -131,17 +155,23 @@ impl Control {
         Self {
             session: uuid::Uuid::new_v4().to_string(),
             patience,
-            cancelled: AtomicBool::new(false),
-            answer: Mutex::new(None),
+            turn: OnceLock::new(),
+            answer: OnceLock::new(),
         }
     }
 
-    fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
+    /// Returns whether the transfer is cancelled. One that is committed already stays so.
+    fn cancel(&self) -> bool {
+        *self.turn.get_or_init(|| Turn::Cancelled) == Turn::Cancelled
+    }
+
+    /// Returns whether the transfer may be kept. One that is cancelled already stays so.
+    fn commit(&self) -> bool {
+        *self.turn.get_or_init(|| Turn::Committed) == Turn::Committed
     }
 
     fn is_open(&self) -> bool {
-        !self.cancelled.load(Ordering::SeqCst)
+        self.turn.get() != Some(&Turn::Cancelled)
     }
 
     fn check(&self) -> Result<(), Stop> {
@@ -152,12 +182,13 @@ impl Control {
         }
     }
 
-    fn decide(&self, accepted: bool) {
-        *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(accepted);
+    /// Returns whether this is the answer that counts, which is the first one.
+    fn decide(&self, accepted: bool) -> bool {
+        *self.answer.get_or_init(|| accepted) == accepted
     }
 
     fn answer(&self) -> Option<bool> {
-        *self.answer.lock().unwrap_or_else(PoisonError::into_inner)
+        self.answer.get().copied()
     }
 }
 

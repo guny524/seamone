@@ -142,23 +142,28 @@ impl Store {
             model: String::new(),
         };
         let encoded = encode(&info)?;
-        let hash = self.audio.publish(&info.id, audio)?;
-        let result = if can_commit() {
-            self.db.execute(
-                    "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
-                    params![info.id, info.revision, info.samples, hash, encoded],
-                )
-                .map_err(|e| e.to_string())
-        } else {
-            Err("창이 닫혀 음성을 저장하지 않았습니다.".into())
-        };
-        if let Err(error) = result {
-            let _ = fs::remove_file(self.audio.path(&info.id)?);
-            return Err(error);
+        let published = self.audio.publish(&info.id, audio)?;
+        if !can_commit() {
+            return Err("창이 닫혀 음성을 저장하지 않았습니다.".into());
         }
+        self.db
+            .execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    info.id,
+                    info.revision,
+                    info.samples,
+                    published.sha256(),
+                    encoded
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        published.keep();
         Ok(info)
     }
 
+    /// Keeps the audio file only once its rows are committed. A failed save removes the file while
+    /// the transaction still holds the database, so that no other window can take it over first.
     #[cfg(any(
         test,
         feature = "test-support",
@@ -199,7 +204,7 @@ impl Store {
                 if audio.sha256()? != expected_hash {
                     return Err("전송한 음성이 보관함의 원본과 다릅니다.".into());
                 }
-                self.audio.publish(&id, &mut audio)?;
+                self.audio.publish(&id, &mut audio)?.keep();
             }
             return Ok(info);
         }
@@ -235,31 +240,22 @@ impl Store {
             })
             .collect::<Vec<_>>();
         let encoded = encode(&info)?;
-        let hash = if path.try_exists().map_err(|error| error.to_string())? {
-            let hash = audio.sha256()?;
-            if !self.audio.matches(&info.id, &hash) {
-                return Err("이전 전송의 음성 파일이 현재 묶음과 다릅니다.".into());
-            }
-            hash
+        let published = if path.try_exists().map_err(|error| error.to_string())? {
+            self.audio.adopt(&info.id, &mut audio)?
         } else {
             self.audio.publish(&info.id, &mut audio)?
         };
-        let save = || {
-            if !can_commit() {
-                return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
-            }
-            tx.execute(
-                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
-                params![info.id, info.revision, info.samples, hash, encoded, state],
-            ).map_err(|error| error.to_string())?;
-            self.writes.insert_unverified(&tx, &segments)?;
-            Ok(())
-        };
-        if let Err(error) = save() {
-            let _ = fs::remove_file(&path);
-            return Err(error);
+        if !can_commit() {
+            return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
         }
-        tx.commit().map_err(|error| error.to_string())?;
+        tx.execute(
+            "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![info.id, info.revision, info.samples, published.sha256(), encoded, state],
+        ).map_err(|error| error.to_string())?;
+        self.writes.insert_unverified(&tx, &segments)?;
+        tx.execute_batch("COMMIT")
+            .map_err(|error| error.to_string())?;
+        published.keep();
         Ok(info)
     }
 

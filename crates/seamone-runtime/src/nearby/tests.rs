@@ -1,8 +1,13 @@
 //! A phone library and a desktop library hand recordings over the loopback network.
 
-use super::{Control, PATIENCE, Place, Receiver, Sender, Stop, beacon::Beacon, link};
+use super::{
+    Control, PATIENCE, Place, Receiver, Sender, Stop,
+    beacon::Beacon,
+    link,
+    network::{self, Network},
+};
 use crate::{LibraryService, store_tests::Fixture};
-use rustls::ClientConnection;
+use rustls::{ClientConnection, ServerConnection};
 use seamone_asr::FakeTranscriber;
 use seamone_core::{
     nearby::{Message, Offer, ReceiveStep, SendStatus, SendStep, Visit},
@@ -14,7 +19,10 @@ use std::{
     io::Read,
     net::{Ipv4Addr, SocketAddr, TcpListener},
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Barrier,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -218,6 +226,60 @@ impl Room {
         assert_eq!(answer, Message::Answer { accepted: true });
         (link, control)
     }
+
+    /// Plays a phone whose whole recording the desktop has checked and not kept yet.
+    fn act_as_checked_phone(&self) -> (link::Link<ClientConnection>, Control) {
+        let (offer, bytes) = self.bundle();
+        let (mut link, control) = self.act_as_accepted_phone(&offer);
+        link.write_all(&bytes, &control).unwrap();
+        link.flush(&control).unwrap();
+        assert_eq!(link.receive(&control, PATIENCE).unwrap(), Message::Ready);
+        (link, control)
+    }
+
+    /// Plays a desktop that has taken in the phone's whole recording and said nothing about it yet.
+    fn act_as_filled_desktop(&mut self) -> (SendStatus, link::Link<ServerConnection>, Control) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let place = Place::loopback(listener.local_addr().unwrap().port());
+        let beacon = Beacon::open(place, place.port, "서재 맥".into()).unwrap();
+        self.phone.sender = Sender::new(place);
+        let searching = AtomicBool::new(true);
+        let started = thread::scope(|scope| {
+            scope.spawn(|| {
+                while searching.load(Ordering::SeqCst) {
+                    beacon.answer_one();
+                }
+            });
+            let started = self.start();
+            searching.store(false, Ordering::SeqCst);
+            started
+        });
+        let control = Control::new(PATIENCE);
+        let (socket, _) = listener.accept().unwrap();
+        let config = link::server_config().unwrap();
+        let (mut link, _, _) = link::answer(socket, config, &control).unwrap();
+        self.sent("digits", |step| matches!(step, SendStep::Comparing { .. }));
+        self.phone.confirm_handoff(&started.session).unwrap();
+        let (offer, bytes) = self.bundle();
+        assert_eq!(
+            link.receive(&control, PATIENCE).unwrap(),
+            Message::Offer(offer)
+        );
+        link.send(&Message::Answer { accepted: true }, &control)
+            .unwrap();
+        let mut arrived = 0;
+        while arrived < bytes.len() {
+            arrived += link
+                .read(&mut vec![0; bytes.len() - arrived], &control)
+                .unwrap();
+        }
+        (started, link, control)
+    }
+}
+
+/// A network that neither this machine's loopback nor a real device belongs to.
+fn elsewhere() -> Vec<Network> {
+    vec![Network::new(Ipv4Addr::new(192, 0, 2, 1), 24)]
 }
 
 #[test]
@@ -291,6 +353,8 @@ fn a_recording_without_a_transcript_can_be_transcribed_after_it_arrives() {
     let (mut link, control) = room.act_as_accepted_phone(&offer);
     link.write_all(&bytes, &control).unwrap();
     link.flush(&control).unwrap();
+    assert_eq!(link.receive(&control, PATIENCE).unwrap(), Message::Ready);
+    link.send(&Message::Keep, &control).unwrap();
     let receipt = link.receive(&control, PATIENCE).unwrap();
     assert_eq!(receipt, Message::Receipt { saved: true });
 
@@ -376,6 +440,211 @@ fn a_desktop_that_cancels_while_receiving_keeps_nothing_and_ends_the_phone_s_tra
 }
 
 #[test]
+fn cancelling_and_committing_at_the_same_moment_has_one_winner() {
+    for _ in 0..500 {
+        let control = Control::new(PATIENCE);
+        let start = Barrier::new(2);
+        let (cancelled, committed) = thread::scope(|scope| {
+            let cancelling = scope.spawn(|| {
+                start.wait();
+                control.cancel()
+            });
+            start.wait();
+            let committed = control.commit();
+            (cancelling.join().unwrap(), committed)
+        });
+        assert_ne!(cancelled, committed);
+        assert_eq!(control.is_open(), committed);
+        assert_eq!((control.cancel(), control.commit()), (cancelled, committed));
+    }
+}
+
+#[test]
+fn a_phone_that_cancels_just_before_the_desktop_saves_leaves_nothing_there() {
+    let room = Room::new();
+    let (link, _) = room.act_as_checked_phone();
+    room.assert_desktop_is_empty();
+    drop(link);
+    assert_eq!(room.desktop_failure(), Stop::Disconnected.reason());
+    room.assert_desktop_is_empty();
+}
+
+#[test]
+fn a_cancelled_phone_never_tells_the_desktop_to_keep_the_recording() {
+    let mut room = Room::new();
+    let (started, mut link, control) = room.act_as_filled_desktop();
+    room.sent(
+        "the last byte",
+        |step| matches!(step, SendStep::Sending { sent, total } if sent == total),
+    );
+    room.phone.cancel_handoff(&started.session).unwrap();
+    let _ = link.send(&Message::Ready, &control);
+    let answer = link.receive(&control, PATIENCE);
+    assert_eq!(answer, Err(Stop::Disconnected));
+    room.sent("the cancellation", |step| *step == SendStep::Cancelled);
+}
+
+#[test]
+fn a_phone_that_told_the_desktop_to_keep_the_recording_can_no_longer_cancel() {
+    let mut room = Room::new();
+    for receipt in [Some(true), Some(false), None] {
+        let (started, mut link, control) = room.act_as_filled_desktop();
+        link.send(&Message::Ready, &control).unwrap();
+        assert_eq!(link.receive(&control, PATIENCE).unwrap(), Message::Keep);
+        let saving = room.phone.handoff_status().unwrap().step;
+        assert_eq!(saving, SendStep::Saving);
+        let late = room.phone.cancel_handoff(&started.session);
+        assert!(late.unwrap_err().contains("취소할 수 없습니다"));
+        if let Some(saved) = receipt {
+            link.send(&Message::Receipt { saved }, &control).unwrap();
+        }
+        drop(link);
+        match receipt {
+            Some(true) => {
+                room.sent("a receipt", |step| *step == SendStep::Saved);
+                assert!(room.phone.cancel_handoff(&started.session).is_err());
+            }
+            Some(false) => assert!(room.phone_failure().contains("저장하지 못했습니다")),
+            None => assert_eq!(room.phone_failure(), Stop::Unconfirmed.reason()),
+        }
+    }
+}
+
+#[test]
+fn a_desktop_that_was_told_to_keep_the_recording_saves_it_even_if_it_stops_receiving() {
+    let room = Room::new();
+    let (mut link, control) = room.act_as_checked_phone();
+    let session = room.visitor().unwrap();
+    let busy = room.desktop.store().unwrap();
+    link.send(&Message::Keep, &control).unwrap();
+    room.visit("the save", |step| *step == ReceiveStep::Saving);
+    let late = room.desktop.answer_handoff(&session, false);
+    assert!(late.unwrap_err().contains("취소할 수 없습니다"));
+    thread::scope(|scope| {
+        let stopping = scope.spawn(|| room.desktop.stop_receiving());
+        wait_for("the end of the wait", || {
+            room.desktop.receive_status().is_none().then_some(())
+        });
+        assert!(!stopping.is_finished());
+        drop(busy);
+        let receipt = link.receive(&control, PATIENCE).unwrap();
+        assert_eq!(receipt, Message::Receipt { saved: true });
+        drop(link);
+    });
+    assert_eq!(room.desktop.library().unwrap().recordings.len(), 1);
+    assert_eq!(fs::read_dir(room.kept_audio()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_desktop_that_cancels_before_the_phone_s_last_word_keeps_nothing() {
+    let room = Room::new();
+    let (mut link, control) = room.act_as_checked_phone();
+    let session = room.visitor().unwrap();
+    room.desktop.answer_handoff(&session, false).unwrap();
+    let _ = link.send(&Message::Keep, &control);
+    assert_eq!(link.receive(&control, PATIENCE), Err(Stop::Disconnected));
+    room.visit("the cancellation", |step| *step == ReceiveStep::Cancelled);
+    room.assert_desktop_is_empty();
+}
+
+#[test]
+fn only_the_first_answer_to_an_offer_counts() {
+    let mut room = Room::new();
+    room.meet();
+    let declined = room.compare().session;
+    room.desktop.answer_handoff(&declined, false).unwrap();
+    assert!(room.desktop.answer_handoff(&declined, true).is_err());
+    room.sent("a refusal", |step| *step == SendStep::Declined);
+    room.visit("a refusal", |step| *step == ReceiveStep::Declined);
+    assert!(room.desktop.answer_handoff(&declined, true).is_err());
+    assert!(room.desktop.answer_handoff(&declined, false).is_err());
+    room.assert_desktop_is_empty();
+
+    room.meet();
+    let accepted = room.compare().session;
+    let busy = room.desktop.store().unwrap();
+    room.desktop.answer_handoff(&accepted, true).unwrap();
+    let step = room.desktop.receive_status().unwrap().visit.unwrap().step;
+    assert!(matches!(step, ReceiveStep::Receiving { .. }), "{step:?}");
+    assert!(room.desktop.answer_handoff(&accepted, true).is_err());
+    room.desktop.answer_handoff(&accepted, false).unwrap();
+    drop(busy);
+    room.visit("the cancellation", |step| *step == ReceiveStep::Cancelled);
+    room.assert_desktop_is_empty();
+}
+
+#[test]
+fn a_phone_from_another_network_gets_neither_an_answer_nor_a_visit() {
+    let mut room = Room::new();
+    for networks in [elsewhere, network::attached] {
+        room.desktop.receiver = Receiver::new(Place {
+            networks,
+            ..Place::loopback(0)
+        });
+        let port = open_door(&room.desktop);
+        room.phone.sender = Sender::new(Place::loopback(port));
+        assert_eq!(room.phone.find_desktops().unwrap(), []);
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let call = link::call(address, "휴대폰".into(), &Control::new(PATIENCE));
+        assert_eq!(call.err().unwrap(), Stop::Refused);
+        assert!(room.visitor().is_none());
+    }
+}
+
+#[test]
+fn a_phone_calls_only_desktops_that_are_still_on_its_network() {
+    static MOVED: AtomicBool = AtomicBool::new(false);
+    fn networks() -> Vec<Network> {
+        if MOVED.load(Ordering::SeqCst) {
+            elsewhere()
+        } else {
+            vec![Network::new(Ipv4Addr::LOCALHOST, 8)]
+        }
+    }
+    let mut room = Room::new();
+    room.phone.sender = Sender::new(Place {
+        networks,
+        ..Place::loopback(open_door(&room.desktop))
+    });
+    let found = room.phone.find_desktops().unwrap();
+    assert_eq!(found.len(), 1);
+
+    MOVED.store(true, Ordering::SeqCst);
+    let (id, revision) = (&room.recording.id, room.recording.revision);
+    let call = room.phone.start_handoff(&found[0].id, id, revision);
+    assert!(call.unwrap_err().contains("같은 네트워크에 있지 않은"));
+    assert!(room.phone.handoff_status().is_none());
+    assert_eq!(room.phone.find_desktops().unwrap(), []);
+    assert!(room.visitor().is_none());
+}
+
+#[test]
+fn a_search_asks_only_the_group_and_neighbours_on_its_own_networks() {
+    let everywhere = Place {
+        address: Ipv4Addr::UNSPECIFIED,
+        ..Place::loopback(47_823)
+    };
+    let hotspot = Network::new(Ipv4Addr::new(172, 20, 10, 2), 30);
+    let doors: Vec<_> = everywhere
+        .doors(&[hotspot])
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        doors,
+        [
+            "239.255.71.83:47823",
+            "172.20.10.1:47823",
+            "172.20.10.2:47823",
+            "172.20.10.3:47823"
+        ]
+    );
+    let offline = everywhere.doors(&[]).unwrap_err();
+    assert!(offline.contains("연결된 네트워크가 없습니다"));
+}
+
+#[test]
 fn a_phone_that_vanishes_leaves_no_partial_recording() {
     let room = Room::new();
     let (offer, bytes) = room.bundle();
@@ -455,6 +724,27 @@ fn lengths_that_disagree_with_the_offer_never_become_a_recording() {
 }
 
 #[test]
+fn even_one_byte_more_than_announced_keeps_the_recording_out() {
+    let room = Room::new();
+    let (offer, bytes) = room.bundle();
+    for extra in 1..=3 {
+        let (mut link, control) = room.act_as_accepted_phone(&offer);
+        let longer = [bytes.as_slice(), &vec![0; extra]].concat();
+        link.write_all(&longer, &control).unwrap();
+        link.flush(&control).unwrap();
+        assert_eq!(room.desktop_failure(), Stop::Confused.reason());
+        assert_eq!(link.receive(&control, PATIENCE), Err(Stop::Disconnected));
+        room.assert_desktop_is_empty();
+
+        let (mut link, control) = room.act_as_checked_phone();
+        link.write_all(&vec![0; extra], &control).unwrap();
+        let _ = link.send(&Message::Keep, &control);
+        assert_eq!(room.desktop_failure(), Stop::Confused.reason());
+        room.assert_desktop_is_empty();
+    }
+}
+
+#[test]
 fn a_desktop_serves_one_phone_at_a_time_until_it_stops_receiving() {
     let mut room = Room::new();
     room.meet();
@@ -480,7 +770,7 @@ fn the_phone_keeps_its_recording_when_the_desktop_vanishes_and_can_send_again() 
     let mut room = Room::new();
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    let beacon = Beacon::open(Ipv4Addr::LOCALHOST, port, "서재 맥".into()).unwrap();
+    let beacon = Beacon::open(Place::loopback(port), port, "서재 맥".into()).unwrap();
     room.phone.sender = Sender::new(Place::loopback(port));
     let searching = AtomicBool::new(true);
     thread::scope(|scope| {

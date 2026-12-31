@@ -212,6 +212,14 @@ impl Sending {
         })
     }
 
+    fn can_cancel(self) -> bool {
+        self.watched.status.with(|status| {
+            status
+                .as_ref()
+                .is_some_and(|status| status.step.can_cancel())
+        })
+    }
+
     fn is_moving(self) -> bool {
         self.watched
             .status
@@ -256,7 +264,7 @@ pub(crate) fn SendPanel(
                 <p class="handoff-title">{sending.title.get()}</p>
                 <SendProgress step=status.step/>
             })}</div>
-            <Show when=move || sending.is_moving()>
+            <Show when=move || sending.can_cancel()>
                 <div class="toolbar">
                     <Show when=move || sending.is_comparing()>
                         <button class="primary" disabled=move || asking.get()
@@ -287,6 +295,10 @@ fn SendProgress(step: SendStep) -> impl IntoView {
         SendStep::Sending { sent, total } => {
             view! { <Progress label="보내는 중" done=sent total/> }.into_any()
         }
+        SendStep::Saving => view! {
+            <p>"데스크톱이 저장하는 중입니다. 이제 취소할 수 없습니다."</p>
+        }
+        .into_any(),
         SendStep::Saved => view! { <p>"데스크톱 보관함에 저장했습니다."</p> }.into_any(),
         SendStep::Declined => view! { <p>"데스크톱에서 받지 않기로 했습니다."</p> }.into_any(),
         SendStep::Cancelled => view! { <p>"보내기를 취소했습니다."</p> }.into_any(),
@@ -383,7 +395,7 @@ pub(crate) fn ReceivePanel(receiving: Receiving, browsing: Signal<bool>) -> impl
                         {visit.map(|visit| view! { <ReceiveProgress visit/> })}
                     }.into_any(),
                 }}</div>
-                <Show when=move || receiving.step_is(|step| !step.is_over())>
+                <Show when=move || receiving.step_is(ReceiveStep::can_cancel)>
                     <div class="toolbar">
                         <Show when=move || receiving.step_is(|step| matches!(step, ReceiveStep::Offered { .. }))>
                             <button class="primary" disabled=move || asking.get()
@@ -430,6 +442,7 @@ fn ReceiveProgress(visit: Visit) -> impl IntoView {
         ReceiveStep::Receiving { received, total } => {
             view! { <Progress label="받는 중" done=received total/> }.into_any()
         }
+        ReceiveStep::Saving => view! { <p>"보관함에 저장하는 중입니다."</p> }.into_any(),
         ReceiveStep::Saved { recording } => {
             view! { <p>{format!("{} · 보관함에 저장했습니다.", recording.name)}</p> }.into_any()
         }

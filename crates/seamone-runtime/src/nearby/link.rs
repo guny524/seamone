@@ -43,7 +43,6 @@ const BINDING_LABEL: &[u8] = b"EXPORTER-seamone-nearby-v1";
 
 pub(super) struct Link<C> {
     tls: StreamOwned<C, TcpStream>,
-    inbox: Vec<u8>,
 }
 
 impl<C, S> Link<C>
@@ -59,7 +58,6 @@ where
             .map_err(|_| Stop::Disconnected)?;
         Ok(Self {
             tls: StreamOwned::new(connection, socket),
-            inbox: Vec::new(),
         })
     }
 
@@ -104,30 +102,33 @@ where
         }
     }
 
-    /// Waits up to one tick for the next message, keeping what has arrived so far, and notices when
-    /// the other device leaves.
+    /// Waits up to one tick for the next message and notices when the other device leaves. A message
+    /// travels in one TLS record and so arrives whole. A tick that ends with only a part of one means
+    /// that the other device sent bytes that belong to no message.
     pub(super) fn poll(&mut self, control: &Control) -> Result<Option<Message>, Stop> {
+        let mut inbox = Vec::new();
         loop {
             control.check()?;
-            let wanted = self.wanted()?;
-            if self.inbox.len() == wanted {
-                let message = serde_json::from_slice(&self.inbox[SIZE_BYTES..])
-                    .map_err(|_| Stop::Confused)?;
-                self.inbox.clear();
-                return Ok(Some(message));
+            let wanted = wanted(&inbox)?;
+            if inbox.len() == wanted {
+                return serde_json::from_slice(&inbox[SIZE_BYTES..])
+                    .map(Some)
+                    .map_err(|_| Stop::Confused);
             }
-            let mut rest = vec![0; wanted - self.inbox.len()];
+            let mut rest = vec![0; wanted - inbox.len()];
             match self.tls.read(&mut rest) {
                 Ok(0) => return Err(Stop::Disconnected),
-                Ok(count) => self.inbox.extend_from_slice(&rest[..count]),
-                Err(error) if is_waiting(&error) => return Ok(None),
+                Ok(count) => inbox.extend_from_slice(&rest[..count]),
+                Err(error) if is_waiting(&error) && inbox.is_empty() => return Ok(None),
+                Err(error) if is_waiting(&error) => return Err(Stop::Confused),
                 Err(_) => return Err(Stop::Disconnected),
             }
         }
     }
 
     /// Waits one tick to make sure that the other device is still there with nothing more to say.
-    /// One that cancelled after its last byte has hung up by now.
+    /// One that cancelled after its last byte has hung up by now, and even one byte too many is an
+    /// error.
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     pub(super) fn stay(&mut self, control: &Control) -> Result<(), Stop> {
         match self.poll(control)? {
@@ -136,32 +137,38 @@ where
         }
     }
 
-    /// The bytes the inbox holds once the message being read is complete.
-    fn wanted(&self) -> Result<usize, Stop> {
-        let Some(size) = self.inbox.first_chunk::<SIZE_BYTES>() else {
-            return Ok(SIZE_BYTES);
-        };
-        match usize::try_from(u32::from_le_bytes(*size)) {
-            Ok(size @ 1..=MAX_MESSAGE_BYTES) => Ok(SIZE_BYTES + size),
-            _ => Err(Stop::Confused),
-        }
-    }
-
-    fn digits(&self, phone: &[u8; 32], desktop: &[u8; 32]) -> Result<String, Stop> {
+    /// What only the two ends of this connection can compute.
+    fn fingerprint(&self, phone: &[u8; 32], desktop: &[u8; 32]) -> Result<[u8; 32], Stop> {
         let binding = self
             .tls
             .conn
             .export_keying_material([0_u8; 32], BINDING_LABEL, None)
             .map_err(|_| Stop::Confused)?;
-        let digest = Sha256::new()
+        Ok(Sha256::new()
             .chain_update(binding)
             .chain_update(phone)
             .chain_update(desktop)
-            .finalize();
-        let mut head = [0; 8];
-        head.copy_from_slice(&digest[..8]);
-        Ok(format!("{:06}", u64::from_be_bytes(head) % 1_000_000))
+            .finalize()
+            .into())
     }
+}
+
+/// The bytes a message takes once it is complete, as far as its beginning tells.
+fn wanted(message: &[u8]) -> Result<usize, Stop> {
+    let Some(size) = message.first_chunk::<SIZE_BYTES>() else {
+        return Ok(SIZE_BYTES);
+    };
+    match usize::try_from(u32::from_le_bytes(*size)) {
+        Ok(size @ 1..=MAX_MESSAGE_BYTES) => Ok(SIZE_BYTES + size),
+        _ => Err(Stop::Confused),
+    }
+}
+
+/// The part of a fingerprint that people compare.
+fn digits(fingerprint: [u8; 32]) -> String {
+    let mut head = [0; 8];
+    head.copy_from_slice(&fingerprint[..8]);
+    format!("{:06}", u64::from_be_bytes(head) % 1_000_000)
 }
 
 /// Calls a desktop and returns the digits this phone shows.
@@ -187,8 +194,8 @@ pub(super) fn call(
         return Err(Stop::Confused);
     };
     link.send(&Message::Reveal { nonce: ours }, control)?;
-    let digits = link.digits(&ours, &theirs)?;
-    Ok((link, digits))
+    let code = digits(link.fingerprint(&ours, &theirs)?);
+    Ok((link, code))
 }
 
 /// Answers a phone's call and returns its name and the digits this desktop shows.
@@ -211,8 +218,8 @@ pub(super) fn answer(
     if commitment != <[u8; 32]>::from(Sha256::digest(theirs)) {
         return Err(Stop::Confused);
     }
-    let digits = link.digits(&theirs, &ours)?;
-    Ok((link, display_name(&sender), digits))
+    let code = digits(link.fingerprint(&theirs, &ours)?);
+    Ok((link, display_name(&sender), code))
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -345,7 +352,10 @@ impl ServerCertVerifier for ComparedByPeople {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
 mod tests {
     use super::*;
     use std::{net::TcpListener, thread};
@@ -381,13 +391,33 @@ mod tests {
                 (phone_side, desktop_side)
             });
             let relayed = call(middle_address, "휴대폰".into(), &control()).unwrap();
-            let _open = relay.join().unwrap();
+            let (phone_side, desktop_side) = relay.join().unwrap();
             let [first, second] = desktop.join().unwrap();
             assert_eq!(first.1, "휴대폰");
             assert_eq!(first.2.len(), 6);
             assert_eq!(first.2, direct.1);
-            assert_ne!(second.2, relayed.1);
+            assert_eq!(phone_side.2, relayed.1);
+            assert_eq!(desktop_side.1, second.2);
+
+            let numbers = ([1; 32], [2; 32]);
+            let seen_by_phone = relayed.0.fingerprint(&numbers.0, &numbers.1).unwrap();
+            let seen_by_desktop = second.0.fingerprint(&numbers.0, &numbers.1).unwrap();
+            assert_eq!(
+                direct.0.fingerprint(&numbers.0, &numbers.1),
+                first.0.fingerprint(&numbers.0, &numbers.1)
+            );
+            assert_ne!(seen_by_phone, seen_by_desktop);
         });
+    }
+
+    #[test]
+    fn the_digits_change_with_the_fingerprint_and_keep_their_leading_zeros() {
+        let mut fingerprint = [0; 32];
+        assert_eq!(digits(fingerprint), "000000");
+        fingerprint[7] = 42;
+        assert_eq!(digits(fingerprint), "000042");
+        fingerprint[0] = 1;
+        assert_eq!(digits(fingerprint), "927978");
     }
 
     #[test]

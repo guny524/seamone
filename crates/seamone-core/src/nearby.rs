@@ -55,7 +55,8 @@ pub fn display_name(raw: &str) -> String {
 }
 
 /// Everything the two devices say to each other, in order. The bundle itself follows an accepting
-/// [`Message::Answer`] as exactly [`Offer::content_length`] raw bytes.
+/// [`Message::Answer`] as exactly [`Offer::content_length`] raw bytes. The phone then says nothing
+/// until the desktop has checked them, so a single byte more is an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Message {
@@ -75,6 +76,12 @@ pub enum Message {
     Answer {
         accepted: bool,
     },
+    /// The desktop has checked the whole bundle and has kept nothing yet.
+    Ready,
+    /// The phone's last word, which it sends only if the person has not cancelled. The desktop keeps
+    /// nothing without it, and neither side can cancel after it.
+    Keep,
+    /// Also answers a bundle that failed the check, in place of [`Message::Ready`].
     Receipt {
         saved: bool,
     },
@@ -147,6 +154,8 @@ pub enum SendStep {
         sent: u64,
         total: u64,
     },
+    /// The phone has told the desktop to keep the recording and can no longer cancel.
+    Saving,
     Saved,
     Declined,
     Cancelled,
@@ -162,6 +171,11 @@ impl SendStep {
             self,
             Self::Saved | Self::Declined | Self::Cancelled | Self::Failed { .. }
         )
+    }
+
+    #[must_use]
+    pub const fn can_cancel(&self) -> bool {
+        !self.is_over() && !matches!(self, Self::Saving)
     }
 }
 
@@ -195,6 +209,8 @@ pub enum ReceiveStep {
         received: u64,
         total: u64,
     },
+    /// The phone has agreed to the end and the desktop can no longer cancel.
+    Saving,
     Saved {
         recording: RecordingInfo,
     },
@@ -212,6 +228,12 @@ impl ReceiveStep {
             self,
             Self::Saved { .. } | Self::Declined | Self::Cancelled | Self::Failed { .. }
         )
+    }
+
+    /// Whether the person can still decline or cancel.
+    #[must_use]
+    pub const fn can_cancel(&self) -> bool {
+        !self.is_over() && !matches!(self, Self::Saving)
     }
 }
 
@@ -312,6 +334,33 @@ mod tests {
         assert_eq!(wire["kind"], "offer");
         assert_eq!(wire["title"], "회의");
         assert_eq!(from_value::<Message>(wire).unwrap(), message);
+    }
+
+    #[test]
+    fn the_last_words_before_saving_have_their_own_kinds() {
+        assert_eq!(to_value(Message::Ready).unwrap(), json!({"kind":"ready"}));
+        assert_eq!(to_value(Message::Keep).unwrap(), json!({"kind":"keep"}));
+    }
+
+    #[test]
+    fn saving_is_neither_over_nor_open_to_cancelling() {
+        assert!(!SendStep::Saving.is_over() && !SendStep::Saving.can_cancel());
+        assert!(!ReceiveStep::Saving.is_over() && !ReceiveStep::Saving.can_cancel());
+        let sent_all = SendStep::Sending { sent: 2, total: 2 };
+        let received_all = ReceiveStep::Receiving {
+            received: 2,
+            total: 2,
+        };
+        assert!(sent_all.can_cancel() && received_all.can_cancel());
+        assert!(!SendStep::Saved.can_cancel() && !ReceiveStep::Cancelled.can_cancel());
+        assert_eq!(
+            to_value(SendStep::Saving).unwrap(),
+            json!({"state":"saving"})
+        );
+        assert_eq!(
+            to_value(ReceiveStep::Saving).unwrap(),
+            json!({"state":"saving"})
+        );
     }
 
     #[test]

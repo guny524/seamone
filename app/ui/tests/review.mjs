@@ -756,6 +756,12 @@ try {
     ]);
     await panel.getByRole('button',{name:'데스크톱 찾기'}).tap();
     await panel.getByRole('button',{name:'서재 맥'}).tap();
+    await step({state:'sending',sent:200,total:200});
+    await expect(panel.getByRole('button',{name:'보내기 취소'})).toBeVisible();
+    await step({state:'saving'});
+    await expect(panel.getByText('이제 취소할 수 없습니다.',{exact:false})).toBeVisible();
+    await expect(panel.getByRole('button',{name:'보내기 취소'})).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'데스크톱 찾기'})).toHaveCount(0);
     await step({state:'failed',reason:'상대 기기와 연결이 끊겼습니다.'});
     await expect(panel.getByText('상대 기기와 연결이 끊겼습니다.')).toBeVisible();
     await expect(page.getByRole('button',{name:/교정|오류 표시|검수/})).toHaveCount(0);
@@ -786,6 +792,10 @@ try {
     await visit('second',{state:'receiving',received:100,total:200});
     await expect(panel.getByRole('progressbar',{name:'받는 중'})).toHaveAttribute('value','50');
     await expect(panel.getByRole('button',{name:'받기 취소'})).toBeVisible();
+    await visit('second',{state:'saving'});
+    await expect(panel.getByText('보관함에 저장하는 중입니다.')).toBeVisible();
+    await expect(panel.getByRole('button',{name:'받기 취소'})).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'거절'})).toHaveCount(0);
     await page.evaluate(() => {
       const state = window.__REVIEW_TEST__;
       const recording = {...state.recordings[0],id:'received',name:'회의 녹음',engine:'전달받은 전사'};

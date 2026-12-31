@@ -19,7 +19,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 /// Where an accepted recording goes.
@@ -45,8 +45,9 @@ impl Shelf {
         Ok(bundle)
     }
 
-    fn keep(&self, bundle: ReceivedBundle, control: &Control) -> Result<RecordingInfo, String> {
-        self.store()?.save_handoff(bundle, || control.is_open())
+    /// Neither side can cancel any more, so only a failure keeps the recording out of the library.
+    fn keep(&self, bundle: ReceivedBundle) -> Result<RecordingInfo, String> {
+        self.store()?.save_handoff(bundle, || true)
     }
 
     fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
@@ -69,7 +70,7 @@ struct Wait {
 /// One wait for phones, from the button that starts it to the one that ends it.
 struct Desk {
     name: String,
-    patience: Duration,
+    place: Place,
     #[cfg(any(test, feature = "test-support"))]
     port: u16,
     open: AtomicBool,
@@ -79,6 +80,8 @@ struct Desk {
 struct Visitor {
     control: Arc<Control>,
     visit: Visit,
+    /// The announced bytes of the offered bundle.
+    total: u64,
 }
 
 impl Desk {
@@ -101,7 +104,20 @@ impl Desk {
                 sender,
                 step: ReceiveStep::Comparing { code },
             },
+            total: 0,
         });
+    }
+
+    fn present(&self, code: String, offer: &Offer, total: u64) {
+        if let Some(visitor) = self.visitor().as_mut() {
+            visitor.total = total;
+            visitor.visit.step = ReceiveStep::Offered {
+                code,
+                title: offer.title.clone(),
+                samples: offer.audio.samples,
+                lines: offer.lines,
+            };
+        }
     }
 
     fn show(&self, step: ReceiveStep) {
@@ -110,27 +126,59 @@ impl Desk {
         }
     }
 
+    /// Only the first answer counts. An accepted offer becomes a transfer before the lock is
+    /// released, so that declining it afterwards means cancelling that transfer.
     fn answer(&self, session: &str, accepted: bool) -> Result<(), String> {
-        let visitor = self.visitor();
-        let visitor = visitor
-            .as_ref()
+        const TOO_LATE: &str = "이미 받기로 했거나 끝난 전송입니다.";
+        let mut visitor = self.visitor();
+        let Visitor {
+            control,
+            visit,
+            total,
+        } = visitor
+            .as_mut()
             .filter(|visitor| visitor.visit.session == session)
             .ok_or("이미 다른 전송으로 바뀌었습니다.")?;
-        match (&visitor.visit.step, accepted) {
-            (ReceiveStep::Offered { .. }, _) | (ReceiveStep::Comparing { .. }, false) => {
-                visitor.control.decide(accepted);
+        match (&visit.step, accepted) {
+            (ReceiveStep::Offered { .. }, true) => {
+                if !control.decide(true) {
+                    return Err("이미 거절한 전송입니다.".into());
+                }
+                visit.step = ReceiveStep::Receiving {
+                    received: 0,
+                    total: *total,
+                };
+                Ok(())
             }
-            (ReceiveStep::Receiving { .. }, false) => visitor.control.cancel(),
             (ReceiveStep::Comparing { .. }, true) => {
-                return Err("휴대폰에서 번호를 확인한 뒤에 받을 수 있습니다.".into());
+                Err("휴대폰에서 번호를 확인한 뒤에 받을 수 있습니다.".into())
             }
-            _ => return Err("이미 받기로 했거나 끝난 전송입니다.".into()),
+            (ReceiveStep::Offered { .. } | ReceiveStep::Comparing { .. }, false)
+                if control.decide(false) =>
+            {
+                Ok(())
+            }
+            (ReceiveStep::Receiving { .. }, false) if control.cancel() => Ok(()),
+            (ReceiveStep::Saving, false) => Err("이미 저장하기 시작해 취소할 수 없습니다.".into()),
+            _ => Err(TOO_LATE.into()),
+        }
+    }
+
+    /// Gives up the right to cancel, unless the person has used it.
+    fn commit(&self, control: &Control) -> Result<(), Stop> {
+        let mut visitor = self.visitor();
+        if !control.commit() {
+            return Err(Stop::Cancelled);
+        }
+        if let Some(visitor) = visitor.as_mut() {
+            visitor.visit.step = ReceiveStep::Saving;
         }
         Ok(())
     }
 
-    /// Answers searches and callers in turns. A caller that comes during another visit is hung up
-    /// on, which its phone reports as a busy desktop.
+    /// Answers searches and callers in turns. A caller from another network is hung up on before it
+    /// can say anything. So is one that comes during another visit, which its phone reports as a
+    /// busy desktop.
     fn attend(
         self: &Arc<Self>,
         listener: &TcpListener,
@@ -141,16 +189,16 @@ impl Desk {
         let mut current: Option<(Arc<Control>, JoinHandle<()>)> = None;
         while self.open.load(Ordering::SeqCst) {
             beacon.answer_one();
-            let Ok((socket, _)) = listener.accept() else {
+            let Ok((socket, caller)) = listener.accept() else {
                 continue;
             };
-            if current
+            let is_busy = current
                 .as_ref()
-                .is_some_and(|(_, visit)| !visit.is_finished())
-            {
+                .is_some_and(|(_, visit)| !visit.is_finished());
+            if is_busy || !self.place.reaches(caller.ip()) {
                 continue;
             }
-            let control = Arc::new(Control::new(self.patience));
+            let control = Arc::new(Control::new(self.place.patience));
             let desk = Arc::clone(self);
             let (config, library, visiting) =
                 (Arc::clone(config), library.clone(), control.clone());
@@ -211,12 +259,7 @@ impl Desk {
             }
         };
         let total = offer.layout().map_err(|_| Stop::Confused)?.content_length();
-        self.show(ReceiveStep::Offered {
-            code,
-            title: offer.title.clone(),
-            samples: offer.audio.samples,
-            lines: offer.lines,
-        });
+        self.present(code, &offer, total);
 
         let deadline = Instant::now() + PERSON;
         let accepted = loop {
@@ -233,7 +276,6 @@ impl Desk {
         }
 
         let _foreground = library.foreground.enter();
-        self.show(ReceiveStep::Receiving { received: 0, total });
         link.send(&Message::Answer { accepted }, control)?;
         let mut bundle = Incoming {
             link: &mut link,
@@ -246,7 +288,17 @@ impl Desk {
         let unpacked = library.unpack(&offer, &mut bundle, control);
         bundle.finish()?;
         link.stay(control)?;
-        let kept = unpacked.and_then(|bundle| library.keep(bundle, control));
+        let kept = match unpacked {
+            Ok(bundle) => {
+                link.send(&Message::Ready, control)?;
+                if link.receive(control, control.patience)? != Message::Keep {
+                    return Err(Stop::Confused);
+                }
+                self.commit(control)?;
+                library.keep(bundle)
+            }
+            Err(reason) => Err(reason),
+        };
         let receipt = Message::Receipt {
             saved: kept.is_ok(),
         };
@@ -337,11 +389,11 @@ impl Receiver {
         listener.set_nonblocking(true).map_err(occupied)?;
         let port = listener.local_addr().map_err(occupied)?.port();
         let name = device_name();
-        let beacon = Beacon::open(self.place.address, port, name.clone()).map_err(occupied)?;
+        let beacon = Beacon::open(self.place, port, name.clone()).map_err(occupied)?;
         let config = link::server_config()?;
         let desk = Arc::new(Desk {
             name,
-            patience: self.place.patience,
+            place: self.place,
             #[cfg(any(test, feature = "test-support"))]
             port,
             open: AtomicBool::new(true),
@@ -369,7 +421,8 @@ impl Receiver {
             .answer(session, accepted)
     }
 
-    /// Stops waiting, cancels a transfer in progress and frees the port before returning.
+    /// Stops waiting, cancels a transfer in progress and frees the port before returning. A
+    /// recording that is already being saved is saved first.
     pub(crate) fn stop(&self) {
         let Some(Wait { desk, thread }) = self.wait().take() else {
             return;

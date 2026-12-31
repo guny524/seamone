@@ -1,8 +1,9 @@
 //! One question sent to every door on the network, and the answers that come back.
 
-use seamone_core::nearby::{Datagram, Desktop, GROUP, display_name};
+use super::network::{self, Network};
+use seamone_core::nearby::{Datagram, Desktop, display_name};
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
     time::{Duration, Instant},
 };
 
@@ -10,28 +11,16 @@ const ROUNDS: u32 = 2;
 const ROUND: Duration = Duration::from_millis(750);
 const MAX_DESKTOPS: usize = 32;
 pub(super) const MAX_DATAGRAM_BYTES: usize = 512;
-const NO_NETWORK: &str = "연결된 네트워크가 없습니다. Wi-Fi나 유선 네트워크를 확인하세요.";
 
 pub(super) struct Found {
     pub(super) desktop: Desktop,
     pub(super) address: SocketAddr,
 }
 
-/// The address the system would use to reach the group. Choosing a route sends nothing.
-pub(super) fn own_address(port: u16) -> Result<Ipv4Addr, String> {
-    let route = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|_| NO_NETWORK)?;
-    route
-        .connect((Ipv4Addr::from(GROUP), port))
-        .map_err(|_| NO_NETWORK)?;
-    match route.local_addr().map_err(|_| NO_NETWORK)?.ip() {
-        IpAddr::V4(address) if !address.is_unspecified() => Ok(address),
-        _ => Err(NO_NETWORK.into()),
-    }
-}
-
 /// Asks every door twice, because Wi-Fi may drop a datagram, and lists each desktop once.
-/// A time to live of one keeps the question from crossing a router.
-pub(super) fn find(doors: &[SocketAddr]) -> Result<Vec<Found>, String> {
+/// A time to live of one keeps the question from crossing a router, and an answer from outside
+/// these networks is ignored.
+pub(super) fn find(doors: &[SocketAddr], networks: &[Network]) -> Result<Vec<Found>, String> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|error| error.to_string())?;
     socket.set_ttl(1).map_err(|error| error.to_string())?;
     let question = uuid::Uuid::new_v4().to_string();
@@ -46,7 +35,7 @@ pub(super) fn find(doors: &[SocketAddr]) -> Result<Vec<Found>, String> {
             .iter()
             .filter(|door| socket.send_to(&find, door).is_ok())
             .count();
-        listen(&socket, &question, &mut found)?;
+        listen(&socket, &question, networks, &mut found)?;
     }
     if delivered == 0 {
         return Err(
@@ -57,7 +46,12 @@ pub(super) fn find(doors: &[SocketAddr]) -> Result<Vec<Found>, String> {
     Ok(found)
 }
 
-fn listen(socket: &UdpSocket, question: &str, found: &mut Vec<Found>) -> Result<(), String> {
+fn listen(
+    socket: &UdpSocket,
+    question: &str,
+    networks: &[Network],
+    found: &mut Vec<Found>,
+) -> Result<(), String> {
     let deadline = Instant::now() + ROUND;
     let mut buffer = [0; MAX_DATAGRAM_BYTES];
     loop {
@@ -81,6 +75,7 @@ fn listen(socket: &UdpSocket, question: &str, found: &mut Vec<Found>) -> Result<
         };
         let address = SocketAddr::new(from.ip(), port);
         if answered == question
+            && network::contain(networks, from.ip())
             && found.len() < MAX_DESKTOPS
             && found.iter().all(|known| known.address != address)
         {
@@ -99,6 +94,8 @@ fn listen(socket: &UdpSocket, question: &str, found: &mut Vec<Found>) -> Result<
 mod tests {
     use super::*;
     use std::thread;
+
+    const HERE: Network = Network::new(Ipv4Addr::LOCALHOST, 8);
 
     #[test]
     fn a_search_lists_each_desktop_once_and_ignores_answers_to_another_question() {
@@ -129,7 +126,7 @@ mod tests {
                     }
                 }
             });
-            let found = find(&[door]).unwrap();
+            let found = find(&[door], &[HERE]).unwrap();
             let desktops: Vec<_> = found.into_iter().map(|found| found.desktop).collect();
             assert_eq!(
                 desktops,
@@ -143,7 +140,7 @@ mod tests {
 
     #[test]
     fn a_search_without_any_reachable_door_explains_what_to_check() {
-        let error = find(&[]).err().unwrap();
+        let error = find(&[], &[HERE]).err().unwrap();
         assert!(error.contains("로컬 네트워크 권한"), "{error}");
     }
 }
