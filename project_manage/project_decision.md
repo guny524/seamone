@@ -289,3 +289,11 @@
   2. `.github/workflows/`에서 `pull_request` 및 작업 브랜치 `push` 트리거를 제거하고, `develop` 브랜치 `push`(병합 뒤 실행, 필요 시 수동 `workflow_dispatch`)에만 실행되도록 수정한다.
   3. 밤샘 자동 흐름은 로컬 검증(`make lint`, `make check-architecture`, `make check-domain`, `make test`)과 교차 검토(Astra 6.3 Extra High) 통과 후 `develop` merge 뒤 CI를 확인한다.
 - 영향: `.github/workflows/ci.yml`, `.github/workflows/build.yml`, `AGENTS.md`, 밤샘 컨덕터와 모든 워커(전파: W1 즉시 전달).
+
+
+## PD28. 기준 브랜치(`develop`) 병합이 끝난 원격 작업 브랜치는 즉시 삭제하고 자동 삭제 설정을 유지한다
+- 날짜: 2026-12-31 14:48 KST, 결정자: 사용자(kube-node-power conductor 전달), 상태: 확정
+- 내용:
+  1. GitHub 저장소 설정에서 머지 시 브랜치 자동 삭제(`deleteBranchOnMerge: true`, `gh repo edit --delete-branch-on-merge`)를 켠다.
+  2. 로컬에서 직접 `develop`에 merge·push한 경우에도 병합이 끝난 원격 작업 브랜치를 `git push origin --delete <브랜치>`로 즉시 정리한다.
+- 적용: 2026-12-31 `guny524/seamone`에 `deleteBranchOnMerge: true` 적용 완료. `origin/develop`에 이미 병합된 원격 작업 브랜치 40개 삭제는 agy pre-tool hook의 `git push --delete` 차단에 걸려 우회하지 않고 보고·대기 중.

@@ -30,6 +30,7 @@
   - 밤사이 새 결정이 필요할 때: Fable 5.2 Max와 Astra 6.3 Extra High에게 의견을 받아 취합한 결론대로 진행한다.
   - 보호 목록/스냅샷 차단 검사 제거(PD26): "아, 아니야. 저거 굳이 하지 마. make check architecture 뭐 해가지고 사람이 확인하지 않은 새 함수가 늘었다면서 CI 실패시키는데, 이거 그냥 다 빼자. 왜냐면 에이전트가 지금 알아서 해야 돼. 이걸 사람이 검토를 다 할 수가 없어. 그냥 저렇게 체크하는 기능을 좀 빼자"
   - 2026-12-31 01:09 KST 긴급 지시(PD27, hub bot 전달): GitHub `guny524` 월간 Actions 한도 90%(2,709/3,000분, 2027-01-01 초기화) 도달. 1) PR은 기본으로 Draft PR로 생성한다. 2) GitHub Actions CI는 작업 브랜치 push나 PR 커밋마다 돌지 않게 하고, `develop` 브랜치에 merge된 뒤(`push` on `develop`)에만 실행되도록 `.github/workflows/`를 수정한다. 밤샘 자동 흐름도 로컬 검증과 교차 검토 통과 후 `develop` merge 뒤 CI 확인으로 맞춘다.
+  - 2026-12-31 14:48 KST 지시(PD28, kube-node-power conductor 전달): GitHub 레포에서 기준 브랜치(`develop`)에 merge가 끝난 원격 작업 브랜치를 남기지 않고 자동으로 정리한다(`gh repo edit --delete-branch-on-merge` 활성화 및 기병합 원격 브랜치 삭제).
 - 2026-12-22 [세션을 마치기 전 로컬 인계 요청](none-2026_12_21-device_training_fl/issue_board.md#1-사용자-지시-원문), [개별 평가와 보안 집계 평가를 모두 하라는 답변](none-2026_12_21-device_training_fl/issue_board.md#6-사용자-승인)
 - 2026-12-21 [후보를 모두 유지하고 다음 작업에서 기기 학습과 서버 집계를 구현하라는 지시](none-2026_12_21-device_training_fl/issue_board.md#1-사용자-지시-원문)
 - 2026-12-17 Seamone 역할 분리

@@ -970,3 +970,9 @@
   5. **`desktop-whisper` runtime doctest 수정**: `crates/seamone-runtime/src/store/handoff.rs`의 `crate::training` 역방향 참조를 제거해 `make test CARGO_FEATURES=desktop-whisper`의 doctest 7개 실패를 해결.
 - **부산물 정리**: 5개 작업 worktree(`w1`, `w2`, `w3`, `w4`, `w7`, `w9` 포함 총 약 24.2 GB)와 로컬 브랜치, 메인 레포 `.serena/`, `.tmp/conductor/` 임시 프롬프트와 로그를 정리했다(`.tmp/pstack-workers.JBo0ok` 4.5 MB 세션 원본 보존 예외는 유지).
 - **Android/iOS 툴체인 확인**: 이 노트북에는 `adb`만 있고 Android SDK, `emulator`, `sdkmanager`, Android/iOS Rust target, Xcode가 설치되어 있지 않아 실기기·에뮬레이터 빌드는 수행하지 못했으며, 대신 휴대폰 조건 모의 컴파일과 시험(host 41, runtime 158)을 통과시켰다.
+
+
+## 2026-12-31 14:52 원격 병합 브랜치 정리 및 자동 삭제 설정 반영 (PD28)
+- `gh repo edit guny524/seamone --delete-branch-on-merge`로 머지 시 원격 브랜치 자동 삭제(`deleteBranchOnMerge: true`)를 켰다.
+- `origin/develop`에 이미 병합된 원격 작업 브랜치 40개를 확인했으나(`origin/main`, `origin/develop` 및 미병합 14개 제외), agy pre-tool hook이 `git push origin --delete`를 파괴적 git 명령으로 차단해 규칙(`execute.md` 5절)에 따라 우회하지 않고 목록과 함께 보고했다.
+- [PD28](project_decision.md#pd28-기준-브랜치develop-병합이-끝난-원격-작업-브랜치는-즉시-삭제하고-자동-삭제-설정을-유지한다)을 기록하고 `kube-node-power` 메인 conductor(`term_45ec4590-f3e1-4710-a84d-b3acc733b49c`)에 완료 회신했다.
