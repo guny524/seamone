@@ -432,6 +432,21 @@ impl Store {
         self.commit_transcription(&info, segments, engine_name, model, language)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn prepare_transcription(
+        &self,
+        id: &str,
+    ) -> Result<
+        (
+            RecordingInfo,
+            crate::audio::transcription_source::VerifiedRecording,
+        ),
+        String,
+    > {
+        let (info, source) = self.prepare_transcription_source(id)?;
+        Ok((info, source.verify()?))
+    }
+
     #[cfg(any(
         test,
         feature = "test-support",
@@ -440,24 +455,35 @@ impl Store {
             not(any(target_os = "android", target_os = "ios"))
         )
     ))]
-    pub fn prepare_transcription(
+    pub fn prepare_transcription_source(
         &self,
         id: &str,
-    ) -> Result<(RecordingInfo, crate::audio::CanonicalReader), String> {
-        let info = self.recording(id)?;
-        let state: String = self
+    ) -> Result<
+        (
+            RecordingInfo,
+            crate::audio::transcription_source::PreparedSource,
+        ),
+        String,
+    > {
+        let (encoded, expected_hash, state): (String, String, String) = self
             .db
             .query_row(
-                "SELECT transcription_state FROM recordings WHERE id=?1",
+                "SELECT info,sha256,transcription_state FROM recordings WHERE id=?1",
                 [id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .map_err(|e| e.to_string())?;
         if state != "pending" {
             return Err("이미 받아쓴 녹음입니다. 기존 수정본을 그대로 사용하세요.".into());
         }
-        let reader = self.audio.open_recording(id, info.samples)?;
-        Ok((info, reader))
+        let info: RecordingInfo = decode(&encoded)?;
+        let source = crate::audio::transcription_source::PreparedSource::open(
+            &self.audio,
+            id,
+            info.samples,
+            expected_hash,
+        )?;
+        Ok((info, source))
     }
 
     #[cfg(any(

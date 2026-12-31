@@ -167,8 +167,18 @@ pub type CanonicalReader = WavReader<std::io::BufReader<File>>;
         not(any(target_os = "android", target_os = "ios"))
     )
 ))]
+pub(crate) mod transcription_source;
+
+#[cfg(any(
+    test,
+    feature = "test-support",
+    all(
+        feature = "desktop-whisper",
+        not(any(target_os = "android", target_os = "ios"))
+    )
+))]
 pub(super) mod transcription {
-    use super::CanonicalReader;
+    use super::transcription_source::VerifiedRecording;
     use seamone_asr::{MAX_WINDOW_SAMPLES, TranscribeError, Transcriber};
     use seamone_core::{
         TranscriptSegment,
@@ -197,7 +207,7 @@ pub(super) mod transcription {
     }
 
     pub(crate) fn transcribe(
-        mut reader: CanonicalReader,
+        mut reader: VerifiedRecording,
         engine: &mut dyn Transcriber,
         choice: &LanguageChoice,
         mut completed: impl FnMut(&str),
@@ -237,7 +247,7 @@ pub(super) mod transcription {
     }
 
     pub(crate) fn read(
-        reader: &mut CanonicalReader,
+        reader: &mut VerifiedRecording,
         range: Range<usize>,
     ) -> Result<Vec<f32>, TranscribeError> {
         if range.is_empty()

@@ -14,6 +14,68 @@ fn request(segment: &seamone_core::review::Segment, action: Action) -> Request {
 }
 
 #[test]
+fn changed_recording_source_does_not_reach_the_service_transcriber() {
+    use crate::inference::with_engine;
+    use seamone_asr::{TranscribeError, Transcriber};
+    use seamone_core::{
+        TranscriptSegment,
+        speech::{Language, LanguageChoice},
+    };
+    use std::{
+        fs::OpenOptions,
+        io::{Seek, SeekFrom, Write},
+    };
+
+    struct Counter(usize);
+    impl Transcriber for Counter {
+        fn transcribe(
+            &mut self,
+            _: &[f32],
+            _: Option<&str>,
+        ) -> Result<Vec<TranscriptSegment>, TranscribeError> {
+            self.0 += 1;
+            Ok(vec![TranscriptSegment::new(0, 50, "test")])
+        }
+    }
+
+    let fixture = Fixture::new();
+    let service = LibraryService::new(fixture.store());
+    let info = service.store().unwrap().import(&fixture.source).unwrap();
+    let path = service
+        .store()
+        .unwrap()
+        .audio
+        .existing_path(&info.id)
+        .unwrap();
+    let mut file = OpenOptions::new().write(true).open(path).unwrap();
+    file.seek(SeekFrom::Start(44)).unwrap();
+    file.write_all(&123_i16.to_le_bytes()).unwrap();
+    let choice = LanguageChoice::Fixed(Language::parse("ko").unwrap());
+    let mut engine = Counter(0);
+    let error =
+        with_engine(&service, &info.id, &choice, &mut engine, "test", "fixture").unwrap_err();
+    assert!(error.contains("원본과 다릅니다"), "{error}");
+    assert_eq!(engine.0, 0);
+    assert_eq!(
+        service.transcription_progress(&info.id, None),
+        Vec::<String>::new()
+    );
+    assert_eq!(service.store().unwrap().segments(&info.id).unwrap(), []);
+    assert_eq!(service.store().unwrap().recording(&info.id).unwrap(), info);
+
+    file.seek(SeekFrom::Start(44)).unwrap();
+    file.write_all(&0_i16.to_le_bytes()).unwrap();
+    drop(file);
+    assert_eq!(
+        with_engine(&service, &info.id, &choice, &mut engine, "test", "retry")
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(engine.0, 1);
+}
+
+#[test]
 fn transcription_progress_only_publishes_finished_lines_during_the_current_run() {
     use crate::inference::with_engine;
     use seamone_asr::{
