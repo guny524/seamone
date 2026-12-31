@@ -198,7 +198,7 @@ def run_probe(
         traceback.print_exc()
     finally:
         model = batch = base = None
-        release_memory()
+        release_memory(device)
     return result
 
 

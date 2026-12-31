@@ -77,7 +77,7 @@ def places(monkeypatch, tmp_path):
     use_temporary_places(monkeypatch, tmp_path)
     serve_synthetic_corpus(monkeypatch)
     monkeypatch.setattr(fl_sim, "Student", FakeStudent)
-    monkeypatch.setattr(fl_sim, "release_memory", lambda: None)
+    monkeypatch.setattr(fl_sim, "release_memory", lambda device: None)
 
 
 def label(monkeypatch, model: str, text: str) -> None:
@@ -365,7 +365,7 @@ def test_a_small_whisper_learns_merges_and_transcribes_on_cpu(prepared, monkeypa
     save_tiny_whisper(tmp_path / "tiny")
     monkeypatch.setattr(fl_train, "resolve_model_path", lambda spec: str(tmp_path / "tiny"))
     monkeypatch.setattr(fl_train, "WHISPER_MAX_NEW_TOKENS", 4)
-    monkeypatch.setattr(fl_train, "release_memory", lambda: None)
+    monkeypatch.setattr(fl_train, "release_memory", lambda device: None)
     monkeypatch.setattr(fl_sim, "STUDENT_DEVICE", "cpu")
     monkeypatch.setattr(fl_sim, "STUDENT_DTYPE", "float32")
     students = []

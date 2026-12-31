@@ -128,7 +128,7 @@ class Student:
             torch.mps.synchronize()
         elapsed = time.perf_counter() - started
         del optimizer
-        release_memory()
+        release_memory(self.device)
         return sum(losses) / len(losses), elapsed
 
     @torch.inference_mode()
