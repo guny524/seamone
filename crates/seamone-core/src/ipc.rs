@@ -3,6 +3,7 @@
 use crate::{
     AppInfo,
     error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage},
+    nearby::{Desktop, ReceiveStatus, SendStatus},
     playback::{Action, PreviewSpeed, Status},
     review::{
         LibraryPage, PlaybackReply, RecordingInfo, Request, SampleRange, Segment, SegmentPage,
@@ -122,6 +123,26 @@ pub struct SaveErrorMarksArgs {
     pub batch: ErrorMarkBatch,
 }
 
+/// The recording revision the phone shows and the desktop it goes to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartHandoffArgs {
+    pub desktop_id: String,
+    pub recording_id: String,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandoffArgs {
+    pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerHandoffArgs {
+    pub session: String,
+    pub accept: bool,
+}
+
 mod private {
     pub trait Sealed {}
 }
@@ -171,10 +192,10 @@ macro_rules! with_ipc_commands {
         $consumer! {
             shared {
                 GetAppInfo => get_app_info: EmptyArgs, AppInfo;
+                CanEditReview => can_edit_review: EmptyArgs, bool;
                 GetLibrary => get_library: EmptyArgs, LibraryPage;
                 GetSegments => get_segments: RecordingPageArgs, SegmentPage;
                 GetCleanupLabel => get_cleanup_label: RecordingArgs, $crate::dictation::CleanupLabel;
-                SaveCleanup => save_cleanup: $crate::dictation::SaveCleanup, $crate::dictation::CleanupLabel;
                 ImportAudio => import_audio: EmptyArgs, Option<RecordingInfo>;
                 GetCaptureStatus => get_capture_status: EmptyArgs, $crate::capture::Status;
                 TranscribeRecording => transcribe_recording: RecordingArgs, Vec<Segment>;
@@ -182,8 +203,6 @@ macro_rules! with_ipc_commands {
                 GetModelDownload => get_model_download: EmptyArgs, $crate::model::Download;
                 ControlModelDownload => control_model_download: $crate::model::ControlArgs, $crate::model::Download;
                 GetErrorMarks => get_error_marks: RecordingPageArgs, ErrorMarkPage;
-                SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
-                SaveErrorMarks => save_error_marks: SaveErrorMarksArgs, ();
                 DismissInfo => dismiss_info: EmptyArgs, ();
                 GetLanguage => get_language: EmptyArgs, Option<$crate::speech::LanguageChoice>;
                 SetLanguage => set_language: SetLanguageArgs, ();
@@ -193,17 +212,29 @@ macro_rules! with_ipc_commands {
                 CopySavedText => copy_saved_text: RecordingArgs, ();
                 CopyDictationText => copy_dictation_text: CopyDictationTextArgs, ();
                 SaveTextFile => save_text_file: RecordingArgs, bool;
-                SaveReview => save_review: SaveReview, Segment;
                 GetPlayback => get_playback: SegmentPlaybackArgs, PlaybackReply;
                 GetRecordingPlayback => get_recording_playback: RecordingPlaybackArgs, String;
                 ControlPlayback => control_playback: ControlPlaybackArgs, Status;
                 GetPlaybackStatus => get_playback_status: EmptyArgs, Status;
                 PlayRecording => play_recording: PreviewArgs, Status;
+                FindDesktops => find_desktops: EmptyArgs, Vec<Desktop>;
+                StartHandoff => start_handoff: StartHandoffArgs, SendStatus;
+                ConfirmHandoff => confirm_handoff: HandoffArgs, ();
+                CancelHandoff => cancel_handoff: HandoffArgs, ();
+                GetHandoffStatus => get_handoff_status: EmptyArgs, Option<SendStatus>;
             }
             desktop_capture {
+                SaveCleanup => save_cleanup: $crate::dictation::SaveCleanup, $crate::dictation::CleanupLabel;
+                SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
+                SaveErrorMarks => save_error_marks: SaveErrorMarksArgs, ();
+                SaveReview => save_review: SaveReview, Segment;
                 StartRecording => start_recording: EmptyArgs, $crate::capture::Status;
                 PauseRecording => pause_recording: PauseRecordingArgs, $crate::capture::Status;
                 FinishRecording => finish_recording: FinishRecordingArgs, Option<RecordingInfo>;
+                StartReceiving => start_receiving: EmptyArgs, ReceiveStatus;
+                StopReceiving => stop_receiving: EmptyArgs, Option<ReceiveStatus>;
+                GetReceiveStatus => get_receive_status: EmptyArgs, Option<ReceiveStatus>;
+                AnswerHandoff => answer_handoff: AnswerHandoffArgs, ();
                 GetDictation => get_dictation: EmptyArgs, $crate::dictation::Response;
                 GetDictationOptions => get_dictation_options: EmptyArgs, $crate::dictation::Options;
                 SetDictationOptions => set_dictation_options: $crate::dictation::Options, ();
@@ -252,9 +283,10 @@ with_ipc_commands!(define_commands);
 #[cfg(test)]
 mod tests {
     use super::{
-        ControlPlaybackArgs, EmptyArgs, FinishRecordingArgs, RecordingArgs, RecordingPageArgs,
-        RecordingPlaybackArgs, SaveErrorMarkArgs, SaveErrorMarksArgs, SaveReview,
-        SegmentPlaybackArgs, TypedCommand, command,
+        AnswerHandoffArgs, ControlPlaybackArgs, EmptyArgs, FinishRecordingArgs, HandoffArgs,
+        RecordingArgs, RecordingPageArgs, RecordingPlaybackArgs, SaveErrorMarkArgs,
+        SaveErrorMarksArgs, SaveReview, SegmentPlaybackArgs, StartHandoffArgs, TypedCommand,
+        command,
     };
     use crate::{
         error_marks::{ErrorMark, ErrorMarkBatch, SpeakerLine, SpeakerRanges},
@@ -373,6 +405,31 @@ mod tests {
         assert_arguments::<command::ExportText>(recording.clone(), recording_json.clone());
         assert_arguments::<command::CopySavedText>(recording.clone(), recording_json.clone());
         assert_arguments::<command::SaveTextFile>(recording, recording_json);
+    }
+
+    #[test]
+    fn handoff_contracts_name_the_desktop_recording_and_session() {
+        assert_arguments::<command::FindDesktops>(EmptyArgs {}, json!({}));
+        assert_arguments::<command::StartHandoff>(
+            StartHandoffArgs {
+                desktop_id: "192.168.0.2:47823".into(),
+                recording_id: "recording".into(),
+                revision: 3,
+            },
+            json!({"desktopId":"192.168.0.2:47823","recordingId":"recording","revision":3}),
+        );
+        let session = HandoffArgs {
+            session: "transfer".into(),
+        };
+        assert_arguments::<command::ConfirmHandoff>(session.clone(), json!({"session":"transfer"}));
+        assert_arguments::<command::CancelHandoff>(session, json!({"session":"transfer"}));
+        assert_arguments::<command::AnswerHandoff>(
+            AnswerHandoffArgs {
+                session: "transfer".into(),
+                accept: false,
+            },
+            json!({"session":"transfer","accept":false}),
+        );
     }
 
     #[test]

@@ -69,6 +69,7 @@ impl AudioLibrary {
         File::open(source).map_err(|e| format!("선택한 음성 파일을 열지 못했습니다. {e}"))
     }
 
+    /// Puts the audio in the library and returns its SHA-256.
     pub fn publish(
         &self,
         id: &str,
@@ -81,6 +82,7 @@ impl AudioLibrary {
         })
     }
 
+    /// The recording's own path only ever holds a complete file, and a file already there stays.
     fn write_recording(
         &self,
         id: &str,
@@ -88,21 +90,33 @@ impl AudioLibrary {
         write: impl FnOnce(&mut File) -> std::io::Result<()>,
     ) -> Result<String, String> {
         let path = self.path(id)?;
-        let mut file = File::options()
-            .write(true)
-            .create_new(true)
-            .open(&path)
+        let mut staged = tempfile::Builder::new()
+            .suffix(".wav")
+            .tempfile_in(&self.root)
             .map_err(|e| e.to_string())?;
-        let result = (|| {
-            write(&mut file).map_err(|e| e.to_string())?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            digest_while_active(&path, active)
-        })();
-        drop(file);
-        if result.is_err() {
-            let _ = fs::remove_file(&path);
+        write(staged.as_file_mut()).map_err(|e| e.to_string())?;
+        staged.as_file().sync_all().map_err(|e| e.to_string())?;
+        let sha256 = digest_while_active(staged.path(), active)?;
+        staged
+            .persist_noclobber(&path)
+            .map_err(|e| e.error.to_string())?;
+        Ok(sha256)
+    }
+
+    /// Takes over a file that an earlier save left without a recording, if it holds this audio.
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    ))]
+    pub fn adopt(&self, id: &str, audio: &mut StagedAudio) -> Result<String, String> {
+        let sha256 = audio.sha256()?;
+        if !self.matches(id, &sha256) {
+            return Err("이전 전송의 음성 파일이 현재 묶음과 다릅니다.".into());
         }
-        result
+        Ok(sha256)
     }
 
     pub fn matches(&self, id: &str, expected: &str) -> bool {
@@ -258,6 +272,20 @@ pub struct StagedAudio {
     pub samples: u64,
 }
 
+impl StagedAudio {
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    ))]
+    pub fn sha256(&mut self) -> Result<String, String> {
+        self.file.rewind().map_err(|e| e.to_string())?;
+        digest_reader(&mut self.file, &|| true)
+    }
+}
+
 pub struct AudioWriter {
     file: File,
     wav: WavWriter<BufWriter<File>>,
@@ -325,7 +353,10 @@ pub fn digest(path: &Path) -> Result<String, String> {
 }
 
 fn digest_while_active(path: &Path, active: &dyn Fn() -> bool) -> Result<String, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
+    digest_reader(File::open(path).map_err(|e| e.to_string())?, active)
+}
+
+fn digest_reader(file: impl Read, active: &dyn Fn() -> bool) -> Result<String, String> {
     let mut hasher = Sha256::new();
     copy_while_active(file, &mut hasher, active).map_err(|e| e.to_string())?;
     Ok(format!("{:x}", hasher.finalize()))

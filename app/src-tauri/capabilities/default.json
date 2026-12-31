@@ -7,10 +7,10 @@
   ],
   "permissions": [
     "allow-get-app-info",
+    "allow-can-edit-review",
     "allow-get-library",
     "allow-get-segments",
     "allow-get-cleanup-label",
-    "allow-save-cleanup",
     "allow-copy-dictation-text",
     "allow-import-audio",
     "allow-get-capture-status",
@@ -21,12 +21,9 @@
     "allow-get-playback",
     "allow-get-recording-playback",
     "allow-get-error-marks",
-    "allow-save-error-mark",
-    "allow-save-error-marks",
     "allow-control-playback",
     "allow-get-playback-status",
     "allow-play-recording",
-    "allow-save-review",
     "allow-dismiss-info",
     "allow-get-language",
     "allow-set-language",
@@ -34,6 +31,11 @@
     "allow-set-setup",
     "allow-export-text",
     "allow-save-text-file",
-    "allow-copy-saved-text"
+    "allow-copy-saved-text",
+    "allow-find-desktops",
+    "allow-start-handoff",
+    "allow-confirm-handoff",
+    "allow-cancel-handoff",
+    "allow-get-handoff-status"
   ]
 }

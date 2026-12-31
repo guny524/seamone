@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod capture;
+mod handoff;
 mod language;
 mod library;
 mod model;

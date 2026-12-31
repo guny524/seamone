@@ -29,6 +29,8 @@ use seamone_core::speech::{Language, LanguageChoice};
 use std::{fs, path::Path, time::Duration};
 use uuid::Uuid;
 
+/// The engine label of a recording that is still waiting for its first transcript.
+const NOT_TRANSCRIBED: &str = "아직 받아쓰지 않음";
 const UNSUPPORTED: &str =
     "whisper-small/output-paired-v1: 확인한 음성과 전사 전체를 처리할 수 없습니다.";
 
@@ -227,7 +229,7 @@ impl Store {
             name,
             samples: audio.samples,
             revision: 1,
-            engine: "아직 받아쓰지 않음".into(),
+            engine: NOT_TRANSCRIBED.into(),
             model: String::new(),
             language: None,
         };
@@ -264,6 +266,145 @@ impl Store {
             return Err(error);
         }
         Ok(info)
+    }
+
+    /// Every window gives the same bundle the same recording ID, so they share one audio file. Only
+    /// a writer that holds the database puts that file in place or takes it over.
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    ))]
+    pub(super) fn save_handoff(
+        &mut self,
+        bundle: crate::handoff::ReceivedBundle,
+        can_commit: impl Fn() -> bool,
+    ) -> Result<RecordingInfo, String> {
+        let id = bundle.recording_id()?;
+        let (mut audio, manifest) = bundle.into_parts();
+        let path = self.audio.path(&id)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let previous: Option<(String, String)> = tx
+            .query_row(
+                "SELECT info,sha256 FROM recordings WHERE id=?1",
+                [&id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some((previous, expected_hash)) = previous {
+            if !can_commit() {
+                return Err("창이 닫혀 전달받은 녹음을 열지 않았습니다.".into());
+            }
+            let info = decode(&previous)?;
+            if path.try_exists().map_err(|error| error.to_string())? {
+                if !self.audio.matches(&id, &expected_hash) {
+                    return Err("보관함의 음성 파일이 원본과 다릅니다.".into());
+                }
+            } else {
+                if audio.sha256()? != expected_hash {
+                    return Err("전송한 음성이 보관함의 원본과 다릅니다.".into());
+                }
+                self.audio.publish(&id, &mut audio, &can_commit)?;
+            }
+            return Ok(info);
+        }
+        let (engine, state, language) = if manifest.transcript.is_empty() {
+            (NOT_TRANSCRIBED, "pending", None)
+        } else {
+            ("전달받은 전사", "complete", manifest.language)
+        };
+        let info = RecordingInfo {
+            id,
+            name: manifest.title,
+            samples: audio.samples,
+            revision: 1,
+            engine: engine.into(),
+            model: String::new(),
+            language,
+        };
+        let segments = manifest
+            .transcript
+            .into_iter()
+            .map(|line| Segment {
+                id: Uuid::new_v4().to_string(),
+                recording_id: info.id.clone(),
+                recording_revision: info.revision,
+                revision: 1,
+                range: line.range,
+                speaker: None,
+                machine_timing: line.timing,
+                machine_text: line.text.clone(),
+                text: line.text,
+                verdict: None,
+                needs_correction: false,
+                error_marked_text: None,
+                verified: None,
+            })
+            .collect::<Vec<_>>();
+        let encoded = encode(&info)?;
+        let sha256 = if path.try_exists().map_err(|error| error.to_string())? {
+            self.audio.adopt(&info.id, &mut audio)?
+        } else {
+            self.audio.publish(&info.id, &mut audio, &can_commit)?
+        };
+        let saved = (|| {
+            if !can_commit() {
+                return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
+            }
+            tx.execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
+                params![info.id, info.revision, info.samples, sha256, encoded, state],
+            ).map_err(|error| error.to_string())?;
+            tx.execute(
+                "INSERT INTO recording_context(recording_id,kind) VALUES (?1,'file')",
+                [&info.id],
+            )
+            .map_err(|error| error.to_string())?;
+            self.writes.insert_unverified(&tx, &segments)?;
+            tx.commit().map_err(|error| error.to_string())
+        })();
+        if let Err(error) = saved {
+            let _ = self.discard_handoff_audio(&info.id);
+            return Err(error);
+        }
+        Ok(info)
+    }
+
+    /// Removes the file a failed save leaves behind, unless a recording refers to it.
+    ///
+    /// The failed save has let go of the database by now, sometimes before its `COMMIT` returned, and
+    /// another window may have saved the same recording with this file since. Holding the database
+    /// again keeps every other window from taking the file over between the check and the removal.
+    /// A file that cannot be checked stays, and the next save of the same recording takes it over.
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    ))]
+    fn discard_handoff_audio(&mut self, id: &str) -> Result<(), String> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let referenced: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM recordings WHERE id=?1)",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        if !referenced {
+            fs::remove_file(self.audio.path(id)?).map_err(|error| error.to_string())?;
+        }
+        tx.rollback().map_err(|error| error.to_string())
     }
 
     pub fn recording(&self, id: &str) -> Result<RecordingInfo, String> {
@@ -592,19 +733,20 @@ impl Store {
         decode(&text)
     }
 
+    pub(super) fn recording_sha256(&self, id: &str) -> Result<String, String> {
+        self.db
+            .query_row("SELECT sha256 FROM recordings WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())
+    }
+
     fn review_source_matches(&self, request: &Request) -> Result<bool, String> {
         if request.action.required_evidence() != Evidence::PlaybackAndMatchingSource {
             return Ok(true);
         }
         let segment = self.segment(&request.segment_id)?;
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&segment.recording_id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&segment.recording_id)?;
         Ok(self.audio.matches(&segment.recording_id, &hash))
     }
 
@@ -708,14 +850,7 @@ impl Store {
         if segment.revision != revision || info.revision != segment.recording_revision {
             return Err(seamone_core::review::Error::StaleRevision.to_string());
         }
-        let hash: String = self
-            .db
-            .query_row(
-                "SELECT sha256 FROM recordings WHERE id=?1",
-                [&info.id],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let hash = self.recording_sha256(&info.id)?;
         EligibleExample::check(
             &segment,
             info.samples,
@@ -1297,3 +1432,6 @@ mod write_tests {
         assert_eq!(store.segment(&segment.id).unwrap(), segment);
     }
 }
+
+#[cfg(test)]
+mod handoff_tests;

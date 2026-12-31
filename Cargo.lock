@@ -2202,6 +2202,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4163,8 +4173,10 @@ dependencies = [
  "block2",
  "coreaudio-rs",
  "cpal",
+ "gethostname",
  "getrandom 0.4.3",
  "hound",
+ "if-addrs",
  "nix",
  "num-traits",
  "objc2",
@@ -4174,8 +4186,10 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
+ "ring",
  "rtrb",
  "rusqlite",
+ "rustls",
  "seamone-asr",
  "seamone-client",
  "seamone-core",

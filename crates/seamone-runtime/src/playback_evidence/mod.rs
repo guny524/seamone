@@ -4,6 +4,9 @@ mod output;
 mod player;
 mod preview;
 
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+pub(super) use preview::Clock;
+
 use crate::store::Store;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use seamone_core::{
@@ -66,6 +69,15 @@ fn samples(wav: &[u8]) -> Result<Vec<f32>, String> {
                 .map_err(|e| e.to_string())
         })
         .collect()
+}
+
+/// 검수 증거 없이 들을 구간의 소리와, 그 소리의 위치를 원본 위치로 바꾸는 시간축.
+pub(super) fn preview_sound(
+    wav: &[u8],
+    range: SampleRange,
+    speed: PreviewSpeed,
+) -> Result<(Vec<f32>, preview::Clock), String> {
+    preview::time_stretch(samples(wav)?, range, speed)
 }
 
 impl Playbacks {
@@ -131,7 +143,7 @@ impl Playbacks {
         }
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         drop(store);
-        let (sound, clock) = preview::time_stretch(samples(&wav)?, range, speed)?;
+        let (sound, clock) = preview_sound(&wav, range, speed)?;
         let mut player = self.player.lock().map_err(|e| e.to_string())?;
         let session = player.load(sound, range.start, player::Scope::Preview(clock))?;
         player.control(&session, Action::Play)

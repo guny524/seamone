@@ -54,11 +54,23 @@ mod audio_ingest;
 mod audio_input_tests;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod capture;
+#[cfg(any(
+    test,
+    feature = "test-support",
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "windows"
+))]
+mod handoff;
 mod inference;
 mod insert;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod keyboard;
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+mod mobile_playback;
+mod nearby;
 mod normalize;
+mod outgoing_handoff;
 mod playback_evidence;
 mod store;
 #[cfg(test)]
@@ -69,9 +81,11 @@ mod training;
 mod write_guard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+pub use outgoing_handoff::HandoffStream;
 use seamone_core::{
     capture::Status,
     error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage},
+    nearby::{Desktop, SendStatus},
     review::{
         Error, LibraryPage, PlaybackReply, RecordingInfo, Request, SampleRange, Segment,
         SegmentPage,
@@ -107,6 +121,7 @@ macro_rules! evidence_example {
             "# pub(super) mod audio;\n",
             "# pub(super) mod normalize;\n",
             "# pub(super) mod audio_ingest;\n",
+            "# pub(super) mod handoff;\n",
             "# pub(super) mod playback_evidence;\n",
             "# pub(super) mod store;\n",
             "# pub(super) mod write_guard;\n",
@@ -142,6 +157,11 @@ pub struct LibraryService {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     keyboard: keyboard::Keyboard,
     listening: playback_evidence::Playbacks,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    mobile_preview: Option<mobile_playback::Preview>,
+    sender: nearby::Sender,
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    receiver: nearby::Receiver,
     inserter: insert::Inserter,
 }
 
@@ -186,6 +206,15 @@ impl LibraryService {
             listening: playback_evidence::Playbacks::fake(),
             #[cfg(not(test))]
             listening: playback_evidence::Playbacks::new(),
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            mobile_preview: if cfg!(test) {
+                None
+            } else {
+                Some(mobile_playback::Preview::default())
+            },
+            sender: nearby::Sender::new(nearby::Place::usual()),
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            receiver: nearby::Receiver::new(nearby::Place::usual()),
             inserter: insert::Inserter::Native,
         }
     }
@@ -209,12 +238,20 @@ impl LibraryService {
         session: &str,
         action: seamone_core::playback::Action,
     ) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.control(session, action);
+        }
         self.listening.control(session, action)
     }
 
     /// # Errors
     /// 재생 상태 lock을 얻지 못하면 오류를 돌려준다
     pub fn playback_status(&self) -> Result<seamone_core::playback::Status, String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            return preview.status();
+        }
         self.listening.status()
     }
 
@@ -244,8 +281,19 @@ impl LibraryService {
         range: SampleRange,
         speed: seamone_core::playback::PreviewSpeed,
     ) -> Result<seamone_core::playback::Status, String> {
+        let store = self.store()?;
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            let recording = store.recording(id)?;
+            if recording.revision != revision {
+                return Err(Error::StaleRevision.to_string());
+            }
+            let wav = store.audio.range_wav(id, range, recording.samples)?;
+            drop(store);
+            return preview.start(&wav, range, speed);
+        }
         self.listening
-            .play_recording(self.store()?, id, revision, range, speed)
+            .play_recording(store, id, revision, range, speed)
     }
 
     /// # Errors
@@ -400,6 +448,81 @@ impl LibraryService {
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         Ok(STANDARD.encode(wav))
     }
+    /// Opens the selected recording revision as one read-only transfer bundle.
+    ///
+    /// The stream carries the audio and its current transcript. It never carries review decisions,
+    /// learning eligibility, library paths or storage IDs. The rows and the file handle are read
+    /// under the library lock; hashing and sending happen outside it.
+    /// # Errors
+    /// 녹음이 없거나 revision, 음성 해시, 길이, 전사가 저장한 원본과 다르면 오류를 돌려준다
+    pub fn handoff_bundle(&self, id: &str, revision: u64) -> Result<HandoffStream, String> {
+        let selection = {
+            let store = self.store()?;
+            outgoing_handoff::Selection::read(&store, id)?
+        };
+        selection.into_bundle(revision)
+    }
+    /// Asks the local network which desktops are waiting for a recording. Takes about two seconds.
+    /// # Errors
+    /// 네트워크가 없거나 신호를 보내지 못하면 오류를 돌려준다
+    pub fn find_desktops(&self) -> Result<Vec<Desktop>, String> {
+        self.sender.find()
+    }
+    /// Connects to a desktop from the last search. Nothing about the recording is sent until
+    /// `confirm_handoff`, and its audio only after the desktop accepts.
+    /// # Errors
+    /// 찾은 목록에 없는 데스크톱이거나, 다른 전송이 진행 중이거나, 녹음 원본 확인이 실패하면 오류를 돌려준다
+    pub fn start_handoff(
+        &self,
+        desktop: &str,
+        id: &str,
+        revision: u64,
+    ) -> Result<SendStatus, String> {
+        self.sender
+            .start(desktop, self.handoff_bundle(id, revision)?)
+    }
+    /// # Errors
+    /// 다른 전송이거나 번호를 확인하는 단계가 아니면 오류를 돌려준다
+    pub fn confirm_handoff(&self, session: &str) -> Result<(), String> {
+        self.sender.confirm(session)
+    }
+    /// # Errors
+    /// 다른 전송이면 오류를 돌려준다
+    pub fn cancel_handoff(&self, session: &str) -> Result<(), String> {
+        self.sender.cancel(session)
+    }
+    #[must_use]
+    pub fn handoff_status(&self) -> Option<SendStatus> {
+        self.sender.status()
+    }
+    /// Lets phones on the local network find this desktop until `stop_receiving`.
+    /// # Errors
+    /// 받을 port를 열지 못하거나 암호화 key를 만들지 못하면 오류를 돌려준다
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn start_receiving(&self) -> Result<seamone_core::nearby::ReceiveStatus, String> {
+        self.receiver.start(nearby::Shelf {
+            store: std::sync::Arc::clone(&self.store),
+            foreground: std::sync::Arc::clone(&self.background.foreground),
+        })
+    }
+    /// Cancels a transfer in progress and closes the port before returning. A recording that is
+    /// already being saved is saved first, and the returned last status names it.
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn stop_receiving(&self) -> Option<seamone_core::nearby::ReceiveStatus> {
+        self.receiver.stop()
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[must_use]
+    pub fn receive_status(&self) -> Option<seamone_core::nearby::ReceiveStatus> {
+        self.receiver.status()
+    }
+    /// Accepts or declines the offered recording. Declining while it arrives cancels it.
+    /// # Errors
+    /// 받기를 그만뒀거나, 다른 전송이거나, 답할 수 있는 단계가 아니면 오류를 돌려준다
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub fn answer_handoff(&self, session: &str, accept: bool) -> Result<(), String> {
+        self.receiver.answer(session, accept)
+    }
     /// # Errors
     /// 파일 접근, 디코딩, 크기와 길이 검사, 저장에 실패하거나 commit이 취소되면 오류를 돌려준다
     pub fn import_path(
@@ -419,11 +542,48 @@ impl LibraryService {
         can_commit: impl Fn() -> bool,
     ) -> Result<RecordingInfo, String> {
         let _foreground = self.background.foreground.enter();
+        let source = source.as_ref();
         let library = self.store()?.audio.clone();
+        if source
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("seamone"))
+        {
+            #[cfg(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            ))]
+            {
+                use std::io::Seek;
+                if !CAPTURE_SUPPORTED {
+                    return Err("Seamone 전송 묶음은 데스크톱에서 열 수 있습니다.".into());
+                }
+                let mut input = input;
+                input.rewind().map_err(|error| error.to_string())?;
+                let metadata = input.metadata().map_err(|error| error.to_string())?;
+                let file_bytes = metadata.is_file().then_some(metadata.len());
+                let bundle = handoff::decode(&library, input, file_bytes, &can_commit)?;
+                return self.store()?.save_handoff(bundle, can_commit);
+            }
+            #[cfg(not(any(
+                test,
+                feature = "test-support",
+                all(
+                    feature = "desktop-whisper",
+                    not(any(target_os = "android", target_os = "ios"))
+                )
+            )))]
+            return Err(
+                "Seamone 전송 묶음은 Whisper가 포함된 데스크톱 설치본에서 열 수 있습니다.".into(),
+            );
+        }
         let mut audio = audio_ingest::decode(&library, input, &can_commit)?;
         Store::publish_recording(
             &library,
-            audio_ingest::display_name(source.as_ref()),
+            audio_ingest::display_name(source),
             seamone_core::review::RecordingKind::File,
             &mut audio,
             &can_commit,
@@ -612,7 +772,14 @@ impl LibraryService {
     }
     pub fn close(&self) {
         self.background.shutdown();
+        self.sender.close();
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+        self.receiver.stop();
         self.listening.close();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(preview) = &self.mobile_preview {
+            preview.close();
+        }
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         self.keyboard.stop_observing();
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

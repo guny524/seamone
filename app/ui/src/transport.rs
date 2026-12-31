@@ -198,7 +198,7 @@ mod tests {
     fn close_while_waiting(action: Action, fail: bool) {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let controls = Controls::new(start_line(&workspace, "old"));
                 let calls = RefCell::new(Vec::new());
                 let stop = |session| calls.borrow_mut().push((session, Action::Stop));
@@ -282,7 +282,7 @@ mod tests {
     fn closing_before_dispatch_drops_the_queue_and_only_stops_once() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let controls = Controls::new(start_line(&workspace, "old"));
                 assert!(controls.enqueue(Action::Play));
                 let stopped = RefCell::new(Vec::new());
@@ -306,7 +306,7 @@ mod tests {
     fn live_controls_run_in_order_and_an_error_stops_the_remaining_commands() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let controls = Controls::new(start_line(&workspace, "active"));
                 let commands = [Action::Pause, Action::Seek { at: 3_200 }, Action::Play];
                 for (index, action) in commands.into_iter().enumerate() {

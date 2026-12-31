@@ -1,7 +1,7 @@
 export const installReviewFixture = ({
   wav, infoSeen, invalidFirst, quick, long, branch, overlap, microphone, keyboard,
   firstTranscription, emptyLibrary, inferenceAvailable = false, failInitialLibrary, holdInitialLibrary, model,
-  language = {kind:'fixed',language:'ko'}, setup, permissions, failInitialSetup, failInitialPermissions,
+  language = {kind:'fixed',language:'ko'}, setup, permissions, failInitialSetup, failInitialPermissions, readOnly = false,
 }) => {
     const modelBytes = 487601967;
     const recording = { id: 'r', name: '시험 녹음.wav', samples: long ? 512000 : quick ? 102400 : 19200, revision: 1, engine: 'test', model: 'fixture' };
@@ -94,6 +94,9 @@ export const installReviewFixture = ({
       else if (current.state === 'waiting_for_network') state.setDownload({state:'downloading', ...progress});
       state.pendingModelControl = null;
     };
+    Object.assign(state,{desktops:[],findCalls:0,handoffCalls:[],handoff:null,receiveCalls:[],receiving:null,savedOnStop:null});
+    const phoneOnly = ['find_desktops','start_handoff','confirm_handoff','cancel_handoff','get_handoff_status'];
+    const desktopOnly = ['start_receiving','stop_receiving','get_receive_status','answer_handoff'];
     state.output = {session:null, state:'idle', position:0, heard:false, error:null};
     state.autoOutput = true;
     state.statusPolls = 0;
@@ -248,6 +251,41 @@ export const installReviewFixture = ({
         return { segments: copy(segments.filter(s => s.recording_id === args.recordingId)), next_offset: null };
       }
       if (command === 'get_capture_status') return copy(state.microphone);
+      if (command === 'can_edit_review') return !readOnly;
+      if (readOnly && ['save_error_mark', 'save_error_marks', 'save_review'].includes(command)) throw '이 기기에서는 검수를 편집할 수 없습니다.';
+      if (phoneOnly.includes(command) && !readOnly) throw `desktop UI sent ${command}`;
+      if (desktopOnly.includes(command) && readOnly) throw `Command ${command} not found`;
+      if (command === 'find_desktops') { state.findCalls++; return copy(state.desktops); }
+      if (command === 'get_handoff_status') return copy(state.handoff);
+      if (command === 'start_handoff') {
+        state.handoffCalls.push([command,copy(args)]);
+        if (!state.desktops.some(desktop => desktop.id === args.desktopId)) throw '찾은 목록에 없는 데스크톱입니다.';
+        state.handoff = {session:'handoff-1',step:{state:'connecting'}};
+        return copy(state.handoff);
+      }
+      if (command === 'confirm_handoff' || command === 'cancel_handoff') {
+        state.handoffCalls.push([command,copy(args)]);
+        if (args.session !== state.handoff?.session) throw '이미 다른 전송으로 바뀌었습니다.';
+        state.handoff.step = command === 'cancel_handoff' ? {state:'cancelled'} : {state:'waiting',code:state.handoff.step.code};
+        return;
+      }
+      if (command === 'get_receive_status') return copy(state.receiving);
+      if (command === 'start_receiving') { state.receiving = {name:'서재 맥',visit:null}; return copy(state.receiving); }
+      if (command === 'stop_receiving') {
+        const last = state.receiving;
+        state.receiving = null;
+        if (state.savedOnStop) {
+          state.recordings.unshift(state.savedOnStop);
+          last.visit.step = {state:'saved',recording:state.savedOnStop};
+        }
+        return copy(last);
+      }
+      if (command === 'answer_handoff') {
+        state.receiveCalls.push(copy(args));
+        if (args.session !== state.receiving?.visit?.session) throw '이미 다른 전송으로 바뀌었습니다.';
+        state.receiving.visit.step = args.accept ? {state:'receiving',received:0,total:200} : {state:'declined'};
+        return;
+      }
       if (command === 'start_recording') {
         if (Object.keys(args).length) throw 'start takes no arguments';
         state.microphone = { state: 'starting', session_id: 'microphone-session' };

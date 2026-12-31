@@ -79,6 +79,7 @@ impl ReviewPreparation {
 #[derive(Clone, Copy)]
 pub struct Workspace {
     pub library: RwSignal<Option<LibraryPage>>,
+    pub can_edit_review: RwSignal<Option<bool>>,
     pub library_state: RwSignal<LibraryState>,
     library_request: RwSignal<u64>,
     pub saved_recording: RwSignal<Option<RecordingInfo>>,
@@ -134,6 +135,7 @@ impl Workspace {
         let status = RwSignal::new(String::new());
         Self {
             library: RwSignal::new(None),
+            can_edit_review: RwSignal::new(None),
             library_state: RwSignal::new(LibraryState::Loading),
             library_request: RwSignal::new(0),
             saved_recording: RwSignal::new(None),
@@ -162,6 +164,23 @@ impl Workspace {
             model: ModelSetup::new(),
             setup: Setup::new(),
         }
+    }
+
+    /// A desktop workspace whose host has said that this device edits reviews.
+    #[cfg(test)]
+    pub fn editing() -> Self {
+        let workspace = Self::new();
+        workspace.can_edit_review.set(Some(true));
+        workspace
+    }
+
+    pub fn load_review_access(self) {
+        spawn_local(async move {
+            match api::call_typed::<command::CanEditReview>(EmptyArgs {}).await {
+                Ok(can_edit) => self.can_edit_review.set(Some(can_edit)),
+                Err(error) => self.error.set(error),
+            }
+        });
     }
 
     pub fn refresh(self) {
@@ -602,7 +621,9 @@ impl Workspace {
     }
 
     pub fn start(self, mode: ReviewMode, segments: &[Segment]) {
-        if !untrack(|| self.can_use_transcript()) {
+        if self.can_edit_review.get_untracked() != Some(true)
+            || !untrack(|| self.can_use_transcript())
+        {
             return;
         }
         self.advance_navigation();
@@ -665,8 +686,14 @@ impl Workspace {
         self.clear_review_playback();
     }
 
+    /// A desktop reviews a finished transcript. A phone only listens, with or without one.
     pub fn quick_recording(self) -> Option<RecordingInfo> {
-        if !self.can_use_transcript() || self.preparing_review.with(ReviewPreparation::pending) {
+        let ready = match self.can_edit_review.get() {
+            Some(true) => self.can_use_transcript(),
+            Some(false) => self.can_reload_transcript(),
+            None => false,
+        };
+        if !ready || self.preparing_review.with(ReviewPreparation::pending) {
             return None;
         }
         self.selected_recording()
@@ -681,6 +708,9 @@ impl Workspace {
     }
 
     pub fn confirm_quick(self) {
+        if self.can_edit_review.get_untracked() != Some(true) {
+            return;
+        }
         self.quick
             .confirm(Callback::new(move |()| self.refresh_quick_results()));
     }
@@ -884,6 +914,9 @@ impl Workspace {
     }
 
     fn begin_review_save(self, action: &Action) -> Option<ReviewSave> {
+        if self.can_edit_review.get_untracked() != Some(true) {
+            return None;
+        }
         let segment = untrack(|| self.current())?;
         if untrack(|| self.saving_review(&segment.recording_id)) {
             return None;
@@ -1123,7 +1156,7 @@ mod tests {
     #[test]
     fn blank_transcript_cannot_be_accepted_after_playback() {
         Owner::new().with(|| {
-            let workspace = Workspace::new();
+            let workspace = Workspace::editing();
             let segment: Segment = serde_json::from_value(json!({
                 "id":"s","recording_id":"r","recording_revision":1,"revision":1,
                 "range":{"start":0,"end":16000},"machine_text":" ","text":" ",
@@ -1146,7 +1179,7 @@ mod tests {
     #[test]
     fn invalid_drafts_never_submit_or_consume_playback() {
         Owner::new().with(|| {
-            let workspace = Workspace::new();
+            let workspace = Workspace::editing();
             let segment: Segment = serde_json::from_value(json!({
                 "id":"s","recording_id":"r","recording_revision":1,"revision":1,
                 "range":{"start":0,"end":16000},"machine_text":"글","text":"글",

@@ -20,6 +20,7 @@ pub(crate) fn PrivacyInfo(
     can_add: Signal<bool>,
     import_disabled: RwSignal<bool>,
     inference_available: Signal<Option<bool>>,
+    can_edit_review: Signal<bool>,
     on_dismiss: Callback<()>,
     on_record: Callback<()>,
     on_import: Callback<()>,
@@ -55,9 +56,12 @@ pub(crate) fn PrivacyInfo(
             <div class="onboarding-grid">
                 <section aria-labelledby="privacy-now">
                     <h3 id="privacy-now">"지금 앱에서"</h3>
-                    <p>"녹음과 전사문, 오류 표시, 수정본은 이 기기에 보관합니다. 검증은 건너뛰어도 글을 복사하거나 내보낼 수 있습니다."</p>
-                    <p>"음성을 듣고 발화 그대로라고 확인한 전사만 학습 대기열에 담습니다."</p>
-                    <p>"데스크톱에서 Whisper small 모델이 준비되면 확인한 음성과 전사로 기기 안에서 자동 학습합니다. 학습 결과는 따로 보관하며 현재 받아쓰기에는 적용하지 않습니다."</p>
+                    <Show when=move || can_edit_review.get()
+                        fallback=|| view! { <p>"음성과 전사문은 이 기기에 보관하고, 보내기로 고른 녹음만 같은 네트워크의 데스크톱에 직접 보냅니다. 오류 표시와 교정은 데스크톱 앱에서 합니다."</p> }>
+                        <p>"녹음과 전사문, 오류 표시, 수정본은 이 기기에 보관합니다. 검증은 건너뛰어도 글을 복사하거나 내보낼 수 있습니다."</p>
+                        <p>"음성을 듣고 발화 그대로라고 확인한 전사만 학습 대기열에 담습니다."</p>
+                        <p>"데스크톱에서 Whisper small 모델이 준비되면 확인한 음성과 전사로 기기 안에서 자동 학습합니다. 학습 결과는 따로 보관하며 현재 받아쓰기에는 적용하지 않습니다."</p>
+                    </Show>
                 </section>
                 <section aria-labelledby="privacy-future">
                     <h3 id="privacy-future">"향후 연합학습"</h3>

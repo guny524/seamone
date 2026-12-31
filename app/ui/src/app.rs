@@ -2,6 +2,7 @@ mod dictation_review;
 
 use crate::{
     capture::{Microphone, MicrophonePanel, RecordButton},
+    handoff::{ReceivePanel, Receiving, SendPanel, Sending},
     language::{LanguageSetting, LanguageSettingRow, system_language},
     library::{Recordings, duration_label},
     model::ModelCard,
@@ -25,10 +26,13 @@ use wasm_bindgen::JsCast;
 pub fn App() -> impl IntoView {
     let workspace = Workspace::new();
     workspace.refresh();
+    workspace.load_review_access();
     workspace.model.watch();
     let language = LanguageSetting::new(system_language());
     language.load();
-    let keyboard_detail = Memo::new(move |_| workspace.dictation_summary().is_some());
+    let can_edit_review = Signal::derive(move || workspace.can_edit_review.get() == Some(true));
+    let keyboard_detail =
+        Memo::new(move |_| can_edit_review.get() && workspace.dictation_summary().is_some());
     let rail =
         Signal::derive(move || workspace.selected_recording().is_some() && !keyboard_detail.get());
     let browsing = Signal::derive(move || {
@@ -47,6 +51,8 @@ pub fn App() -> impl IntoView {
             .with(|page| page.as_ref().map(|page| page.inference_available))
     });
     let microphone = Microphone::new(workspace.busy);
+    let open_ingested = Callback::new(move |info| workspace.open_ingested(info));
+    let (sending, receiving) = follow_handoffs(&workspace, open_ingested);
     let correcting = move || {
         workspace
             .flow
@@ -74,7 +80,7 @@ pub fn App() -> impl IntoView {
                 <TopBar workspace browsing quick_open/>
             </Show>
             <Show when=move || show_info.get()>
-                <PrivacyInfo microphone can_add=intro_actions import_disabled=workspace.busy inference_available
+                <PrivacyInfo microphone can_add=intro_actions import_disabled=workspace.busy inference_available can_edit_review
                     on_dismiss=Callback::new(move |()| workspace.dismiss_info())
                     on_record=Callback::new(move |()| microphone.start())
                     on_import=Callback::new(move |()| workspace.import())/>
@@ -98,20 +104,18 @@ pub fn App() -> impl IntoView {
                             <p class="status" role="status" aria-label="작업 안내">{move || workspace.status.get()}</p>
                         </Show>
                         <SavedRecordingNotice workspace can_open=show_capture_start/>
+                        <Show when=move || can_edit_review.get()>
+                            <ReceivePanel receiving browsing=on_library on_saved=open_ingested/>
+                        </Show>
                         <Show when=move || quick_open.get() fallback=move || view! {
                             <Show when=move || keyboard_detail.get() fallback=move || view! {
-                            <Show when=move || browsing.get()
-                                fallback=move || view! { <ReviewPanel workspace/> }>
-                                <Show when=move || workspace.selected_recording().is_some()
-                                    fallback=move || view! { <Library workspace microphone browsing language compact=false/> }>
-                                    <SavedTranscript workspace/>
-                                </Show>
-                            </Show>
+                                <RecordingPane workspace microphone browsing language sending/>
                             }><DictationReview workspace=StoredValue::new(workspace)/></Show>
                         }><QuickReviewPanel quick=workspace.quick segments=workspace.segments marks=workspace.marks
+                            editable=can_edit_review
                             on_confirm=Callback::new(move |()| workspace.confirm_quick()) on_exit=leave_quick/></Show>
                     </main>
-                    <Show when=move || quick_open.get()>
+                    <Show when=move || can_edit_review.get() && quick_open.get()>
                         <CorrectionQueue workspace/>
                     </Show>
                     <Show when=correcting><CorrectionProgress workspace/></Show>
@@ -121,11 +125,47 @@ pub fn App() -> impl IntoView {
     }
 }
 
+/// Phones only send and desktops only receive, so each follows its own side once the host says which it is.
+fn follow_handoffs(
+    workspace: &Workspace,
+    on_saved: Callback<seamone_core::review::RecordingInfo>,
+) -> (Sending, Receiving) {
+    let can_edit_review = workspace.can_edit_review;
+    let sending = Sending::new();
+    let receiving = Receiving::new();
+    Effect::new(move |_| match can_edit_review.get() {
+        Some(true) => receiving.follow(on_saved),
+        Some(false) => sending.follow(),
+        None => {}
+    });
+    (sending, receiving)
+}
+
+#[component]
+fn RecordingPane(
+    workspace: Workspace,
+    microphone: Microphone,
+    browsing: Signal<bool>,
+    language: LanguageSetting,
+    sending: Sending,
+) -> impl IntoView {
+    view! {
+        <Show when=move || browsing.get()
+            fallback=move || view! { <ReviewPanel workspace/> }>
+            <Show when=move || workspace.selected_recording().is_some()
+                fallback=move || view! { <Library workspace microphone browsing language compact=false/> }>
+                <SavedTranscript workspace sending/>
+            </Show>
+        </Show>
+    }
+}
+
 #[component]
 fn TopBar(workspace: Workspace, browsing: Signal<bool>, quick_open: Signal<bool>) -> impl IntoView {
     let place = move || {
         if quick_open.get() {
-            return Some("빠른 검수");
+            let editable = workspace.can_edit_review.get() == Some(true);
+            return Some(if editable { "빠른 검수" } else { "듣기" });
         }
         if workspace.labeling.get() {
             return Some("라벨링");
@@ -176,7 +216,12 @@ fn register_review_shortcuts(workspace: &Workspace) {
             return;
         }
         if workspace.quick.recording.with_untracked(Option::is_some) {
-            quick_keydown(&workspace, &event, swallow_space_release);
+            if workspace.can_edit_review.get_untracked() == Some(true) {
+                quick_keydown(&workspace, &event, swallow_space_release);
+            } else if event.key() == "Escape" {
+                event.prevent_default();
+                workspace.leave_quick();
+            }
             return;
         }
         if event.repeat() {
@@ -373,7 +418,9 @@ fn Library(
                         <KeyboardSettings setup=workspace.setup microphone/>
                     </Show>
                     <button disabled=move || workspace.busy.get() || workspace.library_state.with(|state| matches!(state, LibraryState::Loading)) on:click=move |_| workspace.refresh()>"보관함 새로 불러오기"</button>
-                    <p>{move || workspace.library.get().map(|page| format!("기기 학습 대기 {}개 (재시도 또는 보류 {}개)",page.pending_training,page.retry_training))}</p>
+                    <Show when=move || workspace.can_edit_review.get() == Some(true)>
+                        <p>{move || workspace.library.get().map(|page| format!("기기 학습 대기 {}개 (재시도 또는 보류 {}개)",page.pending_training,page.retry_training))}</p>
+                    </Show>
                 </details>
             </Show>
         </section>
@@ -486,7 +533,10 @@ fn CompletedLines(workspace: Workspace) -> impl IntoView {
 }
 
 #[component]
-fn SavedTranscript(workspace: Workspace) -> impl IntoView {
+fn SavedTranscript(workspace: Workspace, sending: Sending) -> impl IntoView {
+    let editable = Signal::derive(move || workspace.can_edit_review.get() == Some(true));
+    let listening_only = Signal::derive(move || workspace.can_edit_review.get() == Some(false));
+    let listenable = Signal::derive(move || workspace.quick_recording());
     let named = Memo::new(move |_| workspace.segments.with(|lines| names_speakers(lines)));
     view! {
         <Show when=move || workspace.selected_recording().is_some()>
@@ -498,13 +548,23 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                         <p class="detail-meta">{move || workspace.selected_recording().map(|r| format!("{} · {}", duration_label(r.samples), r.engine))}</p>
                     </div>
                     <div class="toolbar detail-actions">
-                        <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.export(true)>"저장한 글 복사"</button>
-                        <button title="데스크톱에서는 본문만 저장하거나 발화별 시작과 끝 시각을 함께 저장할 수 있습니다."
-                            disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.export(false)>"텍스트 파일로 저장"</button>
-                        <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Correction,&workspace.segments.get_untracked())>"오류와 수정본 교정 목록"</button>
-                        <button class="primary" disabled=move || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>"빠른 검수 시작"</button>
+                        <Show when=move || editable.get()>
+                            <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.export(true)>"저장한 글 복사"</button>
+                            <button title="데스크톱에서는 본문만 저장하거나 발화별 시작과 끝 시각을 함께 저장할 수 있습니다."
+                                disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.export(false)>"텍스트 파일로 저장"</button>
+                            <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Correction,&workspace.segments.get_untracked())>"오류와 수정본 교정 목록"</button>
+                            <button class="primary" disabled=move || workspace.quick_recording().is_none() on:click=move |_| workspace.start_quick()>"빠른 검수 시작"</button>
+                        </Show>
+                        <Show when=move || listening_only.get()>
+                            <button class="primary" disabled=move || listenable.with(Option::is_none) on:click=move |_| workspace.start_quick()>
+                                {move || if workspace.segments.with(Vec::is_empty) { "음성 듣기" } else { "전사 듣기" }}
+                            </button>
+                        </Show>
                     </div>
                 </header>
+                <Show when=move || listening_only.get()>
+                    <SendPanel sending recording=listenable/>
+                </Show>
                 <Show when=move || workspace.saving_selected_review()>
                     <p role="status">"검수 내용을 저장하고 있습니다. 저장이 끝나면 이 녹음을 다시 편집하거나 내보낼 수 있습니다."</p>
                 </Show>
@@ -520,40 +580,44 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                     <CompletedLines workspace/>
                 </Show>
                 <div class="toolbar transcribe-actions">
-                    <button class:primary=move || !workspace.has_transcription() disabled=move || !workspace.can_transcribe() on:click=move |_| workspace.transcribe()>
-                        {move || match workspace.transcription.get() {
-                            TranscriptionState::Running => "기기 안에서 받아쓰는 중",
-                            TranscriptionState::Failed => "같은 녹음 다시 받아쓰기",
-                            TranscriptionState::Idle => "기기 안에서 받아쓰기",
-                        }}
-                    </button>
+                    <Show when=move || editable.get() || workspace.inference_available()>
+                        <button class:primary=move || !workspace.has_transcription() disabled=move || !workspace.can_transcribe() on:click=move |_| workspace.transcribe()>
+                            {move || match workspace.transcription.get() {
+                                TranscriptionState::Running => "기기 안에서 받아쓰는 중",
+                                TranscriptionState::Failed => "같은 녹음 다시 받아쓰기",
+                                TranscriptionState::Idle => "기기 안에서 받아쓰기",
+                            }}
+                        </button>
+                    </Show>
                     <button disabled=move || !workspace.can_reload_transcript() on:click=move |_| { workspace.refresh(); if let Some(info) = untrack(|| workspace.selected_recording()) { workspace.open(info); } }>"수정본 새로 불러오기"</button>
                 </div>
                 <Show when=move || workspace.preparation_pending()>
                     <p role="status">"이전 음성 준비를 정리하고 있습니다."</p>
                 </Show>
-                <details>
-                    <summary>"조각별 검증"</summary>
-                    <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Binary,&workspace.segments.get_untracked())>"자동 전사문 Yes/No 검증"</button>
-                </details>
-                <Show when=move || workspace.marks.with(|marks| !marks.is_empty())>
-                    <h3>"표시한 오류 구간"</h3>
-                    <ul>
-                        <For each=move || workspace.marks.get() key=|mark| mark.id.clone()
-                            children=move |mark| view! {
-                                <li>{mark_label(&mark)}{move || workspace.segments.with(|segments| {
-                                    (!segments.iter().any(|s| mark.applies_to(s)))
-                                        .then_some(" · 겹치는 전사 조각 없음")
-                                })}</li>
-                            }/>
-                    </ul>
+                <Show when=move || editable.get()>
+                    <details>
+                        <summary>"조각별 검증"</summary>
+                        <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Binary,&workspace.segments.get_untracked())>"자동 전사문 Yes/No 검증"</button>
+                    </details>
+                    <Show when=move || workspace.marks.with(|marks| !marks.is_empty())>
+                        <h3>"표시한 오류 구간"</h3>
+                        <ul>
+                            <For each=move || workspace.marks.get() key=|mark| mark.id.clone()
+                                children=move |mark| view! {
+                                    <li>{mark_label(&mark)}{move || workspace.segments.with(|segments| {
+                                        (!segments.iter().any(|s| mark.applies_to(s)))
+                                            .then_some(" · 겹치는 전사 조각 없음")
+                                    })}</li>
+                                }/>
+                        </ul>
+                    </Show>
+                    <p>"검증을 건너뛰어도 복사와 내보내기를 쓸 수 있습니다. 편집은 초안으로 저장되며 별도 확인 전에는 학습 정답이 아닙니다."</p>
                 </Show>
-                <p>"검증을 건너뛰어도 복사와 내보내기를 쓸 수 있습니다. 편집은 초안으로 저장되며 별도 확인 전에는 학습 정답이 아닙니다."</p>
                 <Show when=move || !workspace.busy.get() && workspace.review_loaded.get() && workspace.has_transcription() && workspace.segments.with(Vec::is_empty)>
                     <p>"받아쓰기를 마쳤지만 인식된 글이 없습니다."</p>
                     <p>"음성이 담긴 다른 파일을 가져오거나 새로 녹음하세요. 이 녹음은 보관함에 남습니다."</p>
                 </Show>
-                <Show when=move || workspace.can_use_transcript()>
+                <Show when=move || editable.get() && workspace.can_use_transcript()>
                     <p>"조각별로 듣고 편집하거나 빠른 검수에서 오류를 표시하세요. 저장한 글은 검수 전에도 내보낼 수 있습니다."</p>
                 </Show>
                 <h2 id="transcript-heading">"저장한 글"</h2>
@@ -564,7 +628,21 @@ fn SavedTranscript(workspace: Workspace) -> impl IntoView {
                             let state = if s.verified.is_some() { "사람이 확인한 정답" } else if s.needs_review() { "수정본 확인 필요" } else { "미검증" };
                             let verdict = match s.verdict { Some(Verdict::Yes) => "자동 전사문 판정: Yes", Some(Verdict::No) => "자동 전사문 판정: No", None => "자동 전사문 판정 없음" };
                             let start = line_label(&s, named.get_untracked());
-                            view! { <li><span class="line-time">{start}</span><div class="line-body"><p class="transcript">{text}</p><p class="line-state">{state}" / "{verdict}</p></div><button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Browse,std::slice::from_ref(&s))>"이 조각 재생, 편집"</button></li> }
+                            let line = StoredValue::new(s);
+                            view! {
+                                <li>
+                                    <span class="line-time">{start}</span>
+                                    <div class="line-body">
+                                        <p class="transcript">{text}</p>
+                                        <Show when=move || editable.get()>
+                                            <p class="line-state">{state}" / "{verdict}</p>
+                                        </Show>
+                                    </div>
+                                    <Show when=move || editable.get()>
+                                        <button disabled=move || !workspace.can_use_transcript() on:click=move |_| workspace.start(ReviewMode::Browse,&[line.get_value()])>"이 조각 재생, 편집"</button>
+                                    </Show>
+                                </li>
+                            }
                         }/>
                 </ol>
             </section>
@@ -983,7 +1061,7 @@ mod tests {
         let microphone = Microphone::detached(workspace.busy);
         let language = LanguageSetting::new(None);
         untrack(|| {
-            view! { <Library workspace microphone browsing language compact=true/><SavedTranscript workspace/> }.to_html()
+            view! { <Library workspace microphone browsing language compact=true/><SavedTranscript workspace sending=Sending::new()/> }.to_html()
         })
     }
 
@@ -1001,7 +1079,7 @@ mod tests {
     #[test]
     fn first_transcription_distinguishes_unknown_support_and_retry() {
         owner().with(|| {
-            let workspace = Workspace::new();
+            let workspace = Workspace::editing();
             let imported = RecordingInfo {
                 id: "r".into(),
                 name: "회의.wav".into(),
@@ -1109,7 +1187,7 @@ mod tests {
     fn exiting_while_saving_keeps_unrelated_recordings_available() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let selected = RecordingInfo {
                     id: "r".into(),
                     name: "저장 중인 회의.wav".into(),
@@ -1166,7 +1244,7 @@ mod tests {
     fn leaving_playback_preparation_keeps_text_actions_and_correction_available() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 workspace.open(RecordingInfo {
                     id: "r".into(),
                     name: "회의.wav".into(),
@@ -1208,7 +1286,7 @@ mod tests {
     fn correction_list_distinguishes_two_lines_with_the_same_range() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let first = timed_line();
                 let second = Segment {
                     range: first.range,
@@ -1263,7 +1341,7 @@ mod tests {
 
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let first = timed_line();
                 let second = edited_line();
                 workspace.segments.set(vec![first.clone(), second.clone()]);
@@ -1356,7 +1434,7 @@ mod tests {
     #[test]
     fn review_skips_empty_word_rows_but_keeps_the_full_line_during_search() {
         owner().with(|| {
-            let workspace = Workspace::new();
+            let workspace = Workspace::editing();
             workspace.segments.set(vec![trailing_silence()]);
             for searching in [false, true] {
                 let html = render_review(&workspace, edited_line().range, searching);
@@ -1370,7 +1448,7 @@ mod tests {
     #[test]
     fn correction_shows_saved_words_between_spectrum_and_errors() {
         owner().with(|| {
-            let workspace = Workspace::new();
+            let workspace = Workspace::editing();
             workspace.marks.set(serde_json::from_value(json!([
                 {"id":"m","recording_id":"r","recording_revision":1,"range":{"start":208_000,"end":212_800}},
                 {"id":"s","recording_id":"x","recording_revision":1,"range":{"start":192_000,"end":212_800}},
@@ -1514,7 +1592,7 @@ mod tests {
         ] {
             owner().with(|| {
                 untrack(|| {
-                    let workspace = Workspace::new();
+                    let workspace = Workspace::editing();
                     workspace.open(RecordingInfo {
                         id: "r".into(),
                         name: "회의.wav".into(),
@@ -1590,7 +1668,7 @@ mod tests {
     fn a_speaker_mark_stays_under_that_speaker_and_leaves_the_overlapping_speaker_alone() {
         owner().with(|| {
             untrack(|| {
-                let workspace = Workspace::new();
+                let workspace = Workspace::editing();
                 let first = Segment {
                     speaker: Some("A".into()),
                     ..timed_line()

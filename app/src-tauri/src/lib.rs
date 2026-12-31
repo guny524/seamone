@@ -180,6 +180,10 @@ mod tests {
             .deserialize()
             .expect("응답이 AppInfo 로 읽힌다");
         assert_eq!(info, seamone_core::app_info());
+        assert_eq!(
+            invoke(&webview, "can_edit_review", serde_json::json!({})).unwrap(),
+            serde_json::json!(cfg!(native_capture)),
+        );
         let missing_state = invoke(&webview, "get_library", serde_json::json!({})).unwrap_err();
         assert_eq!(
             missing_state,
@@ -297,6 +301,25 @@ mod tests {
         commands
     }
 
+    fn malformed_handoffs() -> Vec<(&'static str, serde_json::Value)> {
+        use seamone_core::ipc::{TypedCommand, command};
+        use serde_json::json;
+
+        vec![
+            (
+                command::StartHandoff::NAME,
+                json!({"desktopId":"desktop","recordingId":"recording"}),
+            ),
+            (command::ConfirmHandoff::NAME, json!({"session":1})),
+            (command::CancelHandoff::NAME, json!({})),
+            #[cfg(native_capture)]
+            (
+                command::AnswerHandoff::NAME,
+                json!({"session":"session","accept":"yes"}),
+            ),
+        ]
+    }
+
     fn malformed_arguments() -> Vec<(&'static str, serde_json::Value)> {
         use seamone_core::ipc::{TypedCommand, command};
         use serde_json::json;
@@ -307,6 +330,7 @@ mod tests {
                 json!({"recordingId":"r","offset":-1}),
             ),
             (command::GetCleanupLabel::NAME, json!({"recordingId":false})),
+            #[cfg(native_capture)]
             (
                 command::SaveCleanup::NAME,
                 json!({"recording_id":"r","confirm":true}),
@@ -340,10 +364,12 @@ mod tests {
                 command::GetErrorMarks::NAME,
                 json!({"recordingId":"recording","offset":"0"}),
             ),
+            #[cfg(native_capture)]
             (
                 command::SaveErrorMark::NAME,
                 json!({"mark":{"id":"mark","recording_id":"recording","recording_revision":1}}),
             ),
+            #[cfg(native_capture)]
             (
                 command::SaveErrorMarks::NAME,
                 json!({"batch":{"id":"batch","recording_id":"recording","recording_revision":1,"ranges":{}}}),
@@ -358,6 +384,7 @@ mod tests {
                 json!({"recordingId":"r","part":"inserted","text":"foreign"}),
             ),
             (command::SaveTextFile::NAME, json!({"recordingId":1})),
+            #[cfg(native_capture)]
             (command::SaveReview::NAME, json!({"proof":null})),
             (
                 command::SetLanguage::NAME,
@@ -398,7 +425,8 @@ mod tests {
     fn registered_commands_reject_malformed_arguments() {
         use seamone_core::{ipc::command, playback::State};
         use serde_json::json;
-        let cases = malformed_arguments();
+        let mut cases = malformed_arguments();
+        cases.extend(malformed_handoffs());
         let mut tested: Vec<_> = cases.iter().map(|(name, _)| *name).collect();
         tested.sort_unstable();
         assert_eq!(
@@ -475,12 +503,36 @@ mod tests {
         assert_eq!(service.library().unwrap().recordings, vec![saved]);
     }
 
+    fn handoff_window_cases() -> Vec<(&'static str, serde_json::Value)> {
+        use serde_json::json;
+        vec![
+            ("find_desktops", json!({})),
+            (
+                "start_handoff",
+                json!({"desktopId":"missing","recordingId":"missing","revision":1}),
+            ),
+            ("confirm_handoff", json!({"session":"missing"})),
+            ("cancel_handoff", json!({"session":"missing"})),
+            ("get_handoff_status", json!({})),
+            #[cfg(native_capture)]
+            ("start_receiving", json!({})),
+            #[cfg(native_capture)]
+            ("stop_receiving", json!({})),
+            #[cfg(native_capture)]
+            ("get_receive_status", json!({})),
+            #[cfg(native_capture)]
+            ("answer_handoff", json!({"session":"missing","accept":true})),
+        ]
+    }
+
     fn window_cases() -> Vec<(&'static str, serde_json::Value)> {
         use serde_json::json;
         vec![
             ("get_app_info", json!({})),
+            ("can_edit_review", json!({})),
             ("get_library", json!({})),
             ("get_cleanup_label", json!({"recordingId":"missing"})),
+            #[cfg(native_capture)]
             (
                 "save_cleanup",
                 json!({"recording_id":"missing","recording_revision":1,"sources":[],"expected_revision":0,"edited":"초안","confirm":false}),
@@ -504,10 +556,12 @@ mod tests {
                 "get_error_marks",
                 json!({"recordingId":"missing","offset":0}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_error_mark",
                 json!({"mark":{"id":"mark","recording_id":"missing","recording_revision":1,"range":{"start":0,"end":16}}}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_error_marks",
                 json!({"batch":{"id":"batch","recording_id":"missing","recording_revision":1,"ranges":[{"start":0,"end":16}]}}),
@@ -521,6 +575,7 @@ mod tests {
                 "play_recording",
                 json!({"recordingId":"missing","revision":1,"range":{"start":0,"end":16}}),
             ),
+            #[cfg(native_capture)]
             (
                 "save_review",
                 json!({"request":{"event_id":"event","segment_id":"missing","expected_revision":1,"action":{"kind":"judge","verdict":"no"}},"proof":null}),
@@ -579,7 +634,8 @@ mod tests {
         let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
             .build()
             .unwrap();
-        let cases = window_cases();
+        let mut cases = window_cases();
+        cases.extend(handoff_window_cases());
         #[cfg(native_capture)]
         {
             let mut tested: Vec<_> = cases.iter().map(|(name, _)| *name).collect();
@@ -608,6 +664,131 @@ mod tests {
                 "status window {command}: {from_status:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_phone_has_no_command_that_edits_a_review_or_receives_a_recording() {
+        macro_rules! desktop_commands {
+            (shared { $($_variant:ident => $_shared:ident: $args:ty, $reply:ty;)* }
+             desktop_capture { $($_capture_variant:ident => $capture:ident: $capture_args:ty, $capture_reply:ty;)* }) => {
+                [$(stringify!($capture)),*]
+            };
+        }
+        let desktop_only = seamone_core::with_ipc_commands!(desktop_commands);
+        for command in ["save_review", "save_error_mark", "save_error_marks"] {
+            assert!(desktop_only.contains(&command));
+        }
+        let (_folder, app) = app_fixture();
+        let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
+            .build()
+            .unwrap();
+        for command in desktop_only {
+            let error = invoke(&other, command, serde_json::json!([])).unwrap_err();
+            let missing = error == format!("Command {command} not found");
+            assert_eq!(missing, !cfg!(native_capture), "{command}: {error}");
+        }
+    }
+
+    #[cfg(native_capture)]
+    fn poll_until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            if let Some(value) = look() {
+                return value;
+            }
+            assert!(std::time::Instant::now() < deadline, "waited for {what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(native_capture)]
+    #[test]
+    fn two_apps_hand_over_a_recording_after_both_people_agree() {
+        use seamone_core::{
+            ipc::command,
+            nearby::{ReceiveStep, SendStep},
+        };
+        use seamone_runtime::{LibraryService, test_support};
+        use serde_json::json;
+
+        let (_desktop_folder, desktop_app) = app_fixture();
+        let desktop = WebviewWindowBuilder::new(&desktop_app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        poll_until("a free port", || {
+            invoke(&desktop, "start_receiving", json!({})).ok()
+        });
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/native-tests");
+        let folder = tempfile::tempdir_in(root).unwrap();
+        let (service, segment) = test_support::transcribed(folder.path()).unwrap();
+        let service = test_support::beside(service, &desktop.state::<LibraryService>()).unwrap();
+        let phone_app = register_commands(mock_builder())
+            .manage(service)
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let phone = WebviewWindowBuilder::new(&phone_app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+
+        let found = typed_reply::<command::FindDesktops>(&phone, json!({}));
+        assert_eq!(found.len(), 1);
+        let started = typed_reply::<command::StartHandoff>(
+            &phone,
+            json!({
+                "desktopId":found[0].id,
+                "recordingId":segment.recording_id,
+                "revision":segment.recording_revision
+            }),
+        );
+        let code = poll_until("the phone's digits", || {
+            match typed_reply::<command::GetHandoffStatus>(&phone, json!({}))?.step {
+                SendStep::Comparing { code } => Some(code),
+                _ => None,
+            }
+        });
+        invoke(
+            &phone,
+            "confirm_handoff",
+            json!({"session":started.session}),
+        )
+        .unwrap();
+        let visit = poll_until("the offer", || {
+            typed_reply::<command::GetReceiveStatus>(&desktop, json!({}))?
+                .visit
+                .filter(|visit| matches!(visit.step, ReceiveStep::Offered { .. }))
+        });
+        let ReceiveStep::Offered { code: shown, .. } = visit.step else {
+            unreachable!()
+        };
+        assert_eq!(shown, code);
+        assert_eq!(
+            typed_reply::<command::GetLibrary>(&desktop, json!({})).recordings,
+            []
+        );
+        invoke(
+            &desktop,
+            "answer_handoff",
+            json!({"session":visit.session,"accept":true}),
+        )
+        .unwrap();
+        poll_until("the receipt", || {
+            let status = typed_reply::<command::GetHandoffStatus>(&phone, json!({}))?;
+            (status.step == SendStep::Saved).then_some(())
+        });
+
+        let library = typed_reply::<command::GetLibrary>(&desktop, json!({}));
+        assert_eq!(library.recordings.len(), 1);
+        assert_eq!(library.pending_training, 0);
+        let page = typed_reply::<command::GetSegments>(
+            &desktop,
+            json!({"recordingId":library.recordings[0].id,"offset":0}),
+        );
+        assert_eq!(page.segments.len(), 1);
+        assert_eq!(page.segments[0].text, segment.text);
+        assert!(page.segments[0].verdict.is_none() && page.segments[0].verified.is_none());
+        invoke(&desktop, "stop_receiving", json!({})).unwrap();
+        assert!(typed_reply::<command::GetReceiveStatus>(&desktop, json!({})).is_none());
     }
 
     #[cfg(native_capture)]
@@ -911,6 +1092,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_batch_saves_disjoint_ranges_through_trusted_ipc() {
         use seamone_core::{
@@ -997,6 +1179,7 @@ mod tests {
         assert_eq!(speakers, [None, None, Some(json!("unknown"))]);
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_batch_saves_every_speaker_or_none_through_trusted_ipc() {
         use serde_json::json;
@@ -1135,6 +1318,7 @@ mod tests {
         }
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_correction_ipc_rejects_stale_revision_and_old_playback() {
         use seamone_core::review::{Action, PlaybackReply, Request, Segment};
@@ -1230,6 +1414,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_error_mark_and_preview_require_separate_full_playback_for_correction() {
         use seamone_core::{
@@ -1391,6 +1576,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_review_ipc_checks_playback_revision_replay_and_window_trust() {
         use seamone_core::review::{Action, PlaybackReply, Request, Segment, Verdict};

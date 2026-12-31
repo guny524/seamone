@@ -40,7 +40,7 @@ fn line() -> Segment {
 }
 
 fn opened_before_model_status(info: &RecordingInfo, segments: Vec<Segment>) -> Workspace {
-    let workspace = Workspace::new();
+    let workspace = Workspace::editing();
     workspace.receive_library(0, Ok(library(info.clone(), true)));
     workspace.open(info.clone());
     workspace.receive_review_data(workspace.navigation.get_untracked(), Ok((segments, vec![])));
@@ -156,7 +156,7 @@ fn a_late_microphone_save_keeps_the_transcription_error_and_retry_target() {
 #[test]
 fn microphone_auto_open_yields_to_a_later_selection() {
     scenario(|| {
-        let workspace = Workspace::new();
+        let workspace = Workspace::editing();
         let source = recording("original", AWAITING_TRANSCRIPTION);
         workspace.receive_library(0, Ok(library(source.clone(), true)));
         let on_saved = workspace.after_microphone_save();
@@ -226,7 +226,7 @@ fn a_late_microphone_reply_preserves_a_successful_first_transcription() {
 #[test]
 fn an_open_recording_keeps_its_identity_without_a_library_page_or_notice() {
     scenario(|| {
-        let workspace = Workspace::new();
+        let workspace = Workspace::editing();
         let info = recording("meeting", AWAITING_TRANSCRIPTION);
         workspace.open_ingested(info.clone());
         workspace.receive_review_data(workspace.navigation.get(), Ok((vec![], vec![])));
@@ -293,7 +293,7 @@ fn empty_success_survives_failed_refresh_and_switching_recordings() {
 #[test]
 fn an_old_library_reply_cannot_replace_recovery_or_reopen_the_intro() {
     scenario(|| {
-        let workspace = Workspace::new();
+        let workspace = Workspace::editing();
         workspace.model.receive(Ok(Download::Ready), None);
         workspace.refresh();
         let first = workspace.library_request.get();

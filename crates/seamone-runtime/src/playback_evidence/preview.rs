@@ -1,18 +1,18 @@
 //! 미리듣기에서만 시간축을 줄인다. 출력 장치의 시계와 검수용 원본은 그대로 둔다.
 use seamone_core::{playback::PreviewSpeed, review::SampleRange};
 
-pub(super) struct Clock {
+pub(crate) struct Clock {
     range: SampleRange,
     frames: u64,
 }
 
 impl Clock {
-    pub(super) fn source_position(&self, at: u64) -> u64 {
+    pub(crate) fn source_position(&self, at: u64) -> u64 {
         let frame = at.saturating_sub(self.range.start).min(self.frames);
         self.range.start + frame * (self.range.end - self.range.start) / self.frames
     }
 
-    pub(super) fn output_position(&self, at: u64) -> Result<u64, String> {
+    pub(crate) fn output_position(&self, at: u64) -> Result<u64, String> {
         if !(self.range.start..=self.range.end).contains(&at) {
             return Err("미리듣기 구간 밖으로 이동할 수 없습니다.".into());
         }

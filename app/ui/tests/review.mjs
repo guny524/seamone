@@ -47,12 +47,12 @@ async function captureReview(page, state) {
     await page.screenshot({ path:resolve(process.env.SEAMONE_UI_SCREENSHOTS,`seamone-${state}.png`) });
   }
 }
-async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, overlap = false, microphone = false, keyboard = false, phone = false, openRecording = true, firstTranscription = false, emptyLibrary = false, inferenceAvailable = false, failInitialLibrary = false, holdInitialLibrary = false, model, language, setup, permissions, failInitialSetup, failInitialPermissions, locale, hash = '' } = {}) {
+async function fixture({ infoSeen = true, invalidFirst = false, quick = false, long = false, branch = false, overlap = false, microphone = false, keyboard = false, phone = false, readOnly = phone, openRecording = true, firstTranscription = false, emptyLibrary = false, inferenceAvailable = false, failInitialLibrary = false, holdInitialLibrary = false, model, language, setup, permissions, failInitialSetup, failInitialPermissions, locale, hash = '' } = {}) {
   const page = await browser.newPage({...(phone ? {viewport:{width:390,height:844},hasTouch:true,isMobile:true} : firstTranscription ? {viewport:{width:800,height:600}} : {}), ...(locale ? {locale} : {})});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type()==='error') errors.push(message.text()); });
-  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, overlap, microphone, keyboard, firstTranscription, emptyLibrary, inferenceAvailable, failInitialLibrary, holdInitialLibrary, model, language, setup, permissions, failInitialSetup, failInitialPermissions });
+  await page.addInitScript(installReviewFixture, { wav: wav.toString('base64'), infoSeen, invalidFirst, quick, long, branch, overlap, microphone, keyboard, firstTranscription, emptyLibrary, inferenceAvailable, failInitialLibrary, holdInitialLibrary, model, language, setup, permissions, failInitialSetup, failInitialPermissions, readOnly });
   await page.goto(url + hash);
   if (!openRecording) return { page, errors };
   try { await page.getByRole('button', { name: '시험 녹음.wav', exact: true }).click({timeout:10000}); }
@@ -273,7 +273,7 @@ try {
     await finish(page,errors,'짧은 받아쓰기에서 배속과 1배속 구분, 원문 교정 후 정리본 재확인과 저장 실패 복구');
   }
   {
-    const {page,errors} = await fixture({openRecording:false,keyboard:'multiple',phone:true});
+    const {page,errors} = await fixture({openRecording:false,keyboard:'multiple',phone:true,readOnly:false});
     const button=name=>page.getByRole('button',{name,exact:true});
     await button('내일 회의는 네 시에 시작해요.').click();
     await expect(page.locator('.delivery-receipt')).toContainText('입력칸에 넣지 못해 복사 팝업을 표시했습니다.');
@@ -1116,6 +1116,7 @@ try {
     await expect(page.getByRole('button', {name:'선택한 음성.m4a'})).toHaveAttribute('aria-pressed','true');
     await expect(page.getByRole('button', {name:'기기 안에서 받아쓰기',exact:true})).toBeDisabled();
     await expect(page.getByText(/새 받아쓰기는 Whisper 엔진이 포함된 데스크톱 설치본/)).toBeVisible();
+    await expect(page.getByRole('button', {name:'빠른 검수 시작'})).toBeDisabled();
     await finish(page,errors,'file picker cancellation and successful import with microphone unavailable');
   }
   {
@@ -1392,16 +1393,22 @@ try {
     await expect.poll(()=>page.evaluate(()=>window.__REVIEW_TEST__.segments.find(s=>s.id==='s1').verified?.source)).toBe('accepted');
     await finish(page,errors,'unchanged or whitespace-only No cannot confirm; explicit reset requires a new binary playback and Yes');
   }
-  for (const phone of [false, true]) {
-    const { page, errors } = await fixture({ quick:true, overlap:true, phone });
+  for (const {phone,readOnly} of [{phone:false,readOnly:false},{phone:true,readOnly:false},{phone:true,readOnly:true}]) {
+    const { page, errors } = await fixture({ quick:true, overlap:true, phone, readOnly });
     await expect(page.locator('.segments .line-time')).toHaveText([
       '화자 A · 0:00.000 ~ 0:01.500','화자 B · 0:00.500 ~ 0:02.000','화자 미확정 · 0:01.000 ~ 0:02.500',
     ]);
-    await startQuick(page);
+    if (readOnly) await page.getByRole('button',{name:'전사 듣기',exact:true}).tap();
+    else await startQuick(page);
     await seekAndPause(page,1.5);
     await expect(page.locator('.scan-timeline .timeline-speaker')).toHaveText(['화자 A','화자 B','화자 미확정']);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone ? 390 : 1280);
-    await captureReview(page,phone ? 'speakers-mobile' : 'speakers-listen');
+    await captureReview(page,readOnly ? 'speakers-phone' : phone ? 'speakers-mobile' : 'speakers-listen');
+    if (readOnly) {
+      await expect(page.getByRole('button',{name:/^오류 표시/})).toHaveCount(0);
+      await finish(page,errors,'휴대폰에서는 겹친 세 화자의 전사를 나눠 읽기만 한다');
+      continue;
+    }
     await page.getByRole('button',{name:phone ? '오류 표시' : '오류 표시 (Space)',exact:true}).click();
     await expect(page.locator('.candidate-timeline .timeline-speaker')).toHaveText(['화자 A','화자 B','화자 미확정']);
     const targets = page.getByRole('group',{name:'오류를 표시할 화자',exact:true});
@@ -1409,7 +1416,7 @@ try {
       await expect(targets).toHaveCount(0);
       await page.getByRole('button',{name:'이어듣기',exact:true}).click();
       expect(await readState(page,'markCalls')).toEqual([]);
-      await finish(page,errors,'휴대폰에서는 겹친 세 화자의 전사를 나눠 읽고 화자별 오류 선택은 보이지 않는다');
+      await finish(page,errors,'좁은 화면에서는 겹친 세 화자의 전사를 나눠 읽고 화자별 오류 선택은 보이지 않는다');
       continue;
     }
     await expect(targets.getByRole('button')).toHaveCount(4);
@@ -2286,6 +2293,129 @@ try {
   }
   {
     const { page, errors } = await fixture({quick:true,branch:true,phone:true});
+    await expect(page.getByRole('button',{name:'빠른 검수 시작'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'오류와 수정본 교정 목록'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'이 조각 재생, 편집'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'저장한 글 복사'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'텍스트 파일로 저장'})).toHaveCount(0);
+    await expect(page.getByText('조각별 검증',{exact:true})).toHaveCount(0);
+    await page.getByRole('button',{name:'전사 듣기',exact:true}).tap();
+    await seekAndPause(page,2.25);
+    await expect(page.locator('.scan-timeline canvas')).toBeVisible();
+    await expect(page.locator('.scan-timeline').getByText('자동 전사문',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'오류 표시'})).toHaveCount(0);
+    await expect(page.getByRole('complementary',{name:'교정 대기'})).toHaveCount(0);
+    await page.keyboard.press('Space');
+    expect(await readState(page,'markCalls')).toEqual([]);
+    expect(await readState(page,'reviewCalls')).toBe(0);
+    await page.getByRole('button',{name:'듣기 나가기'}).tap();
+    await finish(page,errors,'phone uses a read-only timeline and never sends review edits');
+  }
+  {
+    const { page, errors } = await fixture({phone:true,openRecording:false});
+    await page.evaluate(() => { window.__REVIEW_TEST__.nextImport = '새로 가져온 음성.wav'; });
+    await page.getByRole('button',{name:'음성 파일 가져오기'}).tap();
+    await expect(page.getByRole('button',{name:'새로 가져온 음성.wav'})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'음성 듣기',exact:true}).tap();
+    await seekAndPause(page,0.25);
+    await expect(page.locator('.scan-timeline canvas')).toBeVisible();
+    await expect(page.getByRole('button',{name:'오류 표시'})).toHaveCount(0);
+    await page.getByRole('button',{name:'듣기 나가기'}).tap();
+    await finish(page,errors,'a phone can listen to a new import without waiting for a transcript');
+  }
+  {
+    const { page, errors } = await fixture({phone:true});
+    const panel = page.getByRole('region',{name:'데스크톱으로 보내기'});
+    const step = next => page.evaluate(next => { window.__REVIEW_TEST__.handoff.step = next; },next);
+    await expect(page.getByRole('region',{name:'휴대폰에서 받기'})).toHaveCount(0);
+    await panel.getByRole('button',{name:'데스크톱 찾기'}).tap();
+    await expect(panel.getByText('받는 중인 데스크톱을 찾지 못했습니다.',{exact:false})).toBeVisible();
+    await page.evaluate(() => { window.__REVIEW_TEST__.desktops = [{id:'192.168.0.2:47823',name:'서재 맥'}]; });
+    await panel.getByRole('button',{name:'데스크톱 찾기'}).tap();
+    await panel.getByRole('button',{name:'서재 맥'}).tap();
+    await expect(panel.getByText('시험 녹음.wav')).toBeVisible();
+    await step({state:'comparing',code:'042917'});
+    await expect(panel.getByLabel('확인 번호')).toHaveText('042917');
+    await captureReview(page,'mobile-handoff');
+    await panel.getByRole('button',{name:'번호가 같습니다'}).tap();
+    await expect(panel.getByText('데스크톱에서 받기를 누르면 보내기 시작합니다.')).toBeVisible();
+    await expect(panel.getByRole('button',{name:'번호가 같습니다'})).toHaveCount(0);
+    await step({state:'sending',sent:50,total:200});
+    await expect(panel.getByRole('progressbar',{name:'보내는 중'})).toHaveAttribute('value','25');
+    await expect(panel.getByRole('button',{name:'데스크톱 찾기'})).toHaveCount(0);
+    await panel.getByRole('button',{name:'보내기 취소'}).tap();
+    await expect(panel.getByText('보내기를 취소했습니다.')).toBeVisible();
+    await expect(panel.getByRole('button',{name:'보내기 취소'})).toHaveCount(0);
+    expect(await readState(page,'handoffCalls')).toEqual([
+      ['start_handoff',{desktopId:'192.168.0.2:47823',recordingId:'r',revision:1}],
+      ['confirm_handoff',{session:'handoff-1'}],
+      ['cancel_handoff',{session:'handoff-1'}],
+    ]);
+    await panel.getByRole('button',{name:'데스크톱 찾기'}).tap();
+    await panel.getByRole('button',{name:'서재 맥'}).tap();
+    await step({state:'sending',sent:200,total:200});
+    await expect(panel.getByRole('button',{name:'보내기 취소'})).toBeVisible();
+    await step({state:'saving'});
+    await expect(panel.getByText('이제 취소할 수 없습니다.',{exact:false})).toBeVisible();
+    await expect(panel.getByRole('button',{name:'보내기 취소'})).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'데스크톱 찾기'})).toHaveCount(0);
+    await step({state:'failed',reason:'상대 기기와 연결이 끊겼습니다.'});
+    await expect(panel.getByText('상대 기기와 연결이 끊겼습니다.')).toBeVisible();
+    await expect(page.getByRole('button',{name:/교정|오류 표시|검수/})).toHaveCount(0);
+    expect(await readState(page,'reviewCalls')).toBe(0);
+    await finish(page,errors,'phone finds a desktop, compares digits, sends and cancels without a correction entry');
+  }
+  {
+    const { page, errors } = await fixture({openRecording:false});
+    const panel = page.getByRole('region',{name:'휴대폰에서 받기'});
+    const visit = (session,step) => page.evaluate(({session,step}) => {
+      window.__REVIEW_TEST__.receiving.visit = {session,sender:'민지의 휴대폰',step};
+    },{session,step});
+    const offered = {state:'offered',code:'042917',title:'회의 녹음',samples:976000,lines:3};
+    await expect(page.getByRole('region',{name:'데스크톱으로 보내기'})).toHaveCount(0);
+    await panel.getByRole('button',{name:'받기 켜기'}).click();
+    await expect(panel.getByText("'서재 맥' 이름으로 휴대폰을 기다립니다.")).toBeVisible();
+    await visit('first',{state:'comparing',code:'042917'});
+    await expect(panel.getByLabel('확인 번호')).toHaveText('042917');
+    await expect(panel.getByRole('button',{name:'받기',exact:true})).toHaveCount(0);
+    await visit('first',offered);
+    await expect(panel.getByText('회의 녹음')).toBeVisible();
+    await expect(panel.getByText('1:01 · 글 3줄')).toBeVisible();
+    await captureReview(page,'desktop-receive');
+    await panel.getByRole('button',{name:'거절'}).click();
+    await expect(panel.getByText('받지 않았습니다.')).toBeVisible();
+    await visit('second',offered);
+    await panel.getByRole('button',{name:'받기',exact:true}).click();
+    await visit('second',{state:'receiving',received:100,total:200});
+    await expect(panel.getByRole('progressbar',{name:'받는 중'})).toHaveAttribute('value','50');
+    await expect(panel.getByRole('button',{name:'받기 취소'})).toBeVisible();
+    await visit('second',{state:'saving'});
+    await expect(panel.getByText('보관함에 저장하는 중입니다.')).toBeVisible();
+    await expect(panel.getByRole('button',{name:'받기 취소'})).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'거절'})).toHaveCount(0);
+    await page.evaluate(() => {
+      const state = window.__REVIEW_TEST__;
+      const recording = {...state.recordings[0],id:'received',name:'회의 녹음',engine:'전달받은 전사'};
+      state.recordings.unshift(recording);
+      state.receiving.visit.step = {state:'saved',recording};
+    });
+    await expect(page.getByRole('button',{name:'회의 녹음'})).toHaveAttribute('aria-pressed','true');
+    expect(await readState(page,'receiveCalls')).toEqual([{session:'first',accept:false},{session:'second',accept:true}]);
+    await visit('third',{state:'saving'});
+    await expect(panel.getByText('보관함에 저장하는 중입니다.')).toBeVisible();
+    await page.evaluate(() => {
+      const state = window.__REVIEW_TEST__;
+      state.savedOnStop = {...state.recordings[0],id:'saved-on-stop',name:'끄는 동안 저장한 녹음'};
+    });
+    await panel.getByRole('button',{name:'받기 끄기'}).click();
+    await expect(page.getByRole('button',{name:'끄는 동안 저장한 녹음'})).toHaveAttribute('aria-pressed','true');
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button',{name:'보관함',exact:true}).click();
+    await expect(panel.getByRole('button',{name:'받기 켜기'})).toBeVisible();
+    await finish(page,errors,'desktop shows who is sending, then declines, receives and opens the recording, even one saved while it stops');
+  }
+  {
+    const { page, errors } = await fixture({quick:true,branch:true,phone:true,readOnly:false});
     const tap = name => page.getByRole('button',{name,exact:true}).tap();
     await tap('빠른 검수 시작');
     await seekAndPause(page,2.25);
@@ -2329,7 +2459,7 @@ try {
     await captureReview(page,'mobile-pending');
     await tap('교정 목록 열기');
     await expect(page.getByRole('heading',{name:'수정본 그대로 확인',exact:true})).toBeVisible();
-    await finish(page,errors,'phone touch review compares both halves, retains branches, cancels a choice and retries a save');
+    await finish(page,errors,'narrow desktop touch review compares both halves, retains branches, cancels a choice and retries a save');
   }
   {
     const page = await browser.newPage({viewport:{width:1280,height:900}});
