@@ -114,6 +114,19 @@ class ReviewWrites(unittest.TestCase):
         self.assertIn('Store::confirm_all writes training_queue', diagnostic)
         self.assertIn('WritePermit', diagnostic)
 
+    def test_raw_identifiers_keep_the_actual_review_scope_name(self):
+        source = 'impl Store { fn r#confirm_all(&self) { self.db.r#execute("UPDATE segments SET body=?1 WHERE id=?2", params); } }'
+        self.assertIn('Store::confirm_all writes segments outside the authorized review gate', self.errors(source))
+        ordinary = 'fn r#read(&self) { let r#fn = 1; self.db.r#query_row("SELECT body FROM segments WHERE id=?1", params, callback); }'
+        self.assertEqual(self.errors(ordinary), '')
+
+    def test_raw_keyword_function_names_do_not_introduce_fake_parent_scopes(self):
+        for keyword in ('mod', 'impl', 'fn'):
+            with self.subTest(keyword=keyword):
+                source = 'impl Store { fn r#' + keyword + '(&self) { fn read() {} read(); } }'
+                names = [scope.name for scope in check_review_writes.functions(source)[1]]
+                self.assertEqual(names, ['Store::' + keyword, 'Store::' + keyword + '::read'])
+
     def test_repository_writes_match_the_boundary(self):
         self.assertEqual(check(ROOT), [])
 

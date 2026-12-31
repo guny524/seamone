@@ -121,6 +121,8 @@ def functions(source, test_only=False):
     for index, token in enumerate(code):
         if token.text not in {'impl', 'mod', 'fn'} or index + 1 >= len(code):
             continue
+        if source.startswith('r#', token.start):
+            continue
         if token.text == 'fn' and not re.fullmatch(r'[A-Za-z_]\w*', code[index + 1].text):
             continue
         end = index + 1
