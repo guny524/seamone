@@ -530,8 +530,13 @@ fn a_desktop_that_was_told_to_keep_the_recording_saves_it_even_if_it_stops_recei
         let receipt = link.receive(&control, PATIENCE).unwrap();
         assert_eq!(receipt, Message::Receipt { saved: true });
         drop(link);
+        let last = stopping.join().unwrap().unwrap().visit.unwrap();
+        assert_eq!(last.session, session);
+        let ReceiveStep::Saved { recording } = last.step else {
+            panic!("the last status names the saved recording: {last:?}");
+        };
+        assert_eq!(room.desktop.library().unwrap().recordings, [recording]);
     });
-    assert_eq!(room.desktop.library().unwrap().recordings.len(), 1);
     assert_eq!(fs::read_dir(room.kept_audio()).unwrap().count(), 1);
 }
 

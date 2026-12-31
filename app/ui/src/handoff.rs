@@ -333,9 +333,17 @@ impl Receiving {
             });
     }
 
-    fn stop(self) {
+    /// The desktop finishes a save it has begun before it stops, so this screen may hear of the
+    /// recording only from the last status.
+    fn stop(self, on_saved: Callback<RecordingInfo>) {
+        let before = self.0.status.get_untracked();
         self.0
-            .ask::<command::StopReceiving>(EmptyArgs {}, move |()| self.0.status.set(None));
+            .ask::<command::StopReceiving>(EmptyArgs {}, move |last| {
+                self.0.status.set(None);
+                if let Some(recording) = last.and_then(|last| newly_saved(before.as_ref(), &last)) {
+                    on_saved.run(recording);
+                }
+            });
     }
 
     fn answer(self, accept: bool) {
@@ -374,7 +382,11 @@ fn newly_saved(before: Option<&ReceiveStatus>, now: &ReceiveStatus) -> Option<Re
 }
 
 #[component]
-pub(crate) fn ReceivePanel(receiving: Receiving, browsing: Signal<bool>) -> impl IntoView {
+pub(crate) fn ReceivePanel(
+    receiving: Receiving,
+    browsing: Signal<bool>,
+    on_saved: Callback<RecordingInfo>,
+) -> impl IntoView {
     let watched = receiving.0;
     let asking = watched.asking;
     view! {
@@ -385,7 +397,7 @@ pub(crate) fn ReceivePanel(receiving: Receiving, browsing: Signal<bool>) -> impl
                     <Show when=move || receiving.is_on() fallback=move || view! {
                         <button disabled=move || asking.get() on:click=move |_| receiving.start()>"받기 켜기"</button>
                     }>
-                        <button disabled=move || asking.get() on:click=move |_| receiving.stop()>"받기 끄기"</button>
+                        <button disabled=move || asking.get() on:click=move |_| receiving.stop(on_saved)>"받기 끄기"</button>
                     </Show>
                 </div>
                 <div aria-live="polite">{move || match watched.status.get() {
@@ -494,7 +506,10 @@ mod tests {
                 recording: recording.clone(),
             },
         );
-        assert_eq!(newly_saved(Some(&offered), &saved), Some(recording));
+        let saving = visited("now", ReceiveStep::Saving);
+        for before in [&offered, &saving] {
+            assert_eq!(newly_saved(Some(before), &saved), Some(recording.clone()));
+        }
         assert_eq!(newly_saved(Some(&saved), &saved), None);
         assert_eq!(newly_saved(None, &saved), None);
         assert_eq!(newly_saved(Some(&saved), &offered), None);

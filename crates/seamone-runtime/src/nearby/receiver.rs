@@ -429,16 +429,15 @@ impl Receiver {
     }
 
     /// Stops waiting, cancels a transfer in progress and frees the port before returning. A
-    /// recording that is already being saved is saved first.
-    pub(crate) fn stop(&self) {
-        let Some(Wait { desk, thread }) = self.wait().take() else {
-            return;
-        };
+    /// recording that is already being saved is saved first, and the returned last status names it.
+    pub(crate) fn stop(&self) -> Option<ReceiveStatus> {
+        let Wait { desk, thread } = self.wait().take()?;
         desk.open.store(false, Ordering::SeqCst);
         if let Some(visitor) = desk.visitor().as_ref() {
             visitor.control.cancel();
         }
         let _ = thread.join();
+        Some(desk.status())
     }
 
     #[cfg(any(test, feature = "test-support"))]

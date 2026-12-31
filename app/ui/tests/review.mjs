@@ -804,9 +804,16 @@ try {
     });
     await expect(page.getByRole('button',{name:'회의 녹음'})).toHaveAttribute('aria-pressed','true');
     expect(await readState(page,'receiveCalls')).toEqual([{session:'first',accept:false},{session:'second',accept:true}]);
+    await visit('third',{state:'saving'});
+    await expect(panel.getByText('보관함에 저장하는 중입니다.')).toBeVisible();
+    await page.evaluate(() => {
+      const state = window.__REVIEW_TEST__;
+      state.savedOnStop = {...state.recordings[0],id:'saved-on-stop',name:'끄는 동안 저장한 녹음'};
+    });
     await panel.getByRole('button',{name:'받기 끄기'}).click();
     await expect(panel.getByRole('button',{name:'받기 켜기'})).toBeVisible();
-    await finish(page,errors,'desktop shows who is sending, then declines, receives and opens the recording');
+    await expect(page.getByRole('button',{name:'끄는 동안 저장한 녹음'})).toHaveAttribute('aria-pressed','true');
+    await finish(page,errors,'desktop shows who is sending, then declines, receives and opens the recording, even one saved while it stops');
   }
   {
     const { page, errors } = await fixture({quick:true,branch:true,phone:true,readOnly:false});

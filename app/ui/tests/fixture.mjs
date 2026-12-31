@@ -28,7 +28,7 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
     const state = { segments, recordings: [recording], saves: 0, delayNextSave: 0, failNextSave: false, infoSeen, exports: 0,
       microphone: { state: microphone ? 'idle' : 'unavailable' }, finishCalls: [], failMicSave: false, nextImport: null,
       marks: [], markCalls: [], rangeCalls: [], playCalls: [], controlCalls: [], reviewCalls: 0, reviewPlaybackCalls: 0, endedCalls: 0, holdNextPlayback: false, holdNextStop: false, failNextMark: false, lostMarkReply: false };
-    Object.assign(state,{desktops:[],findCalls:0,handoffCalls:[],handoff:null,receiveCalls:[],receiving:null});
+    Object.assign(state,{desktops:[],findCalls:0,handoffCalls:[],handoff:null,receiveCalls:[],receiving:null,savedOnStop:null});
     const phoneOnly = ['find_desktops','start_handoff','confirm_handoff','cancel_handoff','get_handoff_status'];
     const desktopOnly = ['start_receiving','stop_receiving','get_receive_status','answer_handoff'];
     state.output = {session:null, state:'idle', position:0, heard:false, error:null};
@@ -118,7 +118,15 @@ export const installReviewFixture = ({ wav, infoSeen, invalidFirst, quick, long,
       }
       if (command === 'get_receive_status') return copy(state.receiving);
       if (command === 'start_receiving') { state.receiving = {name:'서재 맥',visit:null}; return copy(state.receiving); }
-      if (command === 'stop_receiving') { state.receiving = null; return; }
+      if (command === 'stop_receiving') {
+        const last = state.receiving;
+        state.receiving = null;
+        if (state.savedOnStop) {
+          state.recordings.unshift(state.savedOnStop);
+          last.visit.step = {state:'saved',recording:state.savedOnStop};
+        }
+        return copy(last);
+      }
       if (command === 'answer_handoff') {
         state.receiveCalls.push(copy(args));
         if (args.session !== state.receiving?.visit?.session) throw '이미 다른 전송으로 바뀌었습니다.';

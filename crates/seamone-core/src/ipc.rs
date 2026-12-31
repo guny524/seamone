@@ -179,7 +179,7 @@ macro_rules! with_ipc_commands {
                 StartRecording => start_recording: EmptyArgs, $crate::capture::Status;
                 FinishRecording => finish_recording: FinishRecordingArgs, Option<RecordingInfo>;
                 StartReceiving => start_receiving: EmptyArgs, ReceiveStatus;
-                StopReceiving => stop_receiving: EmptyArgs, ();
+                StopReceiving => stop_receiving: EmptyArgs, Option<ReceiveStatus>;
                 GetReceiveStatus => get_receive_status: EmptyArgs, Option<ReceiveStatus>;
                 AnswerHandoff => answer_handoff: AnswerHandoffArgs, ();
             }

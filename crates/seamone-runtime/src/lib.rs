@@ -391,10 +391,11 @@ impl LibraryService {
             foreground: std::sync::Arc::clone(&self.background.foreground),
         })
     }
-    /// Cancels a transfer in progress and closes the port before returning.
+    /// Cancels a transfer in progress and closes the port before returning. A recording that is
+    /// already being saved is saved first, and the returned last status names it.
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-    pub fn stop_receiving(&self) {
-        self.receiver.stop();
+    pub fn stop_receiving(&self) -> Option<seamone_core::nearby::ReceiveStatus> {
+        self.receiver.stop()
     }
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     #[must_use]

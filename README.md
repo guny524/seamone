@@ -120,7 +120,7 @@ graph LR
 - 기기를 등록해 두지 않는다. 연결 열쇠는 데스크톱에서 받기를 켤 때마다 새로 만들므로 보낼 때마다 번호를 비교한다
 - 두 기기가 같은 IPv4 서브넷에 있어야 한다. 서브넷이 /24보다 넓고 두 기기의 /24 대역이 다르면 multicast가 통해야 찾을 수 있다. 기기 사이 통신을 막는 손님용 Wi-Fi에서는 찾지 못한다
 - 휴대폰 화면이 쓰는 명령은 `find_desktops({})`, `start_handoff({ desktopId, recordingId, revision })`, `confirm_handoff({ session })`, `cancel_handoff({ session })`, `get_handoff_status({})`다. 상태의 `step.state`는 `connecting`, `comparing`, `waiting`, `sending`, `saving`, `saved`, `declined`, `cancelled`, `failed` 중 하나다
-- 데스크톱에만 있는 명령은 `start_receiving({})`, `stop_receiving({})`, `get_receive_status({})`, `answer_handoff({ session, accept })`다. 상태의 `visit.step.state`는 `comparing`, `offered`, `receiving`, `saving`, `saved`, `declined`, `cancelled`, `failed` 중 하나다. Android와 iOS 앱에는 이 명령과 검수·교정 명령을 등록하지 않아 화면 밖에서 호출해도 거절된다
+- 데스크톱에만 있는 명령은 `start_receiving({})`, `stop_receiving({})`, `get_receive_status({})`, `answer_handoff({ session, accept })`다. 상태의 `visit.step.state`는 `comparing`, `offered`, `receiving`, `saving`, `saved`, `declined`, `cancelled`, `failed` 중 하나다. `stop_receiving`은 이미 시작한 저장을 마친 뒤 마지막 상태를 돌려주고, 화면은 그 상태에 저장된 녹음이 있으면 보관함을 새로 불러온다. Android와 iOS 앱에는 이 명령과 검수·교정 명령을 등록하지 않아 화면 밖에서 호출해도 거절된다
 - `make test`는 이 전송을 같은 컴퓨터의 loopback 주소에서 보관함 두 개로 시험한다. 거절, 저장 직전까지의 취소, 연결 끊김, 손상, 길이 초과, 다른 네트워크의 기기, 다시 보내기 뒤의 보관함과 임시 파일을 확인한다
 
 ## 3. 실행과 검증

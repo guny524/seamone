@@ -38,8 +38,9 @@ pub fn App() -> impl IntoView {
     let can_edit_review = Signal::derive(move || workspace.can_edit_review.get() == Some(true));
     let sending = Sending::new();
     let receiving = Receiving::new();
+    let open_ingested = Callback::new(move |info| workspace.open_ingested(info));
     Effect::new(move |_| match workspace.can_edit_review.get() {
-        Some(true) => receiving.follow(Callback::new(move |info| workspace.open_ingested(info))),
+        Some(true) => receiving.follow(open_ingested),
         Some(false) => sending.follow(),
         None => {}
     });
@@ -65,9 +66,9 @@ pub fn App() -> impl IntoView {
                 class:is-correcting=correcting>
                 <aside class="library-pane" aria-labelledby="library-heading">
                     <MicrophonePanel microphone
-                        browsing=show_capture_start on_saved=Callback::new(move |info| workspace.open_ingested(info))/>
+                        browsing=show_capture_start on_saved=open_ingested/>
                     <Show when=move || can_edit_review.get()>
-                        <ReceivePanel receiving browsing=show_capture_start/>
+                        <ReceivePanel receiving browsing=show_capture_start on_saved=open_ingested/>
                     </Show>
                     <Library workspace browsing/>
                 </aside>
