@@ -409,7 +409,81 @@ fn transcription_rejects_oversized_reads_and_truncated_later_audio() {
             .transcribe(&info.id, &mut engine, &korean(), "test", "short")
             .is_err()
     );
-    assert_eq!(engine.samples, minute);
+    assert_eq!(engine.samples, 0);
+    assert_eq!(store.segments(&info.id).unwrap(), []);
+    assert_eq!(store.recording(&info.id).unwrap(), info);
+}
+
+#[test]
+fn transcription_rejects_replaced_pcm_before_the_engine_reads_it() {
+    let root = fixture();
+    let path = root.path().join("meeting.wav");
+    meeting_wav(&path, 77);
+    let mut store = Store::open(&root.path().join("app")).unwrap();
+    let info = store.import(&path).unwrap();
+    let saved = store.audio.existing_path(&info.id).unwrap();
+    let mut file = fs::OpenOptions::new().write(true).open(&saved).unwrap();
+    file.seek(SeekFrom::Start(44)).unwrap();
+    file.write_all(&4321_i16.to_le_bytes()).unwrap();
+    drop(file);
+    let mut engine = MeetingProbe {
+        samples: 0,
+        fail_on_second: false,
+    };
+    let result = store.transcribe(&info.id, &mut engine, &korean(), "test", "replaced");
+    assert!(result.is_err());
+    assert_eq!(engine.samples, 0);
+    assert_eq!(store.segments(&info.id).unwrap(), []);
+    assert_eq!(store.recording(&info.id).unwrap(), info);
+    let mut file = fs::OpenOptions::new().write(true).open(&saved).unwrap();
+    file.seek(SeekFrom::Start(44)).unwrap();
+    file.write_all(&1234_i16.to_le_bytes()).unwrap();
+    drop(file);
+    assert_eq!(
+        store
+            .transcribe(&info.id, &mut engine, &korean(), "test", "retry")
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn transcription_rejects_an_in_place_change_to_a_later_window() {
+    use seamone_asr::{TranscribeError, Transcriber};
+    use seamone_core::TranscriptSegment;
+    struct MutatingEngine {
+        path: PathBuf,
+        calls: usize,
+    }
+    impl Transcriber for MutatingEngine {
+        fn transcribe(
+            &mut self,
+            _: &[f32],
+            _: Option<&str>,
+        ) -> Result<Vec<TranscriptSegment>, TranscribeError> {
+            self.calls += 1;
+            if self.calls == 1 {
+                let mut file = fs::OpenOptions::new().write(true).open(&self.path).unwrap();
+                file.seek(SeekFrom::Start(44 + 70 * 16_000 * 2)).unwrap();
+                file.write_all(&999_i16.to_le_bytes()).unwrap();
+            }
+            Ok(vec![TranscriptSegment::new(0, 50, "test")])
+        }
+    }
+    let root = fixture();
+    let path = root.path().join("meeting.wav");
+    meeting_wav(&path, 77);
+    let mut store = Store::open(&root.path().join("app")).unwrap();
+    let info = store.import(&path).unwrap();
+    // Change a block not read in the first window, rather than the tail of a cached block.
+    let mut engine = MutatingEngine {
+        path: store.audio.existing_path(&info.id).unwrap(),
+        calls: 0,
+    };
+    let result = store.transcribe(&info.id, &mut engine, &korean(), "test", "changed");
+    assert!(result.is_err(), "changed recording was committed");
+    assert_eq!(engine.calls, 1);
     assert_eq!(store.segments(&info.id).unwrap(), []);
     assert_eq!(store.recording(&info.id).unwrap(), info);
 }

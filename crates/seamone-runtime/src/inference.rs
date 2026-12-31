@@ -126,7 +126,8 @@ pub(super) fn with_engine(
         active.insert(id.to_owned(), Vec::new());
     }
     let _active = Active(&state.progress, id);
-    let (info, audio) = state.store()?.prepare_transcription(id)?;
+    let (info, source) = state.store()?.prepare_transcription_source(id)?;
+    let audio = source.verify()?;
     let (segments, language) =
         crate::audio::transcription::transcribe(audio, engine, choice, |text| {
             if let Some(lines) = state.progress.active().get_mut(id) {
