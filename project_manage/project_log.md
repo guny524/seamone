@@ -958,3 +958,15 @@
 - Android/iOS 실제 컴파일과 실기기 Wi-Fi 전송, 별도 macOS 기기 단축키/마이크/자동 입력 시험은 노트북 앱 설치·실행 금지 규칙과 장비 제약으로 확인하지 못했다.
 - 노트북 고부하(loadavg 90~230) 상태에서 기존 2초 제한 녹음 시험 2개(`app/src-tauri/src/lib.rs`, `crates/seamone-runtime/src/service_tests.rs`)가 간헐적으로 시간 초과 실패한다(코드 수정 없이 원인만 기록).
 - 한도 현황(08:45 KST `rate_limit.sh all`): Codex 주간 83%, agy Gemini 주간 49% / 5시간 68%, Claude 조회는 고부하로 `exit 137` 타임아웃(워커 8명 완료까지 한도 차단 없음).
+
+
+## 2026-12-31 13:20 미병합 브랜치 전체 마무리 및 develop 통합 완료
+- 사용자 지시에 따라 `project_manage/` 정리(`_done_0015`, `_done_0039`, `_done_0041` `git mv`, `GEMINI.md` 추가, 하위 이슈 board/log 갱신)와 미병합 브랜치 전체 마무리를 완료하고 `develop`에 모두 병합했다.
+- **병합 완료 내역**:
+  1. **W9 (`fb83c84`)**: W1+W8 Astra 2차 검토 정적 검사 변이 누락 6건 해결 및 `make check-architecture` 172개 Python 시험 통과.
+  2. **W4 (`25f6797`)**: `#3`, `#5`, 받아쓰기 키보드 정리기 폴백, 다중 화자 원자적 오류 표시, 60초 경계 무음 스킵(Astra 2차 검토 5/5 해결) 및 `develop` 통합 완료.
+  3. **W3 (`ac4929c`)**: 기기 학습 재시작 안전 outbox, 2단계 평가, `SecureSum`, 평가 중 설치 차단(`Refusal::Evaluating`) 및 `develop` 통합 완료.
+  4. **W7 (`5bfd44f`)**: `#40` 휴대폰 읽기 전용 전송 스트림, LAN 서브넷 제한, TLS 1.3 6자리 번호 확인, `Ready`/`Keep` 2단계 저장 확정, `COMMIT` 실패 시 안전 파일 정리 및 `develop` 통합 완료(브라우저 81개 시나리오, core 95 / runtime 232 / host 62 / ui 110 통과).
+  5. **`desktop-whisper` runtime doctest 수정**: `crates/seamone-runtime/src/store/handoff.rs`의 `crate::training` 역방향 참조를 제거해 `make test CARGO_FEATURES=desktop-whisper`의 doctest 7개 실패를 해결.
+- **부산물 정리**: 5개 작업 worktree(`w1`, `w2`, `w3`, `w4`, `w7`, `w9` 포함 총 약 24.2 GB)와 로컬 브랜치, 메인 레포 `.serena/`, `.tmp/conductor/` 임시 프롬프트와 로그를 정리했다(`.tmp/pstack-workers.JBo0ok` 4.5 MB 세션 원본 보존 예외는 유지).
+- **Android/iOS 툴체인 확인**: 이 노트북에는 `adb`만 있고 Android SDK, `emulator`, `sdkmanager`, Android/iOS Rust target, Xcode가 설치되어 있지 않아 실기기·에뮬레이터 빌드는 수행하지 못했으며, 대신 휴대폰 조건 모의 컴파일과 시험(host 41, runtime 158)을 통과시켰다.

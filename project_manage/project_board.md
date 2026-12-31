@@ -2,14 +2,10 @@
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
 ## 다음 세션에서 먼저 읽을 내용
 - **제품 목표**는 사용자가 단축키로 말하면 기기에서 받아쓰고, 말뜻을 보존하며 정리한 글을 입력칸에 넣는 것이다. 음성과 원문, 정리본은 기기에 두고 사람이 확인한 자료로 받아쓰기 모델과 정리 모델을 각각 학습한다. [제품과 학습 범위](project_decision.md#pd21-사용자가-쓰는-언어로-그-사람의-말을-잘-받아쓰는-받아쓰기-키보드에-라벨링을-붙인다)
-- **2026-12-30 ~ 2026-12-31 09:00 KST 밤샘 자율 실행 결과**를 [마감 보고](project_log.md#2026-12-31-0850-밤샘-자율-실행-마감-보고)에 남겼다.
-  - **`develop` 병합 완료**: W1+W8(`bb9ef43`, PD26 스냅샷 차단 검사 제거, PD27 Actions를 `push on develop`/`main`으로 제한, `#15` 제품 시작 등록 검사, `#39`/`#41` 앱과 연합학습 폴더·경계 분리) 및 W2/W5(`6669e33`, PD18 `research/` -> `model_eval/` 이동, `#4` 무라벨 FL 모의실험 이식과 901개 시험 통과). 통합된 `develop`에서 `make check-architecture LINT_BASE_REF=origin/develop`(167개 Python 시험), `make check-domain`, `make -C model_eval lint`를 직접 확인했다.
-  - **원격 브랜치 보존(독립 검토 수정 대기 또는 검토 대기, `develop` 미병합)**:
-    - `origin/guny524/local-keyboard-20261230` (`4fc0320`): 12월 30일 기존 로컬 미커밋 작업 209개 파일 보존
-    - `origin/guny524/w3-device-training-fl` (`c3708d6`): 기기 재시작 안전 outbox, 2단계 평가, `SecureSum` 구현. Astra 2차 검토에서 4/8 해결, 4건 엣지 케이스 잔여
-    - `origin/guny524/w4-keyboard-review` (`58cf54e`): 정리기 폴백 강화, `#5` 화자별 오류 표시와 `schema-v7.sql`, `#3` VAD/언어 감지 시험(브라우저 76개 시나리오 통과). Astra 1차 검토 사보타주 없음, 결함 5건(2-4~2-8)과 후속 2건(실제 정리기/화자 식별 연결) 확인
-    - `origin/guny524/w7-mobile-handoff-40` (`6e5965e`): `#40` 휴대폰 읽기 전용 전송 스트림과 LAN 발견/TLS 1.3 6자리 번호 확인/전송(브라우저 27개 시나리오, 휴대폰 모의 구성 통과). Astra 독립 검토 대기
-  - **W1+W8 후속 정적 검사 강화 6건**: Astra 2차 검토에서 1차 지적 8건은 모두 해결됐고, 파이썬 정적 검사기에 대한 추가 변이 6건(`if !cfg!(test) { return; }`, `#[cfg(test)]` catalog, `admit(&current, &current)`, `WHERE revision > 2`, `r#fetch_max`, `extern {`)이 남아 있다.
+- **2026-12-31 전체 통합 완료 (`develop`)**: 밤샘 및 오전 마무리 작업으로 W1+W8+W9(PD26, PD27, `#15`, `#39`, `#41`, 정적 검사 6건), W2+W5(PD18 `model_eval/`, `#4`), W4(`#3`, `#5`, 받아쓰기 키보드 정리기 폴백과 다중 화자 오류 표시), W3(기기 재시작 안전 outbox, 2단계 평가, `SecureSum`, SecAgg+), W7(`#40` 휴대폰 읽기 전용 전송 스트림과 LAN 발견, TLS 1.3 6자리 번호 확인, `Ready`/`Keep` 2단계 저장 확정)을 모두 Astra 6.3 Extra High 검토를 거쳐 `develop`에 병합하고 작업 worktree 5개(24.2 GB)를 전부 정리했다. 상세는 [통합 마감 보고](project_log.md#2026-12-31-1320-미병합-브랜치-전체-마무리-및-develop-통합-완료).
+- **남은 작업 (열린 이슈 유지)**:
+  - `#1`, `#3`, `#5`, `#40`, `none-2026_12_17-personal_voice_keyboard`: 실제 기기(macOS 별도 기기, Windows, Linux, Android, iOS) 설치·마이크·단축키·Wi-Fi 전송 시험 및 후속 기능(실제 LLM 정리기 모델 연결, 실제 CAM++ 화자 구분 연결, 휴대폰 기기 내 전사 엔진).
+  - `#4`, `none-2026_12_21-device_training_fl`: 공개 한국어 외 다국어/대규모 실측, 앱-서버 실제 네트워크 전송 및 배포 버전 설치 UI.
 - **운영 제약**: 사용자 노트북에 앱을 설치하거나 실행하지 않는다. GitHub Actions 무료 시간 절약을 위해 PR은 기본 Draft로 만들고 CI는 `develop` 병합 뒤에만 실행한다([PD27](project_decision.md#pd27-개인-github-저장소의-pr은-기본-draft로-만들고-github-actions-ci는-develop-merge-후push-on-develop에만-실행한다)).
 - **다시 쓸 자료**는 각 이슈의 `irreplaceable_evidence/`에 있다. [음성 검수 화면과 최종 Stitch 시안](none-2026_12_17-personal_voice_keyboard/issue_board.md#10-5-자원), [모델별 전사 결과](_done_0002-2026_11_19-start_model_cer/issue_board.md#10-5-자원), [학습 시험 준비와 결과](none-2026_12_21-device_training_fl/issue_board.md#10-5-자원)에서 연다.
 - 다른 세션이 남긴 전달: 없음
@@ -222,9 +218,9 @@
 - 폴더: `project_manage/_done_0039-2026_12_02-fl_component_layout`, [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
-- 상태: 구현 완료, 독립 검토 대기(`origin/guny524/w7-mobile-handoff-40`, `6e5965e`). `LibraryService::handoff_bundle` 읽기 전용 스트림, UDP 발견, TLS 1.3 6자리 번호 확인, 데스크톱 수락/임시파일 검증 저장, 휴대폰/데스크톱 전송 화면(브라우저 27개 시나리오, 휴대폰 모의 구성 통과)을 구현했다.
+- 상태: 코드 구현 및 Astra 2차 검토 수정 후 `develop` 병합 완료(2026-12-31, `5bfd44f`). `LibraryService::handoff_bundle` 읽기 전용 스트림, UDP 발견과 IPv4 로컬 서브넷 제한, TLS 1.3 6자리 번호 확인, `Ready`/`Keep` 2단계 저장 확정, 데스크톱 수락·임시파일 검증·`COMMIT` 실패 시 안전 파일 정리, 휴대폰/데스크톱 전송 화면(브라우저 81개 시나리오, 휴대폰 모의 구성 통과)을 모두 통합했다.
 - 폴더: `project_manage/0040-2026_12_02-phone_playback_lan_handoff`, [휴대폰 전사 확인과 로컬 전송 (#40)](https://github.com/guny524/seamone/issues/40)
-- 다음 행동: Astra 6.3 Extra High 독립 검토 후 `develop` 병합 및 Android/iOS 실기기 Wi-Fi 시험.
+- 다음 행동: 실제 Android/iOS 빌드와 Wi-Fi 실기기 전송 시험, 휴대폰 기기 내 전사 엔진 연결.
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
 - 상태: 완료(`develop` 병합). `make check-imports`와 `make check-architecture`로 앱과 연합학습 폴더 간 의존 방향과 경계를 강제한다.
@@ -296,6 +292,7 @@
 ### 6-2. 아직 정하지 않은 것 (기다리는 것)
 - [미합의] GitHub 필수 검사 복구. [통합 PR의 검사 실패 기록](https://github.com/guny524/seamone/actions/runs/49137066398)과 [GitHub의 공개 저장소 이벤트 정책](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)을 확인했다. 기본 브랜치에서 정한 검사만 신뢰할 수 있도록 유지한다. 권한과 PR 코드 미실행을 검토한 뒤 Seamone 저장소에 한해 `pull_request_target` 이벤트를 허용하는 안은 사용자 결정 전까지 적용하지 않는다
 - [미합의] [휴대폰 송신용 읽기 전용 메서드와 반환 타입](0040-2026_12_02-phone_playback_lan_handoff/issue_decision.md#미합의-휴대폰-송신-스트림의-runtime-공개-경계)을 보호 목록에 추가하는 승인. 기존 송신 준비는 시험 빌드에서 확인했다
+- [미합의] W7(`#40`) `develop` 통합 시 조정된 IPC·전송 형식 3건: (1) `TransferManifest`에 `language: Option<Language>` 추가(데스크톱에서 확정 전사로 올리려면 언어 필요), (2) `SaveCleanup` 명령을 데스크톱 전용으로 제한(휴대폰 읽기 전용 일관성), (3) `StopReceiving` 응답을 `Option<ReceiveStatus>`로 변경(저장 중 받기 끌 때 보관함 화면 갱신). 모두 `develop`에 반영돼 있으며 되돌릴 필요가 있으면 알려 주면 조정한다.
 - 큰 학습에 쓸 GPU: 집 서버를 써도 되는지와 클라우드 예산, 2026-11-19 에 물었고 답을 받지 못했다, 오늘 밤은 노트북만 쓴다, 직접 설계한 모델의 증류는 이 답 뒤에 한다
 - PD9: 시작 모델, #2 와 #3 의 측정을 기다린다
 - 서명: iOS 실기기 설치와 앱 장터 배포에는 사용자의 Apple 개발자 계정이 필요하다
