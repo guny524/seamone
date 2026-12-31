@@ -1,0 +1,30 @@
+{
+  "device": "Cpu",
+  "expected": "바람이 붑니다.",
+  "hidden": 1024,
+  "init_ms": 1634,
+  "intermediate": 3072,
+  "kind": "qwen3-0.6b-native-down-control",
+  "last_layer": 27,
+  "learning_rate": 0.002,
+  "output_key": "token_embd.weight",
+  "params": 32768,
+  "prompt_tokens": 181,
+  "rank": 4,
+  "raw": "음 바람이 바람이 붑니다",
+  "steps": [
+    {
+      "elapsed_ms": 3274,
+      "frozen_loss": 1.5628654956817627,
+      "grad_norms": [
+        0.0,
+        0.0,
+        0.0,
+        0.4039989709854126
+      ],
+      "loss": 1.5628654956817627,
+      "update": false
+    }
+  ],
+  "target_tokens": 8
+}

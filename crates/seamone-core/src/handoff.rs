@@ -2,10 +2,8 @@
 
 use crate::{
     TimedText,
-    capture::MAX_RECORDING_SECONDS,
-    review::{
-        MAX_RECORDING_TEXT_BYTES, MAX_TEXT_BYTES, RecordingInfo, SAMPLE_RATE, SampleRange, Segment,
-    },
+    capture::MAX_WAV_SAMPLES,
+    review::{MAX_RECORDING_TEXT_BYTES, MAX_TEXT_BYTES, RecordingInfo, SampleRange, Segment},
     valid_alignment,
 };
 use alloc::{string::String, vec::Vec};
@@ -132,7 +130,7 @@ pub struct AudioIdentity {
 
 impl AudioIdentity {
     fn wav_bytes(self) -> Result<u64, Error> {
-        if !(1..=u64::from(MAX_RECORDING_SECONDS) * SAMPLE_RATE).contains(&self.samples) {
+        if !(1..=u64::from(MAX_WAV_SAMPLES)).contains(&self.samples) {
             return Err(Error::InvalidAudio);
         }
         Ok(WAV_HEADER_BYTES + self.samples * PCM_SAMPLE_BYTES)
@@ -359,7 +357,7 @@ mod tests {
         assert_eq!(layout.wav_bytes(), 32_044);
         assert_eq!(layout.content_length(), 32_313);
 
-        for samples in [0, u64::from(MAX_RECORDING_SECONDS) * SAMPLE_RATE + 1] {
+        for samples in [0, u64::from(MAX_WAV_SAMPLES) + 1] {
             audio.samples = samples;
             assert_eq!(header.with_audio(audio), Err(Error::InvalidAudio));
         }
@@ -398,6 +396,7 @@ mod tests {
             revision: 7,
             engine: "engine".into(),
             model: "model".into(),
+            language: None,
         };
         let segment = Segment {
             id: "local-segment".into(),
@@ -405,6 +404,7 @@ mod tests {
             recording_revision: recording.revision,
             revision: 1,
             range: line.range,
+            speaker: None,
             machine_text: line.text.clone(),
             machine_timing: line.timing.clone(),
             text: line.text.clone(),

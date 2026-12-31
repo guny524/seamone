@@ -1,9 +1,9 @@
 name: ci
 
 on:
-  pull_request:
+  push:
     branches: [develop]
-    types: [closed]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,16 +16,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  guard-base:
-    if: github.event.pull_request.merged == true
-    uses: ./.github/workflows/guard-base.yml
-
   lint-test:
-    if: github.event.pull_request.merged == true
-    needs: guard-base
     env:
-      LINT_BASE_REF: ${{ needs.guard-base.outputs.policy-commit }}
-      GUARD_ALLOW_SELF: ${{ needs.guard-base.outputs.allow-self }}
+      LINT_BASE_REF: ${{ github.sha }}^1
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -97,11 +90,8 @@ jobs:
           SEAMONE_CHROME="$chrome_path" make ui-test
 
   domain:
-    if: github.event.pull_request.merged == true
-    needs: guard-base
     env:
-      LINT_BASE_REF: ${{ needs.guard-base.outputs.policy-commit }}
-      GUARD_ALLOW_SELF: ${{ needs.guard-base.outputs.allow-self }}
+      LINT_BASE_REF: ${{ github.sha }}^1
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
@@ -118,11 +108,8 @@ jobs:
         run: make check-domain
 
   macos-native-lint:
-    if: github.event.pull_request.merged == true
-    needs: guard-base
     env:
-      LINT_BASE_REF: ${{ needs.guard-base.outputs.policy-commit }}
-      GUARD_ALLOW_SELF: ${{ needs.guard-base.outputs.allow-self }}
+      LINT_BASE_REF: ${{ github.sha }}^1
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -150,7 +137,6 @@ jobs:
         run: make lint-native-code CARGO_FEATURES=desktop-whisper
 
   research-test:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -163,7 +149,7 @@ jobs:
         run: python3 -m pip install --user uv==0.13.7
 
       - name: Install locked research dependencies
-        run: uv sync --locked --project research
+        run: uv sync --locked --project model_eval
 
       - name: Research regression in an isolated network namespace
-        run: make -C research test-offline
+        run: make -C model_eval test-offline

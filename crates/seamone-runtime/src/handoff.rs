@@ -172,6 +172,7 @@ mod tests {
         TimedText, TranscriptSegment,
         handoff::TranscriptLine,
         review::{RecordingInfo, SampleRange},
+        speech::Language,
     };
     use std::{
         cell::Cell,
@@ -368,6 +369,7 @@ mod tests {
                 }],
                 "test",
                 "test-model",
+                Some(Language::parse("ko").unwrap()),
             )
             .unwrap();
         (phone, selected, spans)
@@ -651,23 +653,30 @@ mod tests {
         let desktop_path = folder.path().join("desktop");
         let desktop = LibraryService::open(&desktop_path).unwrap();
         let audio = desktop.store().unwrap().audio.clone();
-        let commit = |open: bool| {
-            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), None, || true).unwrap();
-            desktop.store().unwrap().save_handoff(bundle, || open)
-        };
+        let received = || decode(&audio, fs::File::open(&wire).unwrap(), None, || true).unwrap();
+        let audio_path = audio.path(&received().recording_id().unwrap()).unwrap();
+        let commit =
+            |open: &dyn Fn() -> bool| desktop.store().unwrap().save_handoff(received(), open);
 
-        assert_eq!(
-            commit(false).err().unwrap(),
-            "창이 닫혀 음성과 전사를 저장하지 않았습니다."
-        );
-        assert_eq!(desktop.library().unwrap().recordings, []);
-        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+        let closed_from_the_start = || false;
+        let closed_once_the_audio_is_in_place = || !audio_path.exists();
+        let refusals: [(&dyn Fn() -> bool, &str); 2] = [
+            (&closed_from_the_start, crate::audio::WINDOW_CLOSED),
+            (
+                &closed_once_the_audio_is_in_place,
+                "창이 닫혀 음성과 전사를 저장하지 않았습니다.",
+            ),
+        ];
+        for (open, reason) in refusals {
+            assert_eq!(commit(open).err().unwrap(), reason);
+            assert_eq!(desktop.library().unwrap().recordings, []);
+            assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+        }
 
-        let saved = commit(true).unwrap();
-        let audio_path = audio.path(&saved.id).unwrap();
+        let saved = commit(&|| true).unwrap();
         fs::remove_file(&audio_path).unwrap();
         assert_eq!(
-            commit(false).err().unwrap(),
+            commit(&|| false).err().unwrap(),
             "창이 닫혀 전달받은 녹음을 열지 않았습니다."
         );
         assert!(!audio_path.exists());

@@ -1,0 +1,470 @@
+{
+  "sha256": {
+    "qwen3-asr-1.7b/fleurs_ko.jsonl": "ef51582151f54346b60e5422d07cd81e54d56f28087dd6ccedfc99b3477afd75",
+    "whisper-large-v3-turbo/fleurs_ko.jsonl": "56f3f9de662612e8e57762a103cd38f6e028b19020c574808167ab2c8ded98af",
+    "whisper-small/fleurs_ko.jsonl": "55fddc73112d32f830b2299a7082830497268fc6d04936fb635fc0f9c49379b1",
+    "whisper-base/fleurs_ko.jsonl": "05080587e3d502249e254c0436c721b4bcaa624e9a41aefa3184eb014ebef9da",
+    "qwen3-asr-0.6b/fleurs_ko.jsonl": "e11e9a4fcfb5f244a426947f94fb2ea1c42292d18e1e47482b75b772bf570a7b",
+    "qwen3-asr-1.7b/zeroth_ko.jsonl": "51f451357e948f3826d33ee0cb16c7f35fbc51dbe981ac586c0d42c102ce3d8a",
+    "whisper-large-v3-turbo/zeroth_ko.jsonl": "ad88e843e5b65b568426e2b49976f0593c11348a6020bbed380025a8a1231025",
+    "whisper-small/zeroth_ko.jsonl": "a3c396f0ef54f256c45ab7addfb61dc20f0aaa0736e7ad2c289cdecaadc9a646",
+    "whisper-base/zeroth_ko.jsonl": "7d6061ce3153ffdec4c863918bb3a83aaeadaa423c736d4606c093f2eb50cef3",
+    "qwen3-asr-0.6b/zeroth_ko.jsonl": "a6dd3b507b8bd60de556e9f4ac691848f7c1523e70ba694dc4296f7f7ede3f0f"
+  },
+  "results": {
+    "matched_4": {
+      "fleurs_ko": {
+        "utterances": 56,
+        "references_with_punct": 56,
+        "variants": {
+          "neither": {
+            "ref_chars": 2694,
+            "edits": {
+              "qwen3-asr-1.7b": 122,
+              "whisper-large-v3-turbo": 157,
+              "whisper-small": 206,
+              "whisper-base": 384
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.529,
+              "whisper-large-v3-turbo": 5.828,
+              "whisper-small": 7.647,
+              "whisper-base": 14.254
+            }
+          },
+          "spaces": {
+            "ref_chars": 3510,
+            "edits": {
+              "qwen3-asr-1.7b": 163,
+              "whisper-large-v3-turbo": 208,
+              "whisper-small": 268,
+              "whisper-base": 466
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.644,
+              "whisper-large-v3-turbo": 5.926,
+              "whisper-small": 7.635,
+              "whisper-base": 13.276
+            }
+          },
+          "punctuation": {
+            "ref_chars": 2829,
+            "edits": {
+              "qwen3-asr-1.7b": 179,
+              "whisper-large-v3-turbo": 242,
+              "whisper-small": 273,
+              "whisper-base": 454
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 6.327,
+              "whisper-large-v3-turbo": 8.554,
+              "whisper-small": 9.65,
+              "whisper-base": 16.048
+            }
+          },
+          "both": {
+            "ref_chars": 3645,
+            "edits": {
+              "qwen3-asr-1.7b": 220,
+              "whisper-large-v3-turbo": 293,
+              "whisper-small": 334,
+              "whisper-base": 534
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 6.036,
+              "whisper-large-v3-turbo": 8.038,
+              "whisper-small": 9.163,
+              "whisper-base": 14.65
+            }
+          }
+        }
+      },
+      "zeroth_ko": {
+        "utterances": 8,
+        "references_with_punct": 0,
+        "variants": {
+          "neither": {
+            "ref_chars": 358,
+            "edits": {
+              "qwen3-asr-1.7b": 6,
+              "whisper-large-v3-turbo": 9,
+              "whisper-small": 22,
+              "whisper-base": 40
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 1.676,
+              "whisper-large-v3-turbo": 2.514,
+              "whisper-small": 6.145,
+              "whisper-base": 11.173
+            }
+          },
+          "spaces": {
+            "ref_chars": 463,
+            "edits": {
+              "qwen3-asr-1.7b": 13,
+              "whisper-large-v3-turbo": 16,
+              "whisper-small": 32,
+              "whisper-base": 50
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 2.808,
+              "whisper-large-v3-turbo": 3.456,
+              "whisper-small": 6.911,
+              "whisper-base": 10.799
+            }
+          },
+          "punctuation": {
+            "ref_chars": 358,
+            "edits": {
+              "qwen3-asr-1.7b": 15,
+              "whisper-large-v3-turbo": 16,
+              "whisper-small": 30,
+              "whisper-base": 48
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.19,
+              "whisper-large-v3-turbo": 4.469,
+              "whisper-small": 8.38,
+              "whisper-base": 13.408
+            }
+          },
+          "both": {
+            "ref_chars": 463,
+            "edits": {
+              "qwen3-asr-1.7b": 22,
+              "whisper-large-v3-turbo": 23,
+              "whisper-small": 40,
+              "whisper-base": 58
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.752,
+              "whisper-large-v3-turbo": 4.968,
+              "whisper-small": 8.639,
+              "whisper-base": 12.527
+            }
+          }
+        }
+      },
+      "total": {
+        "utterances": 64,
+        "variants": {
+          "neither": {
+            "ref_chars": 3052,
+            "edits": {
+              "qwen3-asr-1.7b": 128,
+              "whisper-large-v3-turbo": 166,
+              "whisper-small": 228,
+              "whisper-base": 424
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.194,
+              "whisper-large-v3-turbo": 5.439,
+              "whisper-small": 7.471,
+              "whisper-base": 13.893
+            }
+          },
+          "spaces": {
+            "ref_chars": 3973,
+            "edits": {
+              "qwen3-asr-1.7b": 176,
+              "whisper-large-v3-turbo": 224,
+              "whisper-small": 300,
+              "whisper-base": 516
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.43,
+              "whisper-large-v3-turbo": 5.638,
+              "whisper-small": 7.551,
+              "whisper-base": 12.988
+            }
+          },
+          "punctuation": {
+            "ref_chars": 3187,
+            "edits": {
+              "qwen3-asr-1.7b": 194,
+              "whisper-large-v3-turbo": 258,
+              "whisper-small": 303,
+              "whisper-base": 502
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 6.087,
+              "whisper-large-v3-turbo": 8.095,
+              "whisper-small": 9.507,
+              "whisper-base": 15.751
+            }
+          },
+          "both": {
+            "ref_chars": 4108,
+            "edits": {
+              "qwen3-asr-1.7b": 242,
+              "whisper-large-v3-turbo": 316,
+              "whisper-small": 374,
+              "whisper-base": 592
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 5.891,
+              "whisper-large-v3-turbo": 7.692,
+              "whisper-small": 9.104,
+              "whisper-base": 14.411
+            }
+          }
+        }
+      }
+    },
+    "matched_5": {
+      "fleurs_ko": {
+        "utterances": 19,
+        "references_with_punct": 19,
+        "variants": {
+          "neither": {
+            "ref_chars": 944,
+            "edits": {
+              "qwen3-asr-1.7b": 33,
+              "whisper-large-v3-turbo": 45,
+              "whisper-small": 56,
+              "whisper-base": 126,
+              "qwen3-asr-0.6b": 45
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 3.496,
+              "whisper-large-v3-turbo": 4.767,
+              "whisper-small": 5.932,
+              "whisper-base": 13.347,
+              "qwen3-asr-0.6b": 4.767
+            }
+          },
+          "spaces": {
+            "ref_chars": 1237,
+            "edits": {
+              "qwen3-asr-1.7b": 49,
+              "whisper-large-v3-turbo": 67,
+              "whisper-small": 82,
+              "whisper-base": 155,
+              "qwen3-asr-0.6b": 63
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 3.961,
+              "whisper-large-v3-turbo": 5.416,
+              "whisper-small": 6.629,
+              "whisper-base": 12.53,
+              "qwen3-asr-0.6b": 5.093
+            }
+          },
+          "punctuation": {
+            "ref_chars": 985,
+            "edits": {
+              "qwen3-asr-1.7b": 49,
+              "whisper-large-v3-turbo": 72,
+              "whisper-small": 72,
+              "whisper-base": 142,
+              "qwen3-asr-0.6b": 62
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.975,
+              "whisper-large-v3-turbo": 7.31,
+              "whisper-small": 7.31,
+              "whisper-base": 14.416,
+              "qwen3-asr-0.6b": 6.294
+            }
+          },
+          "both": {
+            "ref_chars": 1278,
+            "edits": {
+              "qwen3-asr-1.7b": 65,
+              "whisper-large-v3-turbo": 94,
+              "whisper-small": 98,
+              "whisper-base": 171,
+              "qwen3-asr-0.6b": 80
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 5.086,
+              "whisper-large-v3-turbo": 7.355,
+              "whisper-small": 7.668,
+              "whisper-base": 13.38,
+              "qwen3-asr-0.6b": 6.26
+            }
+          }
+        }
+      },
+      "zeroth_ko": {
+        "utterances": 8,
+        "references_with_punct": 0,
+        "variants": {
+          "neither": {
+            "ref_chars": 358,
+            "edits": {
+              "qwen3-asr-1.7b": 6,
+              "whisper-large-v3-turbo": 9,
+              "whisper-small": 22,
+              "whisper-base": 40,
+              "qwen3-asr-0.6b": 10
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 1.676,
+              "whisper-large-v3-turbo": 2.514,
+              "whisper-small": 6.145,
+              "whisper-base": 11.173,
+              "qwen3-asr-0.6b": 2.793
+            }
+          },
+          "spaces": {
+            "ref_chars": 463,
+            "edits": {
+              "qwen3-asr-1.7b": 13,
+              "whisper-large-v3-turbo": 16,
+              "whisper-small": 32,
+              "whisper-base": 50,
+              "qwen3-asr-0.6b": 18
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 2.808,
+              "whisper-large-v3-turbo": 3.456,
+              "whisper-small": 6.911,
+              "whisper-base": 10.799,
+              "qwen3-asr-0.6b": 3.888
+            }
+          },
+          "punctuation": {
+            "ref_chars": 358,
+            "edits": {
+              "qwen3-asr-1.7b": 15,
+              "whisper-large-v3-turbo": 16,
+              "whisper-small": 30,
+              "whisper-base": 48,
+              "qwen3-asr-0.6b": 19
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.19,
+              "whisper-large-v3-turbo": 4.469,
+              "whisper-small": 8.38,
+              "whisper-base": 13.408,
+              "qwen3-asr-0.6b": 5.307
+            }
+          },
+          "both": {
+            "ref_chars": 463,
+            "edits": {
+              "qwen3-asr-1.7b": 22,
+              "whisper-large-v3-turbo": 23,
+              "whisper-small": 40,
+              "whisper-base": 58,
+              "qwen3-asr-0.6b": 27
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.752,
+              "whisper-large-v3-turbo": 4.968,
+              "whisper-small": 8.639,
+              "whisper-base": 12.527,
+              "qwen3-asr-0.6b": 5.832
+            }
+          }
+        }
+      },
+      "total": {
+        "utterances": 27,
+        "variants": {
+          "neither": {
+            "ref_chars": 1302,
+            "edits": {
+              "qwen3-asr-1.7b": 39,
+              "whisper-large-v3-turbo": 54,
+              "whisper-small": 78,
+              "whisper-base": 166,
+              "qwen3-asr-0.6b": 55
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 2.995,
+              "whisper-large-v3-turbo": 4.147,
+              "whisper-small": 5.991,
+              "whisper-base": 12.75,
+              "qwen3-asr-0.6b": 4.224
+            }
+          },
+          "spaces": {
+            "ref_chars": 1700,
+            "edits": {
+              "qwen3-asr-1.7b": 62,
+              "whisper-large-v3-turbo": 83,
+              "whisper-small": 114,
+              "whisper-base": 205,
+              "qwen3-asr-0.6b": 81
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 3.647,
+              "whisper-large-v3-turbo": 4.882,
+              "whisper-small": 6.706,
+              "whisper-base": 12.059,
+              "qwen3-asr-0.6b": 4.765
+            }
+          },
+          "punctuation": {
+            "ref_chars": 1343,
+            "edits": {
+              "qwen3-asr-1.7b": 64,
+              "whisper-large-v3-turbo": 88,
+              "whisper-small": 102,
+              "whisper-base": 190,
+              "qwen3-asr-0.6b": 81
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.765,
+              "whisper-large-v3-turbo": 6.552,
+              "whisper-small": 7.595,
+              "whisper-base": 14.147,
+              "qwen3-asr-0.6b": 6.031
+            }
+          },
+          "both": {
+            "ref_chars": 1741,
+            "edits": {
+              "qwen3-asr-1.7b": 87,
+              "whisper-large-v3-turbo": 117,
+              "whisper-small": 138,
+              "whisper-base": 229,
+              "qwen3-asr-0.6b": 107
+            },
+            "cer_percent": {
+              "qwen3-asr-1.7b": 4.997,
+              "whisper-large-v3-turbo": 6.72,
+              "whisper-small": 7.926,
+              "whisper-base": 13.153,
+              "qwen3-asr-0.6b": 6.146
+            }
+          }
+        }
+      }
+    }
+  },
+  "paired_bootstrap": {
+    "models": [
+      "qwen3-asr-0.6b",
+      "whisper-large-v3-turbo"
+    ],
+    "difference": "first_minus_second_pp",
+    "strata": [
+      "fleurs_ko",
+      "zeroth_ko"
+    ],
+    "unit": "utterance",
+    "draws": 10000,
+    "seed": 20261210,
+    "percentile_interval_95": {
+      "neither": [
+        -1.26,
+        1.288
+      ],
+      "spaces": [
+        -1.28,
+        1.011
+      ],
+      "punctuation": [
+        -1.979,
+        0.866
+      ],
+      "both": [
+        -1.766,
+        0.627
+      ]
+    }
+  }
+}

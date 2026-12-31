@@ -1,0 +1,199 @@
+{
+  "versions": {
+    "torch": "2.7.1+cpu",
+    "peft": "0.18.0",
+    "accelerate": "1.12.0",
+    "transformers": "4.57.6",
+    "pyarrow": "22.0.0",
+    "numpy": "2.2.6",
+    "soundfile": "0.13.1",
+    "jiwer": "4.0.0",
+    "rapidfuzz": "3.14.3",
+    "huggingface_hub": "0.36.2"
+  },
+  "seed": 20261217,
+  "batch": 4,
+  "epochs": 2,
+  "lr": 0.0002,
+  "speech": {
+    "trainable": 589824,
+    "delta_l2": 1.1367812473364522,
+    "steps": 16,
+    "losses": [
+      0.6024094820022583,
+      0.45409297943115234,
+      0.5937165021896362,
+      0.6932839155197144,
+      0.7849100232124329,
+      0.4415748715400696,
+      0.5268827676773071,
+      0.6385989785194397,
+      0.6088497638702393,
+      0.556023359298706,
+      0.6628835201263428,
+      0.4928131103515625,
+      0.5419125556945801,
+      0.5464342832565308,
+      0.4478757381439209,
+      0.4160149395465851
+    ],
+    "scores": {
+      "ko_valid": {
+        "n": 8,
+        "chars": 221,
+        "old_errors": 15,
+        "new_errors": 18,
+        "old_exact": 1,
+        "new_exact": 1,
+        "better": 0,
+        "worse": 1
+      },
+      "zeroth": {
+        "n": 8,
+        "chars": 297,
+        "old_errors": 38,
+        "new_errors": 38,
+        "old_exact": 0,
+        "new_exact": 0,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "training_examples": 32,
+    "seconds": 150.32468052196782,
+    "adapter_sha256": "6ad12318b6aba315a6db49b82bf8416f893509b8356fb9aad2c3475d648ce6f7",
+    "predictions_sha256": "095c3e949ea84e4653cae2342c1a684d210ad1433f3a2f21ba621e7158cce646",
+    "seconds_by_role": {
+      "train": 235.8967,
+      "validation": 115.9744,
+      "listen": 59.3524
+    },
+    "zeroth_train_speakers": 1,
+    "sample_sha256": "a4998c67eb0a0194cc706912902f673fdd8847a85dcf83a08e661610c2bd463f"
+  },
+  "speech-spread": {
+    "trainable": 589824,
+    "delta_l2": 1.1135496761230534,
+    "steps": 16,
+    "losses": [
+      0.873237133026123,
+      0.5507744550704956,
+      0.656966507434845,
+      0.6946876049041748,
+      0.7374969124794006,
+      0.9342979192733765,
+      0.48713719844818115,
+      0.5736066102981567,
+      0.5437394380569458,
+      0.5391932725906372,
+      0.6699272394180298,
+      0.5718320608139038,
+      0.847827672958374,
+      0.6617306470870972,
+      0.7345471978187561,
+      0.4309268295764923
+    ],
+    "scores": {
+      "ko_valid": {
+        "n": 8,
+        "chars": 221,
+        "old_errors": 15,
+        "new_errors": 17,
+        "old_exact": 1,
+        "new_exact": 1,
+        "better": 1,
+        "worse": 1
+      },
+      "zeroth": {
+        "n": 8,
+        "chars": 297,
+        "old_errors": 38,
+        "new_errors": 37,
+        "old_exact": 0,
+        "new_exact": 0,
+        "better": 1,
+        "worse": 0
+      }
+    },
+    "training_examples": 32,
+    "task": "speech-spread",
+    "seconds": 149.20353017095476,
+    "adapter_sha256": "ed5bb4d14b0488b45df08465618d0aa87d508d82dec1a1c229f39f044369b933",
+    "predictions_sha256": "bc74c4754e58c86e1c5f6c1501b0f8c1b9cb7a0e17d6001f1d0efb847c1613da",
+    "seconds_by_role": {
+      "train": 234.386,
+      "validation": 115.9744,
+      "listen": 59.3524
+    },
+    "zeroth_train_speakers": 8,
+    "sample_sha256": "c9a0a2e2f792581a8d6f7ee053de8b847b1d5db699441e1dd34b0bc4e1c2fbec"
+  },
+  "cleanup": {
+    "trainable": 163840,
+    "delta_l2": 0.7576496426110729,
+    "steps": 24,
+    "losses": [
+      0.4709450900554657,
+      0.2229468673467636,
+      0.2664187550544739,
+      0.3722681403160095,
+      0.35596367716789246,
+      0.17509683966636658,
+      0.7207028865814209,
+      0.3338204026222229,
+      0.2469439059495926,
+      0.31425437331199646,
+      0.39991432428359985,
+      0.5880318880081177,
+      0.4208870828151703,
+      0.46804654598236084,
+      0.3124009966850281,
+      0.11127527058124542,
+      0.4420665502548218,
+      0.12368447333574295,
+      0.19725626707077026,
+      0.26538538932800293,
+      0.4597354531288147,
+      0.5919051170349121,
+      0.3005107641220093,
+      0.3479125499725342
+    ],
+    "scores": {
+      "en_edit": {
+        "n": 6,
+        "chars": 365,
+        "old_errors": 45,
+        "new_errors": 45,
+        "old_exact": 0,
+        "new_exact": 0,
+        "better": 0,
+        "worse": 0
+      },
+      "en_keep": {
+        "n": 6,
+        "chars": 557,
+        "old_errors": 11,
+        "new_errors": 11,
+        "old_exact": 4,
+        "new_exact": 4,
+        "better": 0,
+        "worse": 0
+      },
+      "ko_synthetic": {
+        "n": 10,
+        "chars": 124,
+        "old_errors": 23,
+        "new_errors": 24,
+        "old_exact": 1,
+        "new_exact": 1,
+        "better": 0,
+        "worse": 1
+      }
+    },
+    "training_examples": 48,
+    "seconds": 318.24721639300697,
+    "adapter_sha256": "f717bb186149652a74f4ea4234b9f1cdab804965c4d1d743754273c542a7a450",
+    "predictions_sha256": "84179b20c8925cd19b37d8b0e39a7b2a46df42834c8bbbbe1ce64a2612ec7521",
+    "sample_sha256": "21f4a463c664737a25c5888f03fea4690e8303f7ef9ce19e7dd0a65f0042c9fb"
+  }
+}

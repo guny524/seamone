@@ -14,7 +14,7 @@ from check_research_deletions import ENTRY_FILE, ROOT, recipe_violations, violat
 spec = importlib.util.spec_from_file_location('cache_boundary', ROOT / ENTRY_FILE)
 cache = importlib.util.module_from_spec(spec)
 with patch.dict(sys.modules, {}):
-    sys.path.insert(0, str(ROOT / 'research'))
+    sys.path.insert(0, str(ROOT / 'model_eval'))
     try:
         spec.loader.exec_module(cache)
     finally:
@@ -22,7 +22,7 @@ with patch.dict(sys.modules, {}):
 
 
 class DeletionSyntax(unittest.TestCase):
-    def check(self, source, path='research/seamone_research/data.py'):
+    def check(self, source, path='model_eval/seamone_research/data.py'):
         return violations(source, path)
 
     def test_direct_modules_and_import_aliases_are_rejected(self):
@@ -100,7 +100,7 @@ class DeletionSyntax(unittest.TestCase):
         self.assertTrue(self.check(source.replace('shutil.rmtree(target)', 'f=lambda: shutil.rmtree(target)'), ENTRY_FILE))
 
     def test_tests_have_no_direct_deletion_exemption(self):
-        self.assertTrue(self.check('def test_cache(tmp_path):\n    tmp_path.unlink()', 'research/tests/test_cache.py'))
+        self.assertTrue(self.check('def test_cache(tmp_path):\n    tmp_path.unlink()', 'model_eval/tests/test_cache.py'))
 
     def test_reads_collections_and_torch_dtype_lookup_are_allowed(self):
         source = '''import torch

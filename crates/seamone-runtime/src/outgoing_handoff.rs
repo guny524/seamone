@@ -158,6 +158,7 @@ mod tests {
                 revision: 1,
                 engine: "test".into(),
                 model: String::new(),
+                language: None,
             },
             segments: Vec::new(),
             stored_sha256: format!("{:x}", Sha256::digest(&wav)),

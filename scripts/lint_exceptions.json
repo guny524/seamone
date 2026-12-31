@@ -35,6 +35,12 @@
       },
       "workspace.lints": {}
     },
+    "client/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
+    },
     "crates/seamone-asr/Cargo.toml": {
       "lints": {
         "workspace": true
@@ -47,13 +53,19 @@
       },
       "workspace.lints": {}
     },
+    "crates/seamone-fl-contract/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
+    },
     "crates/seamone-runtime/Cargo.toml": {
       "lints": {
         "workspace": true
       },
       "workspace.lints": {}
     },
-    "research/pyproject.toml": {
+    "model_eval/pyproject.toml": {
       "select": [
         "E",
         "W",
@@ -79,6 +91,12 @@
       },
       "ruff.line-length": 100,
       "ruff.target-version": "py312"
+    },
+    "server/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
     }
   },
   "clippy_commands": [
@@ -87,7 +105,7 @@
     "cargo clippy -p seamone-core -p seamone-ui --target wasm32-unknown-unknown -- -D warnings"
   ],
   "ruff_commands": {
-    "research/Makefile": [
+    "model_eval/Makefile": [
       "uv run ruff check .",
       "uv run ruff format --check .",
       "uv run ruff format ."

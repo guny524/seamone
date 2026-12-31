@@ -1,17 +1,17 @@
 //! Owns the phone's native output stream for one read-only listening session.
 
 use super::cursor::Cursor;
+use crate::playback_evidence::{Clock, preview_sound};
 use cpal::{
     FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 use seamone_core::{
-    playback::{Action, State, Status},
+    playback::{Action, PreviewSpeed, State, Status},
     review::SampleRange,
 };
 use std::{
-    io,
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -31,15 +31,19 @@ impl Preview {
         self.0.lock().map_err(|_| LOST_SESSION.into())
     }
 
-    pub(crate) fn start(&self, wav: &[u8], range: SampleRange) -> Result<Status, String> {
-        let samples = hound::WavReader::new(io::Cursor::new(wav))
-            .and_then(|mut wav| wav.samples::<i16>().collect::<Result<Vec<_>, _>>())
-            .map_err(|error| error.to_string())?;
+    pub(crate) fn start(
+        &self,
+        wav: &[u8],
+        range: SampleRange,
+        speed: PreviewSpeed,
+    ) -> Result<Status, String> {
+        let (samples, clock) = preview_sound(wav, range, speed)?;
         let mut current = self.current()?;
         current.take();
         let session = Session {
             id: uuid::Uuid::new_v4().to_string(),
-            range,
+            start: range.start,
+            clock,
             output: Output::start(samples)?,
         };
         let status = session.status();
@@ -58,12 +62,9 @@ impl Preview {
             return Ok(Status::default());
         }
         let action = match action {
-            Action::Seek { at } if (session.range.start..=session.range.end).contains(&at) => {
-                Action::Seek {
-                    at: at - session.range.start,
-                }
-            }
-            Action::Seek { .. } => return Err("재생 위치가 현재 구간 밖입니다.".into()),
+            Action::Seek { at } => Action::Seek {
+                at: session.clock.output_position(at)? - session.start,
+            },
             other => other,
         };
         if session.output.progress.failed.load(Ordering::Acquire) {
@@ -93,7 +94,8 @@ impl Preview {
 
 struct Session {
     id: String,
-    range: SampleRange,
+    start: u64,
+    clock: Clock,
     output: Output,
 }
 
@@ -105,7 +107,7 @@ impl Session {
         Status {
             session: Some(self.id.clone()),
             state: if failed { State::Failed } else { state },
-            position: self.range.start + position,
+            position: self.clock.source_position(self.start + position),
             heard: false,
             error: failed.then(|| OUTPUT_FAILED.into()),
         }
@@ -149,7 +151,7 @@ struct Output {
 }
 
 impl Output {
-    fn start(samples: Vec<i16>) -> Result<Self, String> {
+    fn start(samples: Vec<f32>) -> Result<Self, String> {
         let (commands, controls) = RingBuffer::new(32);
         let (close, closed) = mpsc::channel();
         let (ready, opened) = mpsc::sync_channel(1);
@@ -196,7 +198,7 @@ impl Drop for Output {
 }
 
 fn open(
-    source: Vec<i16>,
+    source: Vec<f32>,
     controls: Consumer<Action>,
     progress: Arc<Progress>,
 ) -> Result<Stream, String> {
@@ -245,48 +247,68 @@ fn build<T: SizedSample + FromSample<f32>>(
 mod tests {
     use super::*;
 
+    fn silent_wav(samples: u16) -> Vec<u8> {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let mut wav = hound::WavWriter::new(&mut bytes, crate::audio::canonical_spec()).unwrap();
+        for _ in 0..samples {
+            wav.write_sample(0_i16).unwrap();
+        }
+        wav.finalize().unwrap();
+        bytes.into_inner()
+    }
+
     #[test]
     fn preview_reports_source_position_without_granting_review_evidence() {
-        let (commands, mut requests) = RingBuffer::new(32);
-        let (close, closed) = mpsc::channel();
-        let progress = Arc::new(Progress::default());
-        let preview = Preview(Mutex::new(Some(Session {
-            id: "active".into(),
-            range: SampleRange {
-                start: 320,
-                end: 640,
-            },
-            output: Output {
-                commands,
-                progress: Arc::clone(&progress),
-                close,
-                worker: None,
-            },
-        })));
-        assert!(
-            preview
-                .start(b"broken WAV", SampleRange { start: 0, end: 1 })
-                .is_err()
-        );
-        assert_eq!(preview.status().unwrap().position, 320);
-        assert!(preview.control("stale", Action::Stop).is_err());
-        assert!(preview.control("active", Action::Seek { at: 641 }).is_err());
-        preview.control("active", Action::Seek { at: 399 }).unwrap();
-        assert_eq!(requests.pop(), Ok(Action::Seek { at: 79 }));
+        let range = SampleRange {
+            start: 320,
+            end: 640,
+        };
+        for (speed, sought, frames) in [
+            (PreviewSpeed::Normal, 80, 320),
+            (PreviewSpeed::OnePointTwo, 66, 267),
+            (PreviewSpeed::OnePointFive, 53, 214),
+        ] {
+            let (sound, clock) = preview_sound(&silent_wav(320), range, speed).unwrap();
+            assert_eq!(sound.len() as u64, frames);
+            let (commands, mut requests) = RingBuffer::new(32);
+            let (close, closed) = mpsc::channel();
+            let progress = Arc::new(Progress::default());
+            let preview = Preview(Mutex::new(Some(Session {
+                id: "active".into(),
+                start: range.start,
+                clock,
+                output: Output {
+                    commands,
+                    progress: Arc::clone(&progress),
+                    close,
+                    worker: None,
+                },
+            })));
+            assert!(
+                preview
+                    .start(b"broken WAV", SampleRange { start: 0, end: 1 }, speed)
+                    .is_err()
+            );
+            assert_eq!(preview.status().unwrap().position, 320);
+            assert!(preview.control("stale", Action::Stop).is_err());
+            assert!(preview.control("active", Action::Seek { at: 641 }).is_err());
+            preview.control("active", Action::Seek { at: 400 }).unwrap();
+            assert_eq!(requests.pop(), Ok(Action::Seek { at: sought }));
 
-        progress.publish(320, State::Finished);
-        let status = preview.status().unwrap();
-        assert_eq!(status.position, 640);
-        assert_eq!(status.state, State::Finished);
-        assert!(!status.heard);
-        progress.failed.store(true, Ordering::Release);
-        assert_eq!(preview.status().unwrap().state, State::Failed);
-        assert!(preview.control("active", Action::Play).is_err());
-        assert_eq!(
-            preview.control("active", Action::Stop).unwrap(),
-            Status::default()
-        );
-        assert_eq!(closed.recv(), Ok(()));
-        preview.close();
+            progress.publish(frames, State::Finished);
+            let status = preview.status().unwrap();
+            assert_eq!(status.position, 640);
+            assert_eq!(status.state, State::Finished);
+            assert!(!status.heard);
+            progress.failed.store(true, Ordering::Release);
+            assert_eq!(preview.status().unwrap().state, State::Failed);
+            assert!(preview.control("active", Action::Play).is_err());
+            assert_eq!(
+                preview.control("active", Action::Stop).unwrap(),
+                Status::default()
+            );
+            assert_eq!(closed.recv(), Ok(()));
+            preview.close();
+        }
     }
 }

@@ -47,6 +47,7 @@ enum Phase {
 pub struct ReviewFlow {
     mode: ReviewMode,
     frames: Vec<Frame>,
+    selected: usize,
     generation: u64,
     sequence: u64,
     phase: Phase,
@@ -57,6 +58,7 @@ impl Default for ReviewFlow {
         Self {
             mode: ReviewMode::Browse,
             frames: Vec::new(),
+            selected: 0,
             generation: 0,
             sequence: 0,
             phase: Phase::Ready,
@@ -81,21 +83,44 @@ impl ReviewFlow {
             .collect();
     }
 
+    fn focus(&mut self, index: usize) {
+        self.selected = index;
+        self.generation = self.generation.wrapping_add(1);
+        self.phase = Phase::Ready;
+    }
+
+    #[must_use]
+    pub fn can_select_correction(&self) -> bool {
+        self.mode == ReviewMode::Correction
+            && self.frames.len() > 1
+            && !matches!(self.phase, Phase::Loading(_) | Phase::Saving(_))
+    }
+
+    /// Keep pending lines in recording order, even when their time spans coincide.
+    pub fn select_correction(&mut self, target: &Frame) -> bool {
+        if !self.can_select_correction() || self.frame() == Some(target) {
+            return false;
+        }
+        let Some(index) = self.frames.iter().position(|frame| frame == target) else {
+            return false;
+        };
+        self.focus(index);
+        true
+    }
+
     pub fn skip(&mut self) -> bool {
         if matches!(self.phase, Phase::Saving(_)) || self.frames.is_empty() {
             return false;
         }
-        self.generation = self.generation.wrapping_add(1);
-        self.frames.remove(0);
-        self.phase = Phase::Ready;
+        self.frames.remove(self.selected);
+        self.focus(0);
         true
     }
 
     pub fn exit(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
         self.mode = ReviewMode::Browse;
         self.frames.clear();
-        self.phase = Phase::Ready;
+        self.focus(0);
     }
 
     #[must_use]
@@ -104,7 +129,7 @@ impl ReviewFlow {
     }
     #[must_use]
     pub fn frame(&self) -> Option<&Frame> {
-        self.frames.first()
+        self.frames.get(self.selected)
     }
     #[must_use]
     pub fn frames(&self) -> &[Frame] {
@@ -144,8 +169,13 @@ impl ReviewFlow {
         Some(ticket)
     }
 
+    #[must_use]
+    pub fn loading(&self, ticket: &Ticket) -> bool {
+        matches!(&self.phase, Phase::Loading(active) if active == ticket)
+    }
+
     pub fn loaded(&mut self, ticket: &Ticket) -> bool {
-        if self.phase != Phase::Loading(ticket.clone()) {
+        if !self.loading(ticket) {
             return false;
         }
         self.phase = Phase::Playing(ticket.clone());
@@ -166,8 +196,8 @@ impl ReviewFlow {
     }
 
     pub fn playback_failed(&mut self, ticket: &Ticket) -> bool {
-        if self.phase != Phase::Loading(ticket.clone())
-            && self.phase != Phase::Playing(ticket.clone())
+        if !self.loading(ticket)
+            && !self.playing(ticket)
             && self.phase != Phase::Listened(ticket.clone())
         {
             return false;
@@ -194,11 +224,12 @@ impl ReviewFlow {
             return false;
         }
         if advance {
-            self.frames.remove(0);
+            self.frames.remove(self.selected);
+            self.focus(0);
         } else {
-            self.frames[0] = Frame::from(saved);
+            self.frames[self.selected] = Frame::from(saved);
+            self.phase = Phase::Ready;
         }
-        self.phase = Phase::Ready;
         true
     }
 
@@ -232,6 +263,7 @@ mod tests {
             needs_correction: false,
             error_marked_text: None,
             verified: None,
+            speaker: None,
         }
     }
     #[test]
@@ -274,6 +306,22 @@ mod tests {
         assert!(flow.submit(true).is_none());
     }
     #[test]
+    fn retrying_the_same_line_only_accepts_the_latest_play_request() {
+        let mut flow = ReviewFlow::default();
+        flow.start(ReviewMode::Binary, &[segment("s")]);
+        let old = flow.play().unwrap();
+        assert!(flow.playback_failed(&old));
+        let retry = flow.play().unwrap();
+        assert_eq!(old.frame, retry.frame);
+        assert_eq!(old.generation, retry.generation);
+        assert!(!flow.loading(&old));
+        assert!(!flow.loaded(&old));
+        assert!(!flow.playback_failed(&old));
+        assert!(flow.loading(&retry));
+        assert!(flow.loaded(&retry));
+        assert!(!flow.loading(&retry));
+    }
+    #[test]
     fn exit_and_new_session_discard_late_callbacks() {
         let s = segment("s");
         let mut flow = ReviewFlow::default();
@@ -283,6 +331,8 @@ mod tests {
         flow.exit();
         flow.start(ReviewMode::Binary, &[s]);
         let new = flow.play().unwrap();
+        assert!(!flow.loading(&old));
+        assert!(flow.loading(&new));
         flow.loaded(&new);
         assert!(!flow.ended(&old));
         assert!(flow.ended(&new));
@@ -317,6 +367,76 @@ mod tests {
         flow.loaded(&play);
         flow.ended(&play);
         assert!(flow.submit(true).is_some());
+    }
+
+    #[test]
+    fn selecting_a_correction_preserves_order_and_only_advances_the_selected_revision() {
+        let lines = ["a", "b", "c"].map(|id| Segment {
+            needs_correction: true,
+            ..segment(id)
+        });
+        let [a, b, c] = lines.each_ref().map(Frame::from);
+        let mut flow = ReviewFlow::default();
+        flow.start(ReviewMode::Correction, &lines);
+        let loading = flow.play().unwrap();
+        assert!(!flow.select_correction(&b));
+        assert!(flow.loaded(&loading));
+        assert!(flow.select_correction(&b));
+        assert!(!flow.ended(&loading));
+        let write = flow.submit(false).unwrap();
+        assert_eq!(write.frame, b);
+        assert!(!flow.select_correction(&a));
+        let draft = lines[1]
+            .apply(
+                &Request {
+                    event_id: "draft".into(),
+                    segment_id: b.id.clone(),
+                    expected_revision: b.revision,
+                    action: Action::SaveDraft { text: "예".into() },
+                },
+                16_000,
+            )
+            .unwrap();
+        assert!(flow.saved(&write, &draft, false));
+        let updated = Frame::from(&draft);
+        assert_eq!(flow.frame(), Some(&updated));
+        assert_eq!(flow.frames(), &[a.clone(), updated.clone(), c.clone()]);
+        assert!(flow.select_correction(&c));
+        assert!(!flow.select_correction(&b));
+        assert!(flow.skip());
+        assert_eq!(flow.frames(), &[a.clone(), updated.clone()]);
+        assert!(flow.select_correction(&updated));
+        let play = flow.play().unwrap();
+        assert!(flow.loaded(&play));
+        assert!(flow.ended(&play));
+        assert!(!flow.select_correction(&updated));
+        let confirmation = flow.submit(true).unwrap();
+        let confirmed = draft
+            .apply(
+                &Request {
+                    event_id: "confirm".into(),
+                    segment_id: updated.id,
+                    expected_revision: updated.revision,
+                    action: Action::ConfirmCorrection,
+                },
+                16_000,
+            )
+            .unwrap();
+        assert!(flow.saved(&confirmation, &confirmed, true));
+        assert_eq!(flow.frame(), Some(&a));
+        assert_eq!(flow.remaining(), 1);
+        assert!(!flow.listened());
+    }
+
+    #[test]
+    fn only_the_correction_list_allows_direct_selection() {
+        let lines = [segment("a"), segment("b")];
+        let mut flow = ReviewFlow::default();
+        for mode in [ReviewMode::Binary, ReviewMode::Browse] {
+            flow.start(mode, &lines);
+            assert!(!flow.select_correction(&Frame::from(&lines[1])));
+            assert_eq!(flow.frame(), Some(&Frame::from(&lines[0])));
+        }
     }
 
     #[test]

@@ -10,6 +10,8 @@ publish.workspace = true
 [features]
 default = []
 desktop-whisper = ["seamone-asr/whisper"]
+bench-vad = ["seamone-asr/bench-vad"]
+bench-whisper = ["seamone-asr/bench-whisper", "bench-vad"]
 test-support = []
 
 [dependencies]
@@ -39,9 +41,31 @@ coreaudio-rs = "0.11.3"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "HIServices", "AXUIElement", "AXError", "AXValue"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFNumber", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGRemoteOperation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.54", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_UI_Shell_PropertiesSystem", "Win32_Devices_FunctionDiscovery", "Win32_System_Com_StructuredStorage"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["resource"] }
+
+[[example]]
+name = "bench_asr"
+test = true
+
+[[example]]
+name = "measure_vad"
+required-features = ["seamone-asr/speech-analysis"]
+test = true
+
+[[example]]
+name = "compare_voices"
+required-features = ["seamone-asr/speech-analysis"]
+test = true
 
 [lints]
 workspace = true

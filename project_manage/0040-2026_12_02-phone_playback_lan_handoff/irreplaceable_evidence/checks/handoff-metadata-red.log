@@ -1,0 +1,53 @@
+mkdir -p app/ui/dist
+cargo test --workspace --features seamone/desktop-whisper handoff_rejects_invalid_transcript_metadata_before_reading_audio
+    Blocking waiting for file lock on build directory
+   Compiling seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+   Compiling seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.09s
+     Running unittests src/lib.rs (target/debug/deps/seamone_lib-5a7cd20306b74413)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/seamone-cbce1063732b937d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_asr-41a66e3c06ff443c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_core-55f5ee92f6f60133)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_runtime-7251e5440b155f42)
+
+running 1 test
+test handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio ... FAILED
+
+failures:
+
+---- handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio stdout ----
+
+thread 'handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio' (8090835) panicked at crates/seamone-runtime/src/handoff.rs:278:13:
+assertion `left == right` failed
+  left: []
+ right: [82, 73, 70, 70, 100, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 128, 62, 0, 0, 0, 125, 0, 0, 2, 0, 16, 0, 100, 97, 116, 97, 64, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 12, 0, 13, 0, 14, 0, 15, 0, 16, 0, 17, 0, 18, 0, 19, 0, 20, 0, 21, 0, 22, 0, 23, 0, 24, 0, 25, 0, 26, 0, 27, 0, 28, 0, 29, 0, 30, 0, 31, 0, 32, 0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p seamone-runtime --lib`
+make: *** [test] Error 101

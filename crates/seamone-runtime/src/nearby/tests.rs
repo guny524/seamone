@@ -13,6 +13,7 @@ use seamone_core::{
     nearby::{Message, Offer, ReceiveStep, SendStatus, SendStep, Visit},
     playback,
     review::{Action, RecordingInfo, Request, Segment, Verdict},
+    speech::LanguageChoice,
 };
 use std::{
     fs,
@@ -364,7 +365,13 @@ fn a_recording_without_a_transcript_can_be_transcribed_after_it_arrives() {
         .desktop
         .store()
         .unwrap()
-        .transcribe(&received.id, &mut engine, "test", "fixture-v1")
+        .transcribe(
+            &received.id,
+            &mut engine,
+            &LanguageChoice::Auto,
+            "test",
+            "fixture-v1",
+        )
         .unwrap();
     assert_eq!(lines[0].text, TEXT);
 }

@@ -1,0 +1,122 @@
+{
+  "speaker-0-0": {
+    "word": "구조",
+    "speaker": "HappyMidnight",
+    "license": "CC BY-SA 4.0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EA%B5%AC%EC%A1%B0.wav",
+    "sha1": "e9db3c33164b1fd57894e26784ba9eeec35ab4e8",
+    "pcm16_sha256": "536761993fe5033b3620ea95bd56a64fea8d37ff5885327d351656cbf23d33de"
+  },
+  "speaker-0-1": {
+    "word": "결국",
+    "speaker": "HappyMidnight",
+    "license": "CC BY-SA 4.0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EA%B2%B0%EA%B5%AD.wav",
+    "sha1": "49d4f235c50d8b7a8b7d007b3bd6e8d339c0e7d1",
+    "pcm16_sha256": "25921526cc8d3257d0ca47405dcd66533a823c28388f2f9710496b4e9f3c6f50"
+  },
+  "speaker-0-2": {
+    "word": "교수",
+    "speaker": "HappyMidnight",
+    "license": "CC BY-SA 4.0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EA%B5%90%EC%88%98.wav",
+    "sha1": "7bccaeeb7996d4df0327422831434aed64f17c60",
+    "pcm16_sha256": "969ba4b2b1123359b73fa7dda221d5916d3986a36ded6aa202975a27ad2b7b72"
+  },
+  "speaker-0-3": {
+    "word": "가슴",
+    "speaker": "HappyMidnight",
+    "license": "CC BY-SA 4.0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EA%B0%80%EC%8A%B4.wav",
+    "sha1": "92ba3d5b2eefd0bc9ffcbccbb8aee14b2a04f65c",
+    "pcm16_sha256": "f123e8a1144581d5639f99d49c61095edeffb4fd0b4804c09e5882a30f8f3420"
+  },
+  "speaker-0-4": {
+    "word": "걸리다",
+    "speaker": "HappyMidnight",
+    "license": "CC BY-SA 4.0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EA%B1%B8%EB%A6%AC%EB%8B%A4.wav",
+    "sha1": "ba93c20e7e0b8a7bbe59f0a9bcaf82d2fd7ce1f0",
+    "pcm16_sha256": "c3f6063b940376b3bf262943c1ffb3c740ffaff1bc676c9de781056b9521620e"
+  },
+  "speaker-1-0": {
+    "word": "가수",
+    "speaker": "CHK2605",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EA%B0%80%EC%88%98.wav",
+    "sha1": "1f13adfc9e556c7a6879e1a8763d456f83822188",
+    "pcm16_sha256": "8fa927d8c4d82f651247f055617220b49ffc36bfb1e49bf75a07bd9989251743"
+  },
+  "speaker-1-1": {
+    "word": "가족",
+    "speaker": "CHK2605",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EA%B0%80%EC%A1%B1.wav",
+    "sha1": "c3e379383e53f575b69e4202a14a0313183037ad",
+    "pcm16_sha256": "111dfd70aacb7064d570738f93bb2b9a39011859240fb00ac0e9c770f8ffe3cb"
+  },
+  "speaker-1-2": {
+    "word": "가나",
+    "speaker": "CHK2605",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EA%B0%80%EB%82%98.wav",
+    "sha1": "dc1a0833d50774952160849adb58ff9d8c6dc1b9",
+    "pcm16_sha256": "2de56a1fa6e932a336fa9cc4d811bccee5b25801f2f8eb0ac91ed198d7e44686"
+  },
+  "speaker-1-3": {
+    "word": "가위",
+    "speaker": "CHK2605",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EA%B0%80%EC%9C%84.wav",
+    "sha1": "aae1f3b5d1e61534a44346dee9be6bd455a24fcf",
+    "pcm16_sha256": "9a9a3fb42328032cb6db674af87bcd52211626eaff255e6c4d8ac907e3a34dfa"
+  },
+  "speaker-1-4": {
+    "word": "가방",
+    "speaker": "CHK2605",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EA%B0%80%EB%B0%A9.wav",
+    "sha1": "0de4cf80babf5998f9f5158a3d004d291552cf5a",
+    "pcm16_sha256": "b49f5abbfbb92a83bf5df0d6b3bd40545217612f562308f01c51ccfe25e22d91"
+  },
+  "speaker-2-0": {
+    "word": "가르다",
+    "speaker": "호로조",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B0%80%EB%A5%B4%EB%8B%A4.wav",
+    "sha1": "0af29027c6bb1a3f9f70423b8a46d44b2e26626b",
+    "pcm16_sha256": "189835abf2ba98f4c97be13674529b048a832e17743771bfdc3f6a1296a86c73"
+  },
+  "speaker-2-1": {
+    "word": "가두다",
+    "speaker": "호로조",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B0%80%EB%91%90%EB%8B%A4.wav",
+    "sha1": "4e6d37e2b9502e4cae730ec9609e8afc323bfa05",
+    "pcm16_sha256": "0b1589d76a7e9f28971e79b87b4d4684f95a53ed8ba9723e08496762daadb0d6"
+  },
+  "speaker-2-2": {
+    "word": "가리다",
+    "speaker": "호로조",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B0%80%EB%A6%AC%EB%8B%A4.wav",
+    "sha1": "1ac2aaa49234147857c9618aba460d4b5fb8fe24",
+    "pcm16_sha256": "345f21edf5250424cc51a5680bc1f402bfe5b55ebcc5dc70f34205c50cdbd862"
+  },
+  "speaker-2-3": {
+    "word": "가르치다",
+    "speaker": "호로조",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B0%80%EB%A5%B4%EC%B9%98%EB%8B%A4.wav",
+    "sha1": "c8d7b35d4a11ebf9eda1c4abca1ba307c97c6f0f",
+    "pcm16_sha256": "0841963de7be0a30d4070a57f8e4b27ce781e00dae14f45bbbf09dde53b9d68e"
+  },
+  "speaker-2-4": {
+    "word": "가루",
+    "speaker": "호로조",
+    "license": "CC0",
+    "description": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B0%80%EB%A3%A8.wav",
+    "sha1": "5549187e5629901867398522f43815e0e8dd6771",
+    "pcm16_sha256": "4ab347175fcd305b8951798e0fdd8a5b4579094a6b2e1ffe0cace006da18450f"
+  }
+}

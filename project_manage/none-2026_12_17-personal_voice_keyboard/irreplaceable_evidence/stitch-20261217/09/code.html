@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — 첫 실행 2/4 · 모델 받기 멈춤과 실패</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex items-center justify-center p-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- First-Run Onboarding Window -->
+    <main class="w-full max-w-4xl bg-light-surface-card border border-light-outline rounded-md shadow-[0_16px_40px_-12px_rgba(25,44,43,0.12)] flex flex-col overflow-hidden">
+      <!-- Window Titlebar & Stepper -->
+      <header class="w-full bg-light-surface border-b border-light-outline px-xl py-md flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-lg">
+          <div class="flex items-center gap-sm" aria-label="창 제어">
+            <svg width="52" height="12" viewBox="0 0 52 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="6" cy="6" r="5.5" fill="#FF5F57" stroke="#E0443E" stroke-width="0.5"></circle>
+              <circle cx="26" cy="6" r="5.5" fill="#FEBC2E" stroke="#D89E24" stroke-width="0.5"></circle>
+              <circle cx="46" cy="6" r="5.5" fill="#28C840" stroke="#1AAB29" stroke-width="0.5"></circle>
+            </svg>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Seamone</span>
+        </div>
+
+        <!-- 4-Step Progress Indicator -->
+        <nav aria-label="설정 단계" class="flex items-center gap-lg">
+          <div class="flex items-center gap-md">
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">언어 고르기</span>
+            <span class="font-label text-label-md text-light-primary whitespace-nowrap" data-design-text-token="label-md">모델 받기</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">권한</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">단축키와 연습</span>
+          </div>
+          <div class="flex items-center gap-xs" aria-hidden="true">
+            <span class="w-4 h-1.5 rounded-full bg-light-primary-light border border-light-primary"></span>
+            <span class="w-6 h-1.5 rounded-full bg-light-primary"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+          </div>
+          <span class="font-mono text-mono-timer tabular-nums text-light-primary" data-design-text-token="mono-timer">2/4</span>
+        </nav>
+      </header>
+
+      <!-- Step Content -->
+      <section class="px-2xl py-2xl flex flex-col gap-xl">
+        <div class="flex flex-col gap-xs">
+          <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">받아쓰기 모델 상태</h1>
+          <p class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">
+            Whisper small (약 488MB) 내려받기가 멈추거나 실패한 경우에도 받은 부분부터 이어받을 수 있습니다.
+          </p>
+        </div>
+
+        <!-- Three State Cards Side-by-Side -->
+        <div class="grid grid-cols-3 gap-md items-stretch">
+          <!-- Card 1: Paused -->
+          <!-- COMPONENT: card-action -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface-card border border-light-outline rounded-md p-lg flex flex-col justify-between gap-lg">
+            <div class="flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">
+                  멈춤
+                </span>
+                <span class="font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">63%</span>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">내려받기를 잠시 멈췄습니다</h2>
+                <p class="font-mono text-label-sm tabular-nums text-light-on-surface-muted" data-design-text-token="label-sm">307MB / 488MB</p>
+              </div>
+
+              <div class="w-full h-1.5 bg-light-primary-light rounded-full overflow-hidden">
+                <div class="h-full bg-light-on-surface-muted rounded-full" style="width: 63%;"></div>
+              </div>
+            </div>
+
+            <footer class="flex justify-end">
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">play_arrow</span>
+                <span data-design-text-token="label-md">이어 받기</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 2: Failed -->
+          <!-- COMPONENT: card-action -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface-card border border-light-outline rounded-md p-lg flex flex-col justify-between gap-lg">
+            <div class="flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-sm text-light-error" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+                  실패
+                </span>
+                <span class="font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">63%</span>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">모델을 내려받지 못했습니다</h2>
+                <p class="font-body text-body-sm text-light-error" data-design-text-token="body-sm">서버 응답 시간이 초과되었습니다</p>
+                <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+                  다시 시도를 누르면 받은 곳부터 이어받습니다
+                </p>
+              </div>
+            </div>
+
+            <footer class="flex justify-end">
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+                <span data-design-text-token="label-md">다시 시도</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 3: Waiting for Internet -->
+          <!-- COMPONENT: card-action -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface border border-light-outline rounded-md p-lg flex flex-col justify-between gap-lg">
+            <div class="flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">wifi_off</span>
+                  대기
+                </span>
+                <span class="font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">63%</span>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">연결 대기 중</h2>
+                <p class="font-body text-body-sm text-light-on-surface-muted text-pretty" data-design-text-token="body-sm">
+                  인터넷 연결을 기다리고 있습니다, 연결되면 멈춘 곳부터 자동으로 이어받습니다
+                </p>
+              </div>
+            </div>
+
+            <div class="w-full h-1.5 bg-light-primary-light rounded-full overflow-hidden">
+              <div class="h-full bg-light-outline rounded-full" style="width: 63%;"></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="bg-light-surface border-t border-light-outline px-2xl py-lg flex items-center justify-end gap-lg">
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-md">다음</span>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+
+</body></html>

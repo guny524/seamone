@@ -30,6 +30,7 @@ fn device_open_wait_does_not_hold_the_store_lock() {
                         &segment.recording_id,
                         segment.recording_revision,
                         segment.range,
+                        PreviewSpeed::Normal,
                     )
                     .map(|_| ())
             } else {
@@ -133,6 +134,7 @@ fn review_needs_device_output_and_exact_scope_and_preview_never_authorizes() {
                 &segment.recording_id,
                 segment.recording_revision,
                 segment.range,
+                PreviewSpeed::Normal,
             )
             .unwrap();
         playbacks.advance(60_000).unwrap();

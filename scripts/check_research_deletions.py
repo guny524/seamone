@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENTRY_FILE = 'research/seamone_research/cache.py'
+ENTRY_FILE = 'model_eval/seamone_research/cache.py'
 ENTRY_NAME = 'remove_inside'
 ENTRY = f'seamone_research.cache.{ENTRY_NAME}(root, target), defined in {ENTRY_FILE}'
 FILESYSTEM = {'os', 'posix', 'nt', 'shutil', 'pathlib', 'subprocess', 'huggingface_hub'}
@@ -242,15 +242,15 @@ def recipe_violations(source):
     diagnostics = []
     for number, line in enumerate(source.splitlines(), 1):
         if (line.startswith('\t') and re.search(r'(?:^|[\s/;|&])(?:rm|rmdir|unlink)(?:\s|$)', line[1:].lstrip('@-+ '))):
-            diagnostics.append(f'research/Makefile:{number}: direct recipe deletion is forbidden; use seamone_research.cache.remove_inside')
+            diagnostics.append(f'model_eval/Makefile:{number}: direct recipe deletion is forbidden; use seamone_research.cache.remove_inside')
     return diagnostics
 
 
 def main():
     names = subprocess.check_output(
-        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'research'], cwd=ROOT
+        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'model_eval'], cwd=ROOT
     ).decode().split('\0')
-    errors = recipe_violations((ROOT / 'research/Makefile').read_text(encoding='utf-8'))
+    errors = recipe_violations((ROOT / 'model_eval/Makefile').read_text(encoding='utf-8'))
     for name in sorted(set(names)):
         path = ROOT / name
         if path.suffix == '.py' and path.is_file():

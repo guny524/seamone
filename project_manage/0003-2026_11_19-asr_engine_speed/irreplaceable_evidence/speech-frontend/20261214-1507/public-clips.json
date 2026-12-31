@@ -1,0 +1,35 @@
+{
+  "1": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/LL-Q9176_%28kor%29-CHK2605-%EC%98%88.wav?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "size": 66604,
+    "sha1": "f572e8edbab039403e1c6d31a3e4b237f92b699f",
+    "descriptionurl": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-CHK2605-%EC%98%88.wav",
+    "LicenseShortName": "CC0",
+    "Artist": "Speaker: CHK2605\nRecorder: CHK2605",
+    "Attribution": "",
+    "LicenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "ImageDescription": "Audio pronunciation file from the Lingua Libre  project. "
+  },
+  "0": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/LL-Q9176_%28kor%29-HappyMidnight-%EB%84%A4.wav?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "size": 92972,
+    "sha1": "be650f6ff1ed4c336393a03ec03dd3dfc092071e",
+    "descriptionurl": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-HappyMidnight-%EB%84%A4.wav",
+    "LicenseShortName": "CC BY-SA 4.0",
+    "Artist": "Speaker: HappyMidnight\nRecorder: HappyMidnight",
+    "Attribution": "",
+    "LicenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "ImageDescription": "Audio pronunciation file from the Lingua Libre  project. "
+  },
+  "2": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/LL-Q9176_%28kor%29-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B7%B8%EB%9E%98.wav?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "size": 79404,
+    "sha1": "d6563fdfc27d7c331b0552ccddfa738188652e90",
+    "descriptionurl": "https://commons.wikimedia.org/wiki/File:LL-Q9176_(kor)-%ED%98%B8%EB%A1%9C%EC%A1%B0-%EA%B7%B8%EB%9E%98.wav",
+    "LicenseShortName": "CC0",
+    "Artist": "Speaker: 호로조\nRecorder: 호로조",
+    "Attribution": "",
+    "LicenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "ImageDescription": "Audio pronunciation file from the Lingua Libre  project. "
+  }
+}

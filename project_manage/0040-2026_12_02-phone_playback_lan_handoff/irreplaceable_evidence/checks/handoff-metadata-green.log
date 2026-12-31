@@ -1,0 +1,346 @@
+mkdir -p app/ui/dist
+cargo test --workspace --features seamone/desktop-whisper
+   Compiling seamone-core v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-core)
+   Compiling seamone-asr v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-asr)
+   Compiling seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+   Compiling seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+   Compiling seamone-ui v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/ui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.02s
+     Running unittests src/lib.rs (target/debug/deps/seamone_lib-5a7cd20306b74413)
+
+running 13 tests
+test tests::desktop_feature_reaches_the_runtime_engine ... ok
+test tests::main_window_capabilities_grant_the_catalog_commands_on_their_platforms ... ok
+test tests::registered_command_answers_over_ipc_with_the_core_app_info ... ok
+test tests::registered_commands_reject_other_windows_before_accessing_library_or_devices ... ok
+test tests::registered_commands_reject_malformed_arguments ... ok
+test tests::registered_batch_saves_disjoint_ranges_through_trusted_ipc ... ok
+test tests::preview_output_cannot_authorize_a_review_and_stale_controls_fail ... ok
+test tests::registered_correction_ipc_rejects_stale_revision_and_old_playback ... ok
+test tests::registered_review_ipc_checks_playback_revision_replay_and_window_trust ... ok
+test tests::registered_error_mark_and_preview_require_separate_full_playback_for_correction ... ok
+test tests::registered_import_reopens_through_the_service_and_serves_bounded_playback ... ok
+test tests::registered_capture_ipc_starts_cancels_and_saves_for_the_main_window ... ok
+test tests::main_window_close_waits_for_unsaved_audio_to_be_discarded ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+     Running unittests src/main.rs (target/debug/deps/seamone-cbce1063732b937d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_asr-41a66e3c06ff443c)
+
+running 22 tests
+test speed::tests::audio_duration_preserves_rounding_across_machine_word_boundaries ... ok
+test speed::tests::median_has_no_value_for_empty_or_non_finite_input ... ok
+test speed::tests::median_of_three_timed_runs_ignores_the_slowest_outlier ... ok
+test speed::tests::median_does_not_depend_on_the_input_order ... ok
+test speed::tests::median_of_an_odd_count_is_the_middle_value ... ok
+test speed::tests::median_of_an_even_count_is_the_mean_of_the_two_middle_values ... ok
+test speed::tests::realtime_factor_is_audio_length_over_processing_time ... ok
+test speed::tests::audio_secs_divides_the_sample_count_by_the_sample_rate ... ok
+test speed::tests::realtime_factor_rejects_values_that_have_no_meaning ... ok
+test tests::audio_ms_converts_sample_count_and_rounds_up ... ok
+test tests::check_input_accepts_valid_input ... ok
+test tests::empty_audio_is_invalid_input ... ok
+test tests::error_message_names_the_cause ... ok
+test tests::empty_language_hint_is_invalid_input ... ok
+test tests::engines_can_be_used_through_the_trait_object ... ok
+test whisper::tests::model_anchors_keep_utf8_fragments_graphemes_and_multi_character_tokens_together ... ok
+test tests::language_the_engine_cannot_take_is_invalid_input ... ok
+test tests::missing_language_hint_is_accepted ... ok
+test tests::unavailable_model_is_told_apart_from_invalid_input ... ok
+test tests::non_finite_sample_is_invalid_input ... ok
+test tests::transcribe_uses_the_given_texts_and_repeats_them ... ok
+test tests::transcribe_returns_ordered_segments_that_cover_the_whole_audio ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_core-55f5ee92f6f60133)
+
+running 35 tests
+test error_marks::tests::split_stops_at_the_minimum_listenable_length ... ok
+test error_marks::tests::candidate_uses_only_recent_audio_actually_played_including_prior_line_context ... ok
+test error_marks::tests::cancelling_a_split_preserves_retained_siblings_at_the_same_depth ... ok
+test error_marks::tests::flags_four_then_zero_and_one_without_widening_when_ascending ... ok
+test handoff::tests::rejects_transcripts_with_ranges_or_token_timing_outside_their_source ... ok
+test handoff::tests::handoff_layout_calculates_wire_and_pcm_lengths_within_recording_bounds ... ok
+test handoff::tests::rejects_invalid_metadata_and_oversized_text ... ok
+test handoff::tests::sender_drops_old_word_timing_when_the_saved_text_changes ... ok
+test handoff::tests::sender_rejects_stale_selection_and_audio_or_transcript_from_another_snapshot ... ok
+test handoff::tests::rejects_review_and_learning_fields ... ok
+test handoff::tests::version_one_header_round_trips_and_rejects_invalid_lengths ... ok
+test handoff::tests::sender_keeps_current_timed_text_and_omits_local_review_and_recording_fields ... ok
+test handoff::tests::verifies_the_audio_identity_and_preserves_the_timed_transcript ... ok
+test ipc::tests::library_and_capture_contracts_preserve_the_existing_json ... ok
+test review::tests::a_rejected_unchanged_corrected_snapshot_is_ineligible ... ok
+test ipc::tests::error_mark_arguments_preserve_the_existing_nested_json ... ok
+test review::tests::an_unchanged_marked_snapshot_is_ineligible ... ok
+test ipc::tests::playback_contracts_use_the_existing_json_keys_and_actions ... ok
+test review::tests::arbitrary_edits_need_a_separate_verbatim_confirmation ... ok
+test review::tests::exact_revision_and_positive_bounded_audio_are_required ... ok
+test ipc::tests::save_review_preserves_top_level_arguments_and_optional_proof ... ok
+test review::tests::unchanged_text_requires_yes_and_no_is_never_a_label ... ok
+test review::tests::verified_snapshot_preserves_its_database_and_ipc_json ... ok
+test review_flow::tests::a_device_error_revokes_only_the_matching_completed_playback ... ok
+test review_flow::tests::correction_draft_requires_listening_to_its_new_revision ... ok
+test review_flow::tests::exit_and_new_session_discard_late_callbacks ... ok
+test review_flow::tests::failed_or_invalid_playback_can_advance_without_a_verdict ... ok
+test review_flow::tests::only_same_frame_ended_unlocks_verdict_and_successful_write_advances ... ok
+test tests::app_info_json_has_exactly_the_name_and_version_fields ... ok
+test tests::app_info_names_the_app_and_gives_a_semantic_version ... ok
+test tests::app_info_survives_a_json_round_trip ... ok
+test tests::sample_counts_round_once_across_integer_and_mantissa_boundaries ... ok
+test transcript::tests::new_segment_has_an_empty_speaker ... ok
+test transcript::tests::segment_json_has_exactly_the_four_fields ... ok
+test transcript::tests::segment_survives_a_json_round_trip_with_a_speaker ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_runtime-7251e5440b155f42)
+
+running 101 tests
+test audio_input_tests::pcm32_wav_retains_sub_f32_precision_until_final_pcm16_rounding ... ok
+test audio_input_tests::normalizer_clamps_and_rejects_aliasing_above_nyquist ... ok
+test audio_input_tests::canonical_wav_preserves_signed_samples_and_reopens_through_sqlite ... ok
+test audio_input_tests::stereo_float_wav_downmixes_and_resamples_to_exact_pcm16_values ... ok
+test capture::tests::saving_drains_the_samples_accepted_while_releasing_the_input_stream ... ok
+test capture::tests::duration_limit_releases_input_and_retains_only_samples_up_to_the_limit ... ok
+test capture::tests::forced_close_during_save_discards_and_rejects_overlapping_finish ... ok
+test capture::tests::saving_again_after_a_sqlite_write_error_keeps_the_same_audio_once ... ok
+test handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio ... ok
+test handoff::tests::handoff_rejects_out_of_range_sample_counts_before_reading_any_audio ... ok
+test handoff::tests::handoff_over_loopback_leaves_no_recording_after_the_sender_ends_mid_body ... ok
+test handoff::tests::cancelled_or_corrupt_pick_keeps_recordings_and_audio_empty ... ok
+test handoff::tests::picked_bundle_imports_audio_and_timing_without_any_training_eligibility ... ok
+test handoff::tests::handoff_accepts_short_reads_without_seek_and_rejects_interruption_or_extra_bytes ... ok
+test handoff::tests::reopening_a_bundle_reuses_the_recording_and_keeps_different_transcripts_separate ... ok
+test handoff::tests::handoff_streams_a_wav_from_disk_over_loopback_using_the_shared_body_length ... ok
+test handoff::tests::reopening_restores_missing_audio_without_replacing_an_altered_file ... ok
+test mobile_playback::cursor::tests::invalid_source_and_output_configuration_are_rejected ... ok
+test mobile_playback::cursor::tests::pause_seek_and_replay_use_source_sample_positions ... ok
+test mobile_playback::cursor::tests::plays_and_resamples_mono_on_the_original_timeline ... ok
+test mobile_playback::device::tests::preview_reports_source_position_without_granting_review_evidence ... ok
+test audio_input_tests::bad_audio_and_uncommitted_saves_leave_no_library_files_or_rows ... ok
+test handoff::tests::retry_reuses_audio_left_before_database_commit_only_if_the_content_matches ... ok
+test normalize::tests::mixing_preserves_double_precision_until_pcm16_quantization ... ok
+test handoff::tests::simultaneous_bundle_imports_share_one_recording_and_one_audio_file ... ok
+test normalize::tests::pcm16_rounds_half_steps_and_saturates_including_non_finite_input ... ok
+test playback_evidence::output::clock::tests::device_latency_delays_playback_without_moving_the_callback_clock ... ok
+test audio_input_tests::mp3_and_aac_lc_m4a_save_readable_audio_on_the_canonical_timeline ... ok
+test playback_evidence::output::clock::tests::equal_timestamps_are_valid_but_missing_reversed_and_overflowing_times_are_not ... ok
+test normalize::tests::input_rate_rejects_invalid_settings_before_filter_construction ... ok
+test playback_evidence::output::engine::concurrency_tests::failed_device_start_on_load_discards_any_previously_heard_session ... ok
+test playback_evidence::output::engine::concurrency_tests::failed_device_start_after_stop_revokes_heard_review_authority ... ok
+test playback_evidence::output::engine::tests::device_error_after_completion_revokes_coverage_without_another_callback ... ok
+test playback_evidence::output::engine::tests::failing_to_reopen_the_device_invalidates_the_entire_session ... ok
+test playback_evidence::output::native::macos::tests::duplicate_output_names_and_unknown_capabilities_are_rejected ... ok
+test playback_evidence::output::native::macos::tests::matching_input_only_devices_do_not_hide_the_output_device ... ok
+test playback_evidence::output::native::tests::real_output_device_confirms_the_tone_with_its_clock ... ignored, requires an audible physical output device; run make playback-device-proof
+test playback_evidence::output::renderer::tests::device_latency_delays_coverage_and_cursor_until_the_buffer_has_left_the_device ... ok
+test playback_evidence::output::engine::tests::stopping_closes_device_and_resume_keeps_only_confirmed_coverage ... ok
+test playback_evidence::output::renderer::tests::missing_device_latency_invalidates_the_output_session ... ok
+test playback_evidence::output::renderer::tests::mono_tone_keeps_its_frequency_when_rendered_as_stereo_at_48_khz ... ok
+test playback_evidence::output::renderer::tests::output_errors_invalidate_already_heard_audio ... ok
+test playback_evidence::output::renderer::tests::pausing_retains_only_played_audio_and_resuming_can_complete_it ... ok
+test playback_evidence::output::renderer::tests::resampling_finishes_at_the_exact_source_end_at_common_device_rates ... ok
+test playback_evidence::output::renderer::tests::invalid_device_timestamps_never_authorize_submitted_audio ... ok
+test playback_evidence::output::renderer::tests::rewinding_does_not_count_the_same_half_twice ... ok
+test playback_evidence::output::renderer::tests::seeking_forward_leaves_a_gap_that_a_later_run_can_fill ... ok
+test playback_evidence::output::renderer::tests::submitted_buffers_are_not_heard_until_the_device_clock_reaches_their_end ... ok
+test playback_evidence::tests::platform_factory_starts_without_opening_a_device ... ok
+test normalize::tests::resampling_preserves_pcm16_samples_at_supported_rate_extremes_and_common_rates ... ok
+test handoff::tests::selected_recording_round_trips_from_library_into_a_desktop_handoff ... ok
+test playback_evidence::tests::preparation_requires_current_readable_audio_and_close_discards_authority ... ok
+test playback_evidence::tests::proof_free_edits_cannot_gain_verified_write_authority ... ok
+test service_tests::batch_saves_disjoint_ranges_idempotently ... ok
+test playback_evidence::tests::device_open_wait_does_not_hold_the_store_lock ... ok
+test playback_evidence::output::engine::concurrency_tests::pending_review_during_device_open_leaves_library_reads_and_draft_saves_available ... ok
+test service_tests::document_stream_import_reopens_and_rechecks_permission_before_commit ... ok
+test service_tests::opened_file_import_uses_the_runtime_display_name_and_permission_check ... ok
+test service_tests::correction_rejects_stale_revisions_and_preserves_verified_export ... ok
+test store::write_tests::rejects_hidden_trigger_writes_even_inside_an_authorized_review ... ok
+test service_tests::review_requires_completed_current_playback_and_replays_once ... ok
+test service_tests::preview_and_error_mark_require_new_full_playback_for_correction ... ok
+test store::write_tests::rejects_training_queue_identity_updates_but_allows_claim_state_changes ... ok
+test audio_input_tests::untagged_mp3_accepts_a_whole_last_frame_and_rejects_a_truncated_frame ... ok
+test store::write_tests::rejects_unscoped_writes_after_completed_insertions ... ok
+test store::write_tests::review_serializes_only_the_transition_of_the_persisted_authorized_request ... ok
+test store::write_tests::unverified_insertion_validates_the_values_it_serializes ... ok
+test store_tests::a_failed_mark_write_rolls_back_correction_and_allows_retry ... ok
+test store_tests::after_listening_a_changed_source_can_be_rejected_but_cannot_be_accepted ... ok
+test playback_evidence::tests::review_needs_device_output_and_exact_scope_and_preview_never_authorizes ... ok
+test store_tests::concurrent_updates_and_replayed_events_use_durable_cas ... ok
+test store_tests::another_store_cannot_reset_or_publish_an_active_claim ... ok
+test store_tests::batch_rolls_back_all_ranges_and_same_id_retries_once ... ok
+test store_tests::edited_and_invalidated_segments_remain_in_correction_workflow ... ok
+test store_tests::dismissing_a_repeated_error_mark_preserves_draft_and_original_ranges ... ok
+test store_tests::identical_save_preserves_verification_and_claimed_job ... ok
+test store_tests::import_verify_reopen_exports_without_blocking_and_keeps_exact_snapshot ... ok
+test store_tests::inference_commit_is_atomic_even_for_a_silent_zero_segment_result ... ok
+test store_tests::foreground_work_defers_a_candidate_and_source_failure_is_retryable ... ok
+test store_tests::mark_migration_preserves_verified_data_and_rejects_stale_or_invalid_inputs ... ok
+test service_tests::capture_saves_cancels_and_defers_close_until_unsaved_audio_is_discarded ... ok
+test store_tests::neither_correction_can_confirm_a_changed_recording_with_completed_playback ... ok
+test store_tests::modified_audio_prevents_confirmation_and_training ... ok
+test store_tests::error_mark_blocks_unchanged_latest_text_after_draft_save_and_reopen ... ok
+test store_tests::real_desktop_path ... ignored, requires offline official Whisper small model and a public Korean WAV
+test store_tests::remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows ... ok
+test store_tests::playback_is_exact_truncated_range_and_rejects_zero_or_out_of_bounds ... ok
+test store_tests::queue_and_verified_snapshot_roll_back_together ... ok
+test store_tests::no_and_edits_are_not_labels_and_confirmation_is_invalidated_by_later_edits ... ok
+test store_tests::reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing ... ok
+test store_tests::pending_queue_recovers_and_publication_rechecks_source ... ok
+test store_tests::one_listen_correction_atomically_stores_edited_text_and_verified_snapshot ... ok
+test write_guard::tests::schema_changes_are_rejected_after_migration_and_reads_remain_available ... ok
+test write_guard::tests::statements_cannot_retain_authority_after_the_permit_returns ... ok
+test store_tests::replay_is_idempotent_and_stale_or_colliding_events_fail ... ok
+test store_tests::saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling ... ok
+test store_tests::two_connections_return_only_one_successful_claim ... ok
+test store_tests::unreadable_source_is_retryable_and_recovers_without_reconfirming ... ok
+test store_tests::unchanged_no_and_whitespace_edits_require_explicit_reset_then_binary_review ... ok
+test normalize::tests::double_precision_pcm32_downmix_and_filter_quantize_once_to_pcm16 ... ok
+test capture::tests::capture_recovers_from_open_failure_and_keeps_received_audio_on_disconnect_or_stall ... ok
+
+test result: ok. 99 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.08s
+
+     Running unittests src/main.rs (target/debug/deps/seamone_ui-0cc02a4529130d21)
+
+running 10 tests
+test quick_review::tests::waveform_data_does_not_change_the_session_or_its_position ... ok
+test quick_review::tests::stale_sessions_errors_and_positions_outside_the_clip_are_rejected ... ok
+test quick_review::tests::positions_are_absolute_source_samples_and_only_runtime_finish_advances ... ok
+test quick_review::tests::a_failed_preview_keeps_the_last_position_without_republishing_it ... ok
+test quick_review::tests::leaving_quick_review_blocks_other_playback_until_preparation_cleanup_finishes ... ok
+test timeline::tests::percentage_preserves_sample_positions_and_clamps_to_the_viewport ... ok
+test quick_review::tests::space_during_next_chunk_preparation_marks_the_last_confirmed_position ... ok
+test transport::tests::controls_wait_for_the_previous_reply_and_toggles_use_the_last_intent ... ok
+test spectrum::tests::impulse_spectra_preserve_color_bytes_for_short_and_long_windows ... ok
+test spectrum::tests::wav_spectrum_locates_a_tone_in_its_sample_interval_and_frequency_bin ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests seamone_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_asr
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_core
+
+running 1 test
+test crates/seamone-core/src/review.rs - review::VerifiedText (line 70) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 6 tests
+test crates/seamone-core/src/review.rs - review::VerifiedText (line 62) - compile fail ... ok
+test crates/seamone-core/src/ipc.rs - ipc::TypedCommand (line 103) - compile fail ... ok
+test crates/seamone-core/src/ipc.rs - ipc::TypedCommand (line 113) - compile fail ... ok
+test crates/seamone-core/src/ipc.rs - ipc::TypedCommand (line 96) - compile fail ... ok
+test crates/seamone-core/src/ipc.rs - ipc::SaveReview (line 16) - compile fail ... ok
+test crates/seamone-core/src/ipc.rs - ipc::TypedCommand (line 88) - compile fail ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+all doctests ran in 1.83s; merged doctests compilation took 0.97s
+   Doc-tests seamone_runtime
+
+running 26 tests
+test crates/seamone-runtime/src/lib.rs - (line 12) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 36) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 4) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 28) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 20) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 143) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 15) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 107) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 31) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 179) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 43) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 215) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 23) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 251) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - (line 7) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 287) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 125) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 323) - compile fail ... ok
+test crates/seamone-runtime/src/training.rs - training::LocalTrainer (line 21) - compile fail ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 161) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 197) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 233) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 269) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 305) ... ok
+test crates/seamone-runtime/src/training.rs - training::LocalTrainer (line 12) ... ok
+test crates/seamone-runtime/src/lib.rs - LibraryService (line 339) ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.15s
+
+all doctests ran in 10.98s; merged doctests compilation took 3.83s
+/Library/Developer/CommandLineTools/usr/bin/make test-ui-fixture
+node --test app/ui/tests/fixture.test.mjs
+TAP version 13
+# Subtest: play and pause replies precede callback processing and preserve confirmed positions
+ok 1 - play and pause replies precede callback processing and preserve confirmed positions
+  ---
+  duration_ms: 5.250875
+  type: 'test'
+  ...
+# Subtest: seek is queued and stop cancels queued output without a future callback
+ok 2 - seek is queued and stop cancels queued output without a future callback
+  ---
+  duration_ms: 0.369291
+  type: 'test'
+  ...
+# Subtest: late preview response can be stopped by its exact session before another starts
+ok 3 - late preview response can be stopped by its exact session before another starts
+  ---
+  duration_ms: 0.875958
+  type: 'test'
+  ...
+# Subtest: a fully output preview remains unable to authorize review
+ok 4 - a fully output preview remains unable to authorize review
+  ---
+  duration_ms: 0.231709
+  type: 'test'
+  ...
+# Subtest: held control replies record session and intent while status queries keep running
+ok 5 - held control replies record session and intent while status queries keep running
+  ---
+  duration_ms: 0.861084
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 95.681166
+mkdir -p app/ui/dist
+cargo clippy --locked -p seamone -p seamone-runtime --all-targets --features seamone/desktop-whisper -- -D warnings
+    Checking seamone-core v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-core)
+    Checking seamone-asr v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-asr)
+    Checking seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+   Compiling seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.14s
+cargo check --locked -p seamone-core --lib --target wasm32v1-none
+    Checking seamone-core v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.11s
+cargo clippy --locked -p seamone-runtime --lib --no-default-features -- -D warnings
+    Checking seamone-core v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-core)
+    Checking seamone-asr v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-asr)
+    Checking seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.44s

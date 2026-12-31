@@ -7,7 +7,7 @@ use seamone_core::{
 };
 
 pub(super) struct Cursor {
-    source: Vec<i16>,
+    source: Vec<f32>,
     rate: u32,
     channels: usize,
     offset: u64,
@@ -15,7 +15,7 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
-    pub(super) fn new(source: Vec<i16>, rate: u32, channels: u16) -> Result<Self, String> {
+    pub(super) fn new(source: Vec<f32>, rate: u32, channels: u16) -> Result<Self, String> {
         if source.is_empty() || rate == 0 || channels == 0 {
             return Err("음성 재생 범위나 출력 장치 형식이 잘못됐습니다.".into());
         }
@@ -72,9 +72,7 @@ impl Cursor {
                 let second = self.source.get(index + 1).copied().unwrap_or(first);
                 let fraction = (self.offset % u64::from(self.rate)).to_f32().unwrap_or(0.0)
                     / self.rate.to_f32().unwrap_or(1.0);
-                let sample = (f32::from(first) + (f32::from(second) - f32::from(first)) * fraction)
-                    / 32_768.0;
-                frame.fill(convert(sample));
+                frame.fill(convert(first + (second - first) * fraction));
                 self.offset = (self.offset + SAMPLE_RATE).min(self.end());
             }
         }
@@ -88,7 +86,7 @@ mod tests {
 
     #[test]
     fn plays_and_resamples_mono_on_the_original_timeline() {
-        let mut cursor = Cursor::new(vec![0, 16_384, -16_384], 32_000, 2).unwrap();
+        let mut cursor = Cursor::new(vec![0.0, 0.5, -0.5], 32_000, 2).unwrap();
         let mut output = [f32::NAN; 8];
         assert_eq!(
             cursor.fill_output(&mut output, |sample| sample),
@@ -109,7 +107,7 @@ mod tests {
 
     #[test]
     fn pause_seek_and_replay_use_source_sample_positions() {
-        let mut cursor = Cursor::new(vec![0, 16_384, -16_384], 16_000, 1).unwrap();
+        let mut cursor = Cursor::new(vec![0.0, 0.5, -0.5], 16_000, 1).unwrap();
         let mut output = [0.0; 2];
         cursor.apply(Action::Pause);
         cursor.apply(Action::Seek { at: 1 });
@@ -134,7 +132,7 @@ mod tests {
     #[test]
     fn invalid_source_and_output_configuration_are_rejected() {
         assert!(Cursor::new(vec![], 16_000, 1).is_err());
-        assert!(Cursor::new(vec![1], 0, 1).is_err());
-        assert!(Cursor::new(vec![1], 16_000, 0).is_err());
+        assert!(Cursor::new(vec![0.5], 0, 1).is_err());
+        assert!(Cursor::new(vec![0.5], 16_000, 0).is_err());
     }
 }

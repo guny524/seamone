@@ -273,7 +273,9 @@ pub(crate) fn SendPanel(
                     <button disabled=move || asking.get() on:click=move |_| sending.cancel()>"보내기 취소"</button>
                 </div>
             </Show>
-            <p class="error" role="alert">{move || sending.watched.error.get()}</p>
+            <Show when=move || sending.watched.error.with(|error| !error.is_empty())>
+                <p class="error" role="alert">{move || sending.watched.error.get()}</p>
+            </Show>
         </section>
     }
 }
@@ -418,7 +420,9 @@ pub(crate) fn ReceivePanel(
                         </button>
                     </div>
                 </Show>
-                <p class="error" role="alert">{move || watched.error.get()}</p>
+                <Show when=move || watched.error.with(|error| !error.is_empty())>
+                    <p class="error" role="alert">{move || watched.error.get()}</p>
+                </Show>
             </section>
         </Show>
     }
@@ -492,6 +496,7 @@ mod tests {
             revision: 1,
             engine: "전달받은 전사".into(),
             model: String::new(),
+            language: None,
         };
         let offered = visited(
             "now",

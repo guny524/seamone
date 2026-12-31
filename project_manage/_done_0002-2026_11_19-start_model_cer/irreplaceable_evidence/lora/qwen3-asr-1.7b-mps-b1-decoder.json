@@ -1,0 +1,25 @@
+{
+ "model": "qwen3-asr-1.7b",
+ "device": "mps",
+ "dtype": "float16",
+ "ok": true,
+ "scope": "decoder",
+ "batch_size": 1,
+ "loss": 0.09704425185918808,
+ "forward_seconds": [
+  14.35,
+  3.56
+ ],
+ "backward_seconds": [
+  34.8,
+  2.89
+ ],
+ "trainable_params": 1605632,
+ "total_params": 2039658112,
+ "grads_finite": true,
+ "params_without_grad": 0,
+ "losses_finite": true,
+ "device_mib": 6460,
+ "process_rss_mib_peak": 1359,
+ "error": null
+}

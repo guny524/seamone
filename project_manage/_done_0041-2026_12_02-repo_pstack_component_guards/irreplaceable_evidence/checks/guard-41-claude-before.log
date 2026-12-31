@@ -1,0 +1,58 @@
+python3 scripts/test_crate_boundaries.py
+................................................
+----------------------------------------------------------------------
+Ran 48 tests in 11.032s
+
+OK
+python3 scripts/test_lint_exceptions.py
+..........................
+----------------------------------------------------------------------
+Ran 26 tests in 8.868s
+
+OK
+python3 scripts/test_runtime_api.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.030s
+
+OK
+python3 scripts/test_playback_boundary.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 2.465s
+
+OK
+python3 scripts/test_unsafe_files.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 2.478s
+
+OK
+python3 scripts/test_snapshot_baselines.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 3.376s
+
+OK
+python3 scripts/test_review_writes.py
+.....................
+----------------------------------------------------------------------
+Ran 21 tests in 0.487s
+
+OK
+python3 scripts/test_guard_integrity.py
+.....F.....
+======================================================================
+FAIL: test_claude_repo_instructions_require_review (__main__.GuardIntegrity.test_claude_repo_instructions_require_review)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$HOME/orca/workspaces/seamone/41-repo-pstack/scripts/test_guard_integrity.py", line 175, in test_claude_repo_instructions_require_review
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 :
+
+----------------------------------------------------------------------
+Ran 11 tests in 6.352s
+
+FAILED (failures=1)
+make: *** [test-architecture] Error 1

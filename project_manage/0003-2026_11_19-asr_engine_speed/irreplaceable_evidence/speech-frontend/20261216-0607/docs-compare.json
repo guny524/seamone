@@ -1,0 +1,517 @@
+{
+  "wav_sha256": "8f97105624b4a5a18436c6219f73a3c0298e3a25080ac725de4391a7750e4384",
+  "is_mock": true,
+  "sample_rate_hz": 16000,
+  "input_samples": 3348480,
+  "engine": "fake",
+  "threads": 1,
+  "model": null,
+  "backend": null,
+  "model_sha256": null,
+  "device": "cpu",
+  "os": "macos",
+  "arch": "aarch64",
+  "language": "ko",
+  "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+  "labels_sha256": "ec404de4db0444e23870359ead911d08caa72d02d12bfa5db25bb5c2904af276",
+  "baseline": {
+    "vad": "Silero VAD 5.1.2 CPU, 1 thread, union of original and 10x quiet seconds",
+    "predictions_sha256": "ce59f4537b1a827befda471892115b26b22a51117078a090e34344d57871ef2f",
+    "called_windows": 21,
+    "called_samples": 1892736,
+    "called_seconds": 118.296,
+    "too_short_windows": 0,
+    "too_short_samples": 0,
+    "empty_after_call_windows": 0
+  },
+  "candidate": {
+    "vad": "Silero VAD 5.1.2 CPU, 1 thread, union of original and 10x quiet seconds, 8s boosted blocks",
+    "predictions_sha256": "c00c968c4cf5db46b7743352631c27682b6f1098bdcd032fe61c21213bc53e44",
+    "called_windows": 22,
+    "called_samples": 1918400,
+    "called_seconds": 119.9,
+    "too_short_windows": 0,
+    "too_short_samples": 0,
+    "empty_after_call_windows": 0
+  },
+  "called_samples": {
+    "all": {
+      "baseline": 1892736,
+      "candidate": 1918400,
+      "removed": 640,
+      "added": 26304
+    },
+    "inside_references": {
+      "baseline": 1883840,
+      "candidate": 1905152,
+      "removed": 640,
+      "added": 21952
+    },
+    "outside_references": {
+      "baseline": 8896,
+      "candidate": 13248,
+      "removed": 0,
+      "added": 4352
+    },
+    "confirmed_non_speech": {
+      "baseline": 0,
+      "candidate": 0,
+      "removed": 0,
+      "added": 0
+    },
+    "unverified": {
+      "baseline": 8896,
+      "candidate": 13248,
+      "removed": 0,
+      "added": 4352
+    },
+    "silence": {
+      "baseline": 0,
+      "candidate": 0,
+      "removed": 0,
+      "added": 0
+    },
+    "noise": {
+      "baseline": 0,
+      "candidate": 0,
+      "removed": 0,
+      "added": 0
+    },
+    "music": {
+      "baseline": 0,
+      "candidate": 0,
+      "removed": 0,
+      "added": 0
+    }
+  },
+  "calls_outside_references": {
+    "confirmed_non_speech": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    "silence": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    "noise": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    "music": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    "mixed": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    },
+    "unverified": {
+      "baseline": 0,
+      "candidate": 0,
+      "delta": 0
+    }
+  },
+  "outside_windows": {
+    "baseline": [],
+    "candidate": []
+  },
+  "speech": {
+    "lost": 0,
+    "gained": 1,
+    "both": 18,
+    "neither": 0
+  },
+  "short_speech": {
+    "lost": 0,
+    "gained": 1,
+    "both": 8,
+    "neither": 0
+  },
+  "utterances": [
+    {
+      "start": 32000,
+      "end": 47488,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 2368,
+        "too_short_samples": 0,
+        "called_samples": 13120
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 2368,
+        "too_short_samples": 0,
+        "called_samples": 13120
+      },
+      "removed_samples": 0,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 96000,
+      "end": 107093,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 21,
+        "too_short_samples": 0,
+        "called_samples": 11072
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 21,
+        "too_short_samples": 0,
+        "called_samples": 11072
+      },
+      "removed_samples": 0,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 160000,
+      "end": 173227,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 619,
+        "too_short_samples": 0,
+        "called_samples": 12608
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 235,
+        "too_short_samples": 0,
+        "called_samples": 12992
+      },
+      "removed_samples": 0,
+      "added_samples": 384,
+      "change": "both"
+    },
+    {
+      "start": 224000,
+      "end": 239488,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 2368,
+        "too_short_samples": 0,
+        "called_samples": 13120
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 2496,
+        "too_short_samples": 0,
+        "called_samples": 12992
+      },
+      "removed_samples": 128,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 288000,
+      "end": 299093,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 533,
+        "too_short_samples": 0,
+        "called_samples": 10560
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 149,
+        "too_short_samples": 0,
+        "called_samples": 10944
+      },
+      "removed_samples": 0,
+      "added_samples": 384,
+      "change": "both"
+    },
+    {
+      "start": 352000,
+      "end": 365227,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 235,
+        "too_short_samples": 0,
+        "called_samples": 12992
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 235,
+        "too_short_samples": 0,
+        "called_samples": 12992
+      },
+      "removed_samples": 0,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 416000,
+      "end": 431488,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 2816,
+        "too_short_samples": 0,
+        "called_samples": 12672
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 1984,
+        "too_short_samples": 0,
+        "called_samples": 13504
+      },
+      "removed_samples": 0,
+      "added_samples": 832,
+      "change": "both"
+    },
+    {
+      "start": 480000,
+      "end": 491093,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "no_input",
+        "unselected_samples": 11093,
+        "too_short_samples": 0,
+        "called_samples": 0
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 661,
+        "too_short_samples": 0,
+        "called_samples": 10432
+      },
+      "removed_samples": 0,
+      "added_samples": 10432,
+      "change": "gained"
+    },
+    {
+      "start": 544000,
+      "end": 557227,
+      "kind": "short_speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 1259,
+        "too_short_samples": 0,
+        "called_samples": 11968
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 235,
+        "too_short_samples": 0,
+        "called_samples": 12992
+      },
+      "removed_samples": 0,
+      "added_samples": 1024,
+      "change": "both"
+    },
+    {
+      "start": 656000,
+      "end": 952640,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 41792,
+        "too_short_samples": 0,
+        "called_samples": 254848
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 41792,
+        "too_short_samples": 0,
+        "called_samples": 254848
+      },
+      "removed_samples": 0,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 968640,
+      "end": 1221120,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 90432,
+        "too_short_samples": 0,
+        "called_samples": 162048
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 89920,
+        "too_short_samples": 0,
+        "called_samples": 162560
+      },
+      "removed_samples": 0,
+      "added_samples": 512,
+      "change": "both"
+    },
+    {
+      "start": 1237120,
+      "end": 1498240,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 89216,
+        "too_short_samples": 0,
+        "called_samples": 171904
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 87680,
+        "too_short_samples": 0,
+        "called_samples": 173440
+      },
+      "removed_samples": 0,
+      "added_samples": 1536,
+      "change": "both"
+    },
+    {
+      "start": 1514240,
+      "end": 1735040,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 95488,
+        "too_short_samples": 0,
+        "called_samples": 125312
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 94976,
+        "too_short_samples": 0,
+        "called_samples": 125824
+      },
+      "removed_samples": 0,
+      "added_samples": 512,
+      "change": "both"
+    },
+    {
+      "start": 1751040,
+      "end": 2056320,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 82304,
+        "too_short_samples": 0,
+        "called_samples": 222976
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 81792,
+        "too_short_samples": 0,
+        "called_samples": 223488
+      },
+      "removed_samples": 0,
+      "added_samples": 512,
+      "change": "both"
+    },
+    {
+      "start": 2072320,
+      "end": 2248960,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 52864,
+        "too_short_samples": 0,
+        "called_samples": 123776
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 53376,
+        "too_short_samples": 0,
+        "called_samples": 123264
+      },
+      "removed_samples": 512,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 2264960,
+      "end": 2558720,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 97792,
+        "too_short_samples": 0,
+        "called_samples": 195968
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 97792,
+        "too_short_samples": 0,
+        "called_samples": 195968
+      },
+      "removed_samples": 0,
+      "added_samples": 0,
+      "change": "both"
+    },
+    {
+      "start": 2574720,
+      "end": 2727360,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 41664,
+        "too_short_samples": 0,
+        "called_samples": 110976
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 36864,
+        "too_short_samples": 0,
+        "called_samples": 115776
+      },
+      "removed_samples": 0,
+      "added_samples": 4800,
+      "change": "both"
+    },
+    {
+      "start": 2743360,
+      "end": 3019840,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 70272,
+        "too_short_samples": 0,
+        "called_samples": 206208
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 69760,
+        "too_short_samples": 0,
+        "called_samples": 206720
+      },
+      "removed_samples": 0,
+      "added_samples": 512,
+      "change": "both"
+    },
+    {
+      "start": 3035840,
+      "end": 3332480,
+      "kind": "speech",
+      "baseline": {
+        "status": "text_overlap",
+        "unselected_samples": 84928,
+        "too_short_samples": 0,
+        "called_samples": 211712
+      },
+      "candidate": {
+        "status": "text_overlap",
+        "unselected_samples": 84416,
+        "too_short_samples": 0,
+        "called_samples": 212224
+      },
+      "removed_samples": 0,
+      "added_samples": 512,
+      "change": "both"
+    }
+  ]
+}

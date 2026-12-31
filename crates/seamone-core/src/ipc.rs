@@ -4,10 +4,11 @@ use crate::{
     AppInfo,
     error_marks::{ErrorMark, ErrorMarkBatch, ErrorMarkPage},
     nearby::{Desktop, ReceiveStatus, SendStatus},
-    playback::{Action, Status},
+    playback::{Action, PreviewSpeed, Status},
     review::{
         LibraryPage, PlaybackReply, RecordingInfo, Request, SampleRange, Segment, SegmentPage,
     },
+    speech::LanguageChoice,
 };
 use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -42,6 +43,20 @@ pub struct RecordingPlaybackArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewArgs {
+    pub recording_id: String,
+    pub revision: u64,
+    pub range: SampleRange,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub speed: PreviewSpeed,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControlPlaybackArgs {
     pub session: String,
     pub action: Action,
@@ -50,10 +65,31 @@ pub struct ControlPlaybackArgs {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct EmptyArgs {}
 
+/// 다음 받아쓰기부터 쓸 언어 설정, 자동이거나 언어 코드 하나다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetLanguageArgs {
+    pub choice: LanguageChoice,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingArgs {
     pub recording_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationText {
+    Original,
+    Cleaned,
+    Inserted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyDictationTextArgs {
+    pub recording_id: String,
+    pub part: DictationText,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +97,13 @@ pub struct RecordingArgs {
 pub struct RecordingPageArgs {
     pub recording_id: String,
     pub offset: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PauseRecordingArgs {
+    pub session_id: String,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,20 +195,28 @@ macro_rules! with_ipc_commands {
                 CanEditReview => can_edit_review: EmptyArgs, bool;
                 GetLibrary => get_library: EmptyArgs, LibraryPage;
                 GetSegments => get_segments: RecordingPageArgs, SegmentPage;
+                GetCleanupLabel => get_cleanup_label: RecordingArgs, $crate::dictation::CleanupLabel;
                 ImportAudio => import_audio: EmptyArgs, Option<RecordingInfo>;
                 GetCaptureStatus => get_capture_status: EmptyArgs, $crate::capture::Status;
                 TranscribeRecording => transcribe_recording: RecordingArgs, Vec<Segment>;
-                SelectModel => select_model: EmptyArgs, bool;
+                GetTranscriptionProgress => get_transcription_progress: RecordingPageArgs, Vec<String>;
+                GetModelDownload => get_model_download: EmptyArgs, $crate::model::Download;
+                ControlModelDownload => control_model_download: $crate::model::ControlArgs, $crate::model::Download;
                 GetErrorMarks => get_error_marks: RecordingPageArgs, ErrorMarkPage;
                 DismissInfo => dismiss_info: EmptyArgs, ();
+                GetLanguage => get_language: EmptyArgs, Option<$crate::speech::LanguageChoice>;
+                SetLanguage => set_language: SetLanguageArgs, ();
+                GetSetup => get_setup: EmptyArgs, $crate::setup::Step;
+                SetSetup => set_setup: $crate::setup::SetSetupArgs, ();
                 ExportText => export_text: RecordingArgs, String;
                 CopySavedText => copy_saved_text: RecordingArgs, ();
+                CopyDictationText => copy_dictation_text: CopyDictationTextArgs, ();
                 SaveTextFile => save_text_file: RecordingArgs, bool;
                 GetPlayback => get_playback: SegmentPlaybackArgs, PlaybackReply;
                 GetRecordingPlayback => get_recording_playback: RecordingPlaybackArgs, String;
                 ControlPlayback => control_playback: ControlPlaybackArgs, Status;
                 GetPlaybackStatus => get_playback_status: EmptyArgs, Status;
-                PlayRecording => play_recording: RecordingPlaybackArgs, Status;
+                PlayRecording => play_recording: PreviewArgs, Status;
                 FindDesktops => find_desktops: EmptyArgs, Vec<Desktop>;
                 StartHandoff => start_handoff: StartHandoffArgs, SendStatus;
                 ConfirmHandoff => confirm_handoff: HandoffArgs, ();
@@ -173,15 +224,26 @@ macro_rules! with_ipc_commands {
                 GetHandoffStatus => get_handoff_status: EmptyArgs, Option<SendStatus>;
             }
             desktop_capture {
+                SaveCleanup => save_cleanup: $crate::dictation::SaveCleanup, $crate::dictation::CleanupLabel;
                 SaveErrorMark => save_error_mark: SaveErrorMarkArgs, ();
                 SaveErrorMarks => save_error_marks: SaveErrorMarksArgs, ();
                 SaveReview => save_review: SaveReview, Segment;
                 StartRecording => start_recording: EmptyArgs, $crate::capture::Status;
+                PauseRecording => pause_recording: PauseRecordingArgs, $crate::capture::Status;
                 FinishRecording => finish_recording: FinishRecordingArgs, Option<RecordingInfo>;
                 StartReceiving => start_receiving: EmptyArgs, ReceiveStatus;
                 StopReceiving => stop_receiving: EmptyArgs, Option<ReceiveStatus>;
                 GetReceiveStatus => get_receive_status: EmptyArgs, Option<ReceiveStatus>;
                 AnswerHandoff => answer_handoff: AnswerHandoffArgs, ();
+                GetDictation => get_dictation: EmptyArgs, $crate::dictation::Response;
+                GetDictationOptions => get_dictation_options: EmptyArgs, $crate::dictation::Options;
+                SetDictationOptions => set_dictation_options: $crate::dictation::Options, ();
+                CopyDictation => copy_dictation: EmptyArgs, ();
+                CloseDictation => close_dictation: EmptyArgs, ();
+                ResolveDictation => resolve_dictation: $crate::dictation::ResolveArgs, ();
+                OpenDictation => open_dictation: $crate::dictation::OpenArgs, ();
+                OpenSettings => open_settings: $crate::permission::OpenSettingsArgs, ();
+                GetPermissions => get_permissions: EmptyArgs, $crate::permission::Permissions;
             }
         }
     };
@@ -227,7 +289,7 @@ mod tests {
         command,
     };
     use crate::{
-        error_marks::{ErrorMark, ErrorMarkBatch},
+        error_marks::{ErrorMark, ErrorMarkBatch, SpeakerLine, SpeakerRanges},
         playback::Action,
         review::SampleRange,
     };
@@ -276,7 +338,30 @@ mod tests {
             recording.clone(),
             recording_json.clone(),
         );
-        assert_arguments::<command::PlayRecording>(recording, recording_json);
+        let args = super::PreviewArgs {
+            recording_id: recording.recording_id,
+            revision: recording.revision,
+            range: recording.range,
+            speed: super::PreviewSpeed::Normal,
+        };
+        assert_arguments::<command::PlayRecording>(args.clone(), recording_json.clone());
+        for (speed, wire) in [
+            (super::PreviewSpeed::OnePointTwo, "1.2"),
+            (super::PreviewSpeed::OnePointFive, "1.5"),
+        ] {
+            let mut expected = recording_json.clone();
+            expected["speed"] = json!(wire);
+            assert_arguments::<command::PlayRecording>(
+                super::PreviewArgs {
+                    speed,
+                    ..args.clone()
+                },
+                expected,
+            );
+        }
+        let mut invalid_speed = recording_json;
+        invalid_speed["speed"] = json!("2");
+        assert!(serde_json::from_value::<super::PreviewArgs>(invalid_speed).is_err());
         assert_arguments::<command::ControlPlayback>(
             ControlPlaybackArgs {
                 session: "playback".into(),
@@ -290,6 +375,13 @@ mod tests {
     #[test]
     fn library_and_capture_contracts_preserve_the_existing_json() {
         assert_arguments::<command::GetLibrary>(EmptyArgs {}, json!({}));
+        assert_arguments::<command::PauseRecording>(
+            super::PauseRecordingArgs {
+                session_id: "session".into(),
+                paused: true,
+            },
+            json!({"sessionId":"session","paused":true}),
+        );
         assert_arguments::<command::FinishRecording>(
             FinishRecordingArgs {
                 session_id: "session".into(),
@@ -303,6 +395,7 @@ mod tests {
         };
         let page_json = json!({"recordingId":"recording","offset":32});
         assert_arguments::<command::GetSegments>(page.clone(), page_json.clone());
+        assert_arguments::<command::GetTranscriptionProgress>(page.clone(), page_json.clone());
         assert_arguments::<command::GetErrorMarks>(page, page_json);
         let recording = RecordingArgs {
             recording_id: "recording".into(),
@@ -349,6 +442,7 @@ mod tests {
                     recording_id: "recording".into(),
                     recording_revision: 3,
                     range,
+                    speaker: None,
                 },
             },
             json!({"mark":{"id":"event","recording_id":"recording","recording_revision":3,"range":{"start":8,"end":16}}}),
@@ -360,9 +454,46 @@ mod tests {
                     recording_id: "recording".into(),
                     recording_revision: 3,
                     ranges: vec![range],
+                    speaker: None,
+                    others: Vec::new(),
                 },
             },
             json!({"batch":{"id":"event","recording_id":"recording","recording_revision":3,"ranges":[{"start":8,"end":16}]}}),
+        );
+    }
+
+    #[test]
+    fn one_error_mark_request_carries_every_marked_speaker() {
+        let range = |start| SampleRange {
+            start,
+            end: start + 8,
+        };
+        assert_arguments::<command::SaveErrorMarks>(
+            SaveErrorMarksArgs {
+                batch: ErrorMarkBatch {
+                    id: "event".into(),
+                    recording_id: "recording".into(),
+                    recording_revision: 3,
+                    ranges: vec![range(8)],
+                    speaker: Some(SpeakerLine::Named("B".into())),
+                    others: vec![
+                        SpeakerRanges {
+                            ranges: vec![range(0), range(16)],
+                            speaker: Some(SpeakerLine::Unknown),
+                        },
+                        SpeakerRanges {
+                            ranges: vec![range(24)],
+                            speaker: None,
+                        },
+                    ],
+                },
+            },
+            json!({"batch":{"id":"event","recording_id":"recording","recording_revision":3,
+            "ranges":[{"start":8,"end":16}],"speaker":{"named":"B"},
+            "others":[
+                {"ranges":[{"start":0,"end":8},{"start":16,"end":24}],"speaker":"unknown"},
+                {"ranges":[{"start":24,"end":32}]},
+            ]}}),
         );
     }
 }

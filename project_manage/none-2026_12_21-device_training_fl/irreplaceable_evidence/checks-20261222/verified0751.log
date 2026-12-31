@@ -1,0 +1,11 @@
+Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running unittests src/lib.rs ($SEAMONE/.tmp/conductor/fl-overnight-20261222/build/debug/deps/seamone_runtime-de92f6e8e1ccf622)
+
+running 1 test
+Local round 7: 207460 coefficients ready for protection
+Local L2: input=0.02484677 clipped=0.02484677 rounded=0.02484336 noisy_error=0.00174251
+Noisy device input reused after retry, revocation blocked local handoff
+FLEURS, simulated playback, automatic CPU update in 5.81598575s, 829952 bytes, 53ab4ecd2c91650feadc6a9490b5278fa8912368d9c061d020954b3f8ecbcd23
+test store_tests::verified_fleurs_automatically_trains_a_reloadable_local_adapter ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 106 filtered out; finished in 7.33s
