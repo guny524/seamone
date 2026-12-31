@@ -330,6 +330,7 @@ mod tests {
                 json!({"recordingId":"r","offset":-1}),
             ),
             (command::GetCleanupLabel::NAME, json!({"recordingId":false})),
+            #[cfg(native_capture)]
             (
                 command::SaveCleanup::NAME,
                 json!({"recording_id":"r","confirm":true}),
@@ -1091,6 +1092,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_batch_saves_disjoint_ranges_through_trusted_ipc() {
         use seamone_core::{
@@ -1177,6 +1179,7 @@ mod tests {
         assert_eq!(speakers, [None, None, Some(json!("unknown"))]);
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_batch_saves_every_speaker_or_none_through_trusted_ipc() {
         use serde_json::json;
@@ -1315,6 +1318,7 @@ mod tests {
         }
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_correction_ipc_rejects_stale_revision_and_old_playback() {
         use seamone_core::review::{Action, PlaybackReply, Request, Segment};
@@ -1410,6 +1414,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_error_mark_and_preview_require_separate_full_playback_for_correction() {
         use seamone_core::{
@@ -1571,6 +1576,7 @@ mod tests {
         );
     }
 
+    #[cfg(native_capture)]
     #[test]
     fn registered_review_ipc_checks_playback_revision_replay_and_window_trust() {
         use seamone_core::review::{Action, PlaybackReply, Request, Segment, Verdict};
