@@ -21,6 +21,10 @@ class ModelSpec:
     # CPU 에서 학습 시험을 할 때의 dtype(float16 은 CPU 의 역전파에 맞지 않는다)
     cpu_train_dtype: str = "float32"
 
+    def __post_init__(self) -> None:
+        if type(self.batch_size) is not int or self.batch_size <= 0:
+            raise ValueError(f"batch_size must be a positive integer: {self.batch_size!r}")
+
 
 MODEL_SPECS: dict[str, ModelSpec] = {
     spec.key: spec
