@@ -16,7 +16,7 @@ import numpy as np
 import soundfile
 
 from seamone_research.cache import publish_partial
-from seamone_research.data import FLEURS_REVISION, SAMPLE_RATE
+from seamone_research.data import FLEURS_REVISION, SAMPLE_RATE, load_eval_ids
 from seamone_research.paths import EVAL_IDS_PATH
 from seamone_research.verified_step import (
     FLEURS_PREPARER,
@@ -52,9 +52,9 @@ def _validate_prepared(manifest: Path, evaluation: dict) -> None:
 
 
 def prepare(output: Path) -> Path:
+    evaluation = load_eval_ids(EVAL_IDS_PATH)
     output.mkdir(parents=True, exist_ok=True)
     manifest = output / "fixture.json"
-    evaluation = json.loads(EVAL_IDS_PATH.read_text(encoding="utf-8"))
     if manifest.exists():
         _validate_prepared(manifest, evaluation)
         return manifest

@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 import soundfile
 
-from seamone_research import paths, training_fixture, verified_step
+from seamone_research import data, paths, training_fixture, verified_step
 from seamone_research.verified_step import MAX_TEXT_BYTES
+from tests.fl_fixtures import EVAL_IDS, use_temporary_places
 
 RATE = 16_000
 LIMIT = RATE * 12
@@ -24,9 +25,9 @@ def wav(frames, rate=RATE, channels=1):
 
 
 def train_archive(monkeypatch, tmp_path, entries, *, labels=None):
-    ids = tmp_path / "eval_ids.json"
-    ids.write_text(json.dumps({"sets": {"ko": {"ids": ["held-out.wav"]}}}))
-    monkeypatch.setattr(training_fixture, "EVAL_IDS_PATH", ids)
+    monkeypatch.setitem(EVAL_IDS, "fleurs_ko", ["held-out.wav", "other-held-out.wav"])
+    use_temporary_places(monkeypatch, tmp_path)
+    monkeypatch.setattr(training_fixture, "EVAL_IDS_PATH", data.EVAL_IDS_PATH)
     rows = []
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w:gz") as archive:
