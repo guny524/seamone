@@ -142,28 +142,26 @@ impl Store {
             model: String::new(),
         };
         let encoded = encode(&info)?;
-        let published = self.audio.publish(&info.id, audio)?;
-        if !can_commit() {
-            return Err("창이 닫혀 음성을 저장하지 않았습니다.".into());
+        let sha256 = self.audio.publish(&info.id, audio)?;
+        let saved = if can_commit() {
+            self.db
+                .execute(
+                    "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
+                    params![info.id, info.revision, info.samples, sha256, encoded],
+                )
+                .map_err(|e| e.to_string())
+        } else {
+            Err("창이 닫혀 음성을 저장하지 않았습니다.".into())
+        };
+        if let Err(error) = saved {
+            let _ = fs::remove_file(self.audio.path(&info.id)?);
+            return Err(error);
         }
-        self.db
-            .execute(
-                "INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?1,?2,?3,?4,?5)",
-                params![
-                    info.id,
-                    info.revision,
-                    info.samples,
-                    published.sha256(),
-                    encoded
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-        published.keep();
         Ok(info)
     }
 
-    /// Keeps the audio file only once its rows are committed. A failed save removes the file while
-    /// the transaction still holds the database, so that no other window can take it over first.
+    /// Every window gives the same bundle the same recording ID, so they share one audio file. Only
+    /// a writer that holds the database puts that file in place or takes it over.
     #[cfg(any(
         test,
         feature = "test-support",
@@ -204,7 +202,7 @@ impl Store {
                 if audio.sha256()? != expected_hash {
                     return Err("전송한 음성이 보관함의 원본과 다릅니다.".into());
                 }
-                self.audio.publish(&id, &mut audio)?.keep();
+                self.audio.publish(&id, &mut audio)?;
             }
             return Ok(info);
         }
@@ -240,23 +238,58 @@ impl Store {
             })
             .collect::<Vec<_>>();
         let encoded = encode(&info)?;
-        let published = if path.try_exists().map_err(|error| error.to_string())? {
+        let sha256 = if path.try_exists().map_err(|error| error.to_string())? {
             self.audio.adopt(&info.id, &mut audio)?
         } else {
             self.audio.publish(&info.id, &mut audio)?
         };
-        if !can_commit() {
-            return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
+        let saved = (|| {
+            if !can_commit() {
+                return Err("창이 닫혀 음성과 전사를 저장하지 않았습니다.".into());
+            }
+            tx.execute(
+                "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
+                params![info.id, info.revision, info.samples, sha256, encoded, state],
+            ).map_err(|error| error.to_string())?;
+            self.writes.insert_unverified(&tx, &segments)?;
+            tx.commit().map_err(|error| error.to_string())
+        })();
+        if let Err(error) = saved {
+            let _ = self.discard_handoff_audio(&info.id);
+            return Err(error);
         }
-        tx.execute(
-            "INSERT INTO recordings(id,revision,samples,sha256,info,transcription_state) VALUES (?1,?2,?3,?4,?5,?6)",
-            params![info.id, info.revision, info.samples, published.sha256(), encoded, state],
-        ).map_err(|error| error.to_string())?;
-        self.writes.insert_unverified(&tx, &segments)?;
-        tx.execute_batch("COMMIT")
-            .map_err(|error| error.to_string())?;
-        published.keep();
         Ok(info)
+    }
+
+    /// Removes the file a failed save leaves behind, unless a recording refers to it.
+    ///
+    /// The failed save has let go of the database by now, sometimes before its `COMMIT` returned, and
+    /// another window may have saved the same recording with this file since. Holding the database
+    /// again keeps every other window from taking the file over between the check and the removal.
+    /// A file that cannot be checked stays, and the next save of the same recording takes it over.
+    #[cfg(any(
+        test,
+        feature = "test-support",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    ))]
+    fn discard_handoff_audio(&mut self, id: &str) -> Result<(), String> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let referenced: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM recordings WHERE id=?1)",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        if !referenced {
+            fs::remove_file(self.audio.path(id)?).map_err(|error| error.to_string())?;
+        }
+        tx.rollback().map_err(|error| error.to_string())
     }
 
     pub fn recording(&self, id: &str) -> Result<RecordingInfo, String> {
@@ -1058,3 +1091,6 @@ mod write_tests {
         assert_eq!(store.segment(&segment.id).unwrap(), segment);
     }
 }
+
+#[cfg(test)]
+mod handoff_tests;

@@ -57,7 +57,8 @@ impl AudioLibrary {
         File::open(source).map_err(|e| format!("선택한 음성 파일을 열지 못했습니다. {e}"))
     }
 
-    pub fn publish(&self, id: &str, audio: &mut StagedAudio) -> Result<PublishedAudio, String> {
+    /// Puts the audio in the library and returns its SHA-256.
+    pub fn publish(&self, id: &str, audio: &mut StagedAudio) -> Result<String, String> {
         let path = self.path(id)?;
         let sha256 = audio.sha256()?;
         audio.file.rewind().map_err(|e| e.to_string())?;
@@ -67,11 +68,7 @@ impl AudioLibrary {
         staged
             .persist_noclobber(&path)
             .map_err(|e| e.error.to_string())?;
-        Ok(PublishedAudio {
-            path,
-            sha256,
-            kept: false,
-        })
+        Ok(sha256)
     }
 
     /// Takes over a file that an earlier save left without a recording, if it holds this audio.
@@ -82,16 +79,12 @@ impl AudioLibrary {
         target_os = "macos",
         target_os = "windows"
     ))]
-    pub fn adopt(&self, id: &str, audio: &mut StagedAudio) -> Result<PublishedAudio, String> {
+    pub fn adopt(&self, id: &str, audio: &mut StagedAudio) -> Result<String, String> {
         let sha256 = audio.sha256()?;
         if !self.matches(id, &sha256) {
             return Err("이전 전송의 음성 파일이 현재 묶음과 다릅니다.".into());
         }
-        Ok(PublishedAudio {
-            path: self.path(id)?,
-            sha256,
-            kept: false,
-        })
+        Ok(sha256)
     }
 
     pub fn matches(&self, id: &str, expected: &str) -> bool {
@@ -147,33 +140,6 @@ impl AudioLibrary {
         }
         writer.finalize().map_err(|e| e.to_string())?;
         Ok(cursor.into_inner())
-    }
-}
-
-/// A library file whose recording is not in the database yet. However the save ends, the file is
-/// removed unless it was told to stay.
-#[must_use]
-pub struct PublishedAudio {
-    path: PathBuf,
-    sha256: String,
-    kept: bool,
-}
-
-impl PublishedAudio {
-    pub fn sha256(&self) -> &str {
-        &self.sha256
-    }
-
-    pub fn keep(mut self) {
-        self.kept = true;
-    }
-}
-
-impl Drop for PublishedAudio {
-    fn drop(&mut self) {
-        if !self.kept {
-            let _ = fs::remove_file(&self.path);
-        }
     }
 }
 
