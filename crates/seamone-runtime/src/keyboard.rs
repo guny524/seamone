@@ -31,7 +31,6 @@ enum Request {
 pub(crate) struct Keyboard {
     request: Mutex<Option<Request>>,
     cleanup: clean::Cleanup,
-    #[cfg(any(target_os = "macos", test))]
     generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
@@ -54,7 +53,6 @@ impl Keyboard {
     }
 
     pub(super) fn stop_observing(&self) {
-        #[cfg(any(target_os = "macos", test))]
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
@@ -139,7 +137,8 @@ impl Keyboard {
             .cleanup
             .choose(raw, &choice, options.verbatim, cleaning);
         service.store()?.save_dictation(id, &text)?;
-        let (delivery, app) = insert(text.text(), watch.filter(|_| options.collect_edits));
+        let watch = if options.collect_edits { watch } else { None };
+        let (delivery, app) = insert(text.text(), watch);
         if let Err(error) = service
             .store()
             .and_then(|store| store.save_delivery(id, delivery, app.as_deref()))
