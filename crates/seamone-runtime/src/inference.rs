@@ -49,7 +49,9 @@ pub fn select(state: &LibraryService, path: &Path) -> Result<(), String> {
     state.store()?.set_setting(
         "whisper_model",
         path.to_str().ok_or("모델 경로를 읽지 못했습니다.")?,
-    )
+    )?;
+    state.background.notify();
+    Ok(())
 }
 
 pub use seamone_asr::SMALL_SHA256;

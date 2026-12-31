@@ -611,6 +611,7 @@ impl LibraryService {
         self.recorder.request_close()
     }
     pub fn close(&self) {
+        self.background.shutdown();
         self.listening.close();
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         self.keyboard.stop_observing();

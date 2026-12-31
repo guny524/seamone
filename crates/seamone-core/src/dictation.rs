@@ -1,4 +1,5 @@
 //! 전역 단축키로 켜고 끄는 받아쓰기, host 는 OS 단축키 이벤트를 [`Trigger`] 에 넘기고 나온 [`Command`] 만 실행한다.
+use crate::cleanup_training::RecordingLanguage;
 use crate::speech::Language;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -104,16 +105,22 @@ impl Trigger {
 /// 낱말 사이를 띄우지 않는 언어(중국어, 일본어, 타이어, 라오어, 버마어, 크메르어, 티베트어)
 const UNSPACED: [&str; 7] = ["zh", "ja", "th", "lo", "my", "km", "bo"];
 
+impl RecordingLanguage for Language {
+    fn separates_words(&self) -> bool {
+        !UNSPACED.contains(&self.code())
+    }
+}
+
 /// 받아쓴 조각들을 입력칸에 넣을 글 하나로 잇는다, 낱말 사이를 띄우지 않는 언어는 붙이고 그 밖의 언어와 모르는 언어는 한 칸 띄운다.
 #[must_use]
 pub fn joined_text<'a>(
     pieces: impl IntoIterator<Item = &'a str>,
     language: Option<&Language>,
 ) -> String {
-    let separator = if language.is_some_and(|language| UNSPACED.contains(&language.code())) {
-        ""
-    } else {
+    let separator = if language.is_none_or(RecordingLanguage::separates_words) {
         " "
+    } else {
+        ""
     };
     let mut text = String::new();
     for piece in pieces

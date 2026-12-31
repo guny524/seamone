@@ -1,7 +1,12 @@
 //! Coordinator-side identity check for a single federated round.
 
-#![no_std]
 #![forbid(unsafe_code)]
+
+pub mod cohort;
+pub mod inbox;
+pub mod release;
+pub mod secure_sum;
+mod storage;
 
 use seamone_fl_contract::RoundKey;
 
@@ -27,11 +32,12 @@ mod tests {
     use seamone_fl_contract::ModelKey;
 
     #[test]
-    fn rejects_stale_rounds_and_updates_for_other_model_layouts() {
+    fn rejects_stale_rounds_and_updates_for_other_layouts_or_versions() {
         let key = RoundKey {
             model: ModelKey {
                 base: [1; 32],
                 adapter_layout: [2; 32],
+                adapter_version: 0,
             },
             round: 7,
         };
@@ -48,6 +54,13 @@ mod tests {
         assert!(!scope.matches(RoundKey {
             model: ModelKey {
                 adapter_layout: [4; 32],
+                ..key.model
+            },
+            ..key
+        }));
+        assert!(!scope.matches(RoundKey {
+            model: ModelKey {
+                adapter_version: 6,
                 ..key.model
             },
             ..key
