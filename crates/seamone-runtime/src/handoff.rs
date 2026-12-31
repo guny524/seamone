@@ -171,7 +171,7 @@ mod tests {
     use seamone_core::{
         TimedText, TranscriptSegment,
         handoff::TranscriptLine,
-        review::{Action, RecordingInfo, Request, SampleRange},
+        review::{RecordingInfo, SampleRange},
     };
     use std::{
         cell::Cell,
@@ -179,18 +179,17 @@ mod tests {
         io::{self, Cursor},
         net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
         path::Path,
-        sync::Barrier,
         thread,
         time::Duration,
     };
 
-    fn workspace() -> tempfile::TempDir {
+    pub(super) fn workspace() -> tempfile::TempDir {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/native-tests");
         fs::create_dir_all(&root).unwrap();
         tempfile::tempdir_in(root).unwrap()
     }
 
-    fn source(samples: usize) -> (TransferManifest, Vec<u8>) {
+    pub(super) fn source(samples: usize) -> (TransferManifest, Vec<u8>) {
         let mut bytes = Cursor::new(Vec::new());
         let mut wav = hound::WavWriter::new(&mut bytes, canonical_spec()).unwrap();
         for sample in (1..=32_i16).cycle().take(samples) {
@@ -219,13 +218,13 @@ mod tests {
         )
     }
 
-    fn bundle_bytes(manifest: &TransferManifest, wav: &[u8]) -> Vec<u8> {
+    pub(super) fn bundle_bytes(manifest: &TransferManifest, wav: &[u8]) -> Vec<u8> {
         let json = serde_json::to_vec(manifest).unwrap();
         let header = BundleHeader::new(u32::try_from(json.len()).unwrap()).unwrap();
         [header.to_bytes().as_slice(), &json, wav].concat()
     }
 
-    fn bundle(path: &Path, manifest: &TransferManifest, wav: &[u8]) {
+    pub(super) fn bundle(path: &Path, manifest: &TransferManifest, wav: &[u8]) {
         fs::write(path, bundle_bytes(manifest, wav)).unwrap();
     }
 
@@ -339,37 +338,6 @@ mod tests {
             assert_eq!(input, wav.as_slice());
         }
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn picked_bundle_imports_audio_and_timing_without_any_training_eligibility() {
-        let folder = workspace();
-        let (manifest, wav) = source(32);
-        let path = folder.path().join("회의.seamone");
-        bundle(&path, &manifest, &wav);
-        let library_path = folder.path().join("library");
-        let service = LibraryService::open(&library_path).unwrap();
-        let recording = service.import_path(&path, || true).unwrap();
-        assert_eq!(recording.name, manifest.title);
-        assert_eq!(recording.samples, manifest.audio.samples);
-        let saved_wav = fs::read(
-            library_path
-                .join("audio")
-                .join(format!("{}.wav", recording.id)),
-        )
-        .unwrap();
-        assert_eq!(saved_wav, wav);
-        let lines = service.segments(&recording.id, 0).unwrap().segments;
-        assert_eq!(lines.len(), 1);
-        let line = &lines[0];
-        assert_eq!(line.range, manifest.transcript[0].range);
-        assert_eq!(
-            line.display_timing(),
-            manifest.transcript[0].timing.as_deref()
-        );
-        assert_eq!(line.machine_text, manifest.transcript[0].text);
-        assert!(line.verdict.is_none() && line.verified.is_none());
-        assert_eq!(service.library().unwrap().pending_training, 0);
     }
 
     fn phone_recording(folder: &Path) -> (LibraryService, RecordingInfo, Vec<TimedText>) {
@@ -592,6 +560,166 @@ mod tests {
         assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
     }
 
+    struct Observed<'a> {
+        bytes: &'a [u8],
+        delivered: &'a Cell<usize>,
+        reads_past_end: &'a Cell<usize>,
+    }
+
+    impl Read for Observed<'_> {
+        fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+            if self.bytes.is_empty() {
+                self.reads_past_end.set(self.reads_past_end.get() + 1);
+            }
+            let count = self.bytes.read(output)?;
+            self.delivered.set(self.delivered.get() + count);
+            Ok(count)
+        }
+    }
+
+    #[test]
+    fn closing_the_window_after_the_last_byte_stops_the_canonical_rewrite() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(100_000);
+        let bytes = bundle_bytes(&manifest, &wav);
+        let delivered = Cell::new(0);
+        let reads_past_end = Cell::new(0);
+        let input = Observed {
+            bytes: &bytes,
+            delivered: &delivered,
+            reads_past_end: &reads_past_end,
+        };
+        let error = decode(&library, input, None, || reads_past_end.get() == 0)
+            .err()
+            .unwrap();
+        assert_eq!(error, WINDOW_CLOSED);
+        assert_eq!(delivered.get(), bytes.len());
+        assert_eq!(reads_past_end.get(), 1);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+
+        let (audio, decoded) = decode(&library, bytes.as_slice(), None, || true)
+            .unwrap()
+            .into_parts();
+        assert_eq!(audio.samples, manifest.audio.samples);
+        assert_eq!(decoded, manifest);
+    }
+
+    #[test]
+    fn closing_the_window_on_the_last_wav_byte_skips_the_trailing_read() {
+        let folder = workspace();
+        let library = AudioLibrary::new(folder.path()).unwrap();
+        let (manifest, wav) = source(100_000);
+        let bytes = bundle_bytes(&manifest, &wav);
+        let delivered = Cell::new(0);
+        let reads_past_end = Cell::new(0);
+        let input = Observed {
+            bytes: &bytes,
+            delivered: &delivered,
+            reads_past_end: &reads_past_end,
+        };
+        let error = decode(&library, input, None, || delivered.get() < bytes.len())
+            .err()
+            .unwrap();
+        assert_eq!(error, WINDOW_CLOSED);
+        assert_eq!(delivered.get(), bytes.len());
+        assert_eq!(reads_past_end.get(), 0);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+
+        let input = Observed {
+            bytes: &bytes,
+            delivered: &Cell::new(0),
+            reads_past_end: &reads_past_end,
+        };
+        let (audio, _) = decode(&library, input, None, || true).unwrap().into_parts();
+        assert_eq!(audio.samples, manifest.audio.samples);
+        assert_eq!(reads_past_end.get(), 1);
+
+        let longer = [bytes.as_slice(), &[0]].concat();
+        let mut input = longer.as_slice();
+        let error = decode(&library, &mut input, None, || true).err().unwrap();
+        assert!(error.contains("알린 길이보다 깁니다"), "{error}");
+        assert_eq!(input, b"");
+    }
+
+    #[test]
+    fn final_commit_check_still_discards_a_completely_read_bundle() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let wire = folder.path().join("회의.seamone");
+        bundle(&wire, &manifest, &wav);
+        let desktop_path = folder.path().join("desktop");
+        let desktop = LibraryService::open(&desktop_path).unwrap();
+        let audio = desktop.store().unwrap().audio.clone();
+        let commit = |open: bool| {
+            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), None, || true).unwrap();
+            desktop.store().unwrap().save_handoff(bundle, || open)
+        };
+
+        assert_eq!(
+            commit(false).err().unwrap(),
+            "창이 닫혀 음성과 전사를 저장하지 않았습니다."
+        );
+        assert_eq!(desktop.library().unwrap().recordings, []);
+        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
+
+        let saved = commit(true).unwrap();
+        let audio_path = audio.path(&saved.id).unwrap();
+        fs::remove_file(&audio_path).unwrap();
+        assert_eq!(
+            commit(false).err().unwrap(),
+            "창이 닫혀 전달받은 녹음을 열지 않았습니다."
+        );
+        assert!(!audio_path.exists());
+        assert_eq!(desktop.library().unwrap().recordings, vec![saved]);
+    }
+}
+
+/// Only a desktop opens a `.seamone` file, so these tests have nothing to open on a phone.
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+mod opened_file_tests {
+    use super::{
+        tests::{bundle, bundle_bytes, source, workspace},
+        *,
+    };
+    use crate::LibraryService;
+    use seamone_core::review::{Action, Request};
+    use std::{cell::Cell, fs, sync::Barrier, thread};
+
+    #[test]
+    fn picked_bundle_imports_audio_and_timing_without_any_training_eligibility() {
+        let folder = workspace();
+        let (manifest, wav) = source(32);
+        let path = folder.path().join("회의.seamone");
+        bundle(&path, &manifest, &wav);
+        let library_path = folder.path().join("library");
+        let service = LibraryService::open(&library_path).unwrap();
+        let recording = service.import_path(&path, || true).unwrap();
+        assert_eq!(recording.name, manifest.title);
+        assert_eq!(recording.samples, manifest.audio.samples);
+        let saved_wav = fs::read(
+            library_path
+                .join("audio")
+                .join(format!("{}.wav", recording.id)),
+        )
+        .unwrap();
+        assert_eq!(saved_wav, wav);
+        let lines = service.segments(&recording.id, 0).unwrap().segments;
+        assert_eq!(lines.len(), 1);
+        let line = &lines[0];
+        assert_eq!(line.range, manifest.transcript[0].range);
+        assert_eq!(
+            line.display_timing(),
+            manifest.transcript[0].timing.as_deref()
+        );
+        assert_eq!(line.machine_text, manifest.transcript[0].text);
+        assert!(line.verdict.is_none() && line.verified.is_none());
+        assert_eq!(service.library().unwrap().pending_training, 0);
+    }
+
     #[test]
     fn reopening_a_bundle_reuses_the_recording_and_keeps_different_transcripts_separate() {
         let folder = workspace();
@@ -743,23 +871,6 @@ mod tests {
         assert_eq!(fs::read_dir(library_path.join("audio")).unwrap().count(), 0);
     }
 
-    struct Observed<'a> {
-        bytes: &'a [u8],
-        delivered: &'a Cell<usize>,
-        reads_past_end: &'a Cell<usize>,
-    }
-
-    impl Read for Observed<'_> {
-        fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
-            if self.bytes.is_empty() {
-                self.reads_past_end.set(self.reads_past_end.get() + 1);
-            }
-            let count = self.bytes.read(output)?;
-            self.delivered.set(self.delivered.get() + count);
-            Ok(count)
-        }
-    }
-
     #[test]
     fn closing_the_window_mid_bundle_stops_at_the_next_chunk_and_saves_nothing() {
         let folder = workspace();
@@ -797,71 +908,6 @@ mod tests {
             fs::read(desktop.store().unwrap().audio.path(&saved.id).unwrap()).unwrap(),
             wav
         );
-    }
-
-    #[test]
-    fn closing_the_window_after_the_last_byte_stops_the_canonical_rewrite() {
-        let folder = workspace();
-        let library = AudioLibrary::new(folder.path()).unwrap();
-        let (manifest, wav) = source(100_000);
-        let bytes = bundle_bytes(&manifest, &wav);
-        let delivered = Cell::new(0);
-        let reads_past_end = Cell::new(0);
-        let input = Observed {
-            bytes: &bytes,
-            delivered: &delivered,
-            reads_past_end: &reads_past_end,
-        };
-        let error = decode(&library, input, None, || reads_past_end.get() == 0)
-            .err()
-            .unwrap();
-        assert_eq!(error, WINDOW_CLOSED);
-        assert_eq!(delivered.get(), bytes.len());
-        assert_eq!(reads_past_end.get(), 1);
-        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
-
-        let (audio, decoded) = decode(&library, bytes.as_slice(), None, || true)
-            .unwrap()
-            .into_parts();
-        assert_eq!(audio.samples, manifest.audio.samples);
-        assert_eq!(decoded, manifest);
-    }
-
-    #[test]
-    fn closing_the_window_on_the_last_wav_byte_skips_the_trailing_read() {
-        let folder = workspace();
-        let library = AudioLibrary::new(folder.path()).unwrap();
-        let (manifest, wav) = source(100_000);
-        let bytes = bundle_bytes(&manifest, &wav);
-        let delivered = Cell::new(0);
-        let reads_past_end = Cell::new(0);
-        let input = Observed {
-            bytes: &bytes,
-            delivered: &delivered,
-            reads_past_end: &reads_past_end,
-        };
-        let error = decode(&library, input, None, || delivered.get() < bytes.len())
-            .err()
-            .unwrap();
-        assert_eq!(error, WINDOW_CLOSED);
-        assert_eq!(delivered.get(), bytes.len());
-        assert_eq!(reads_past_end.get(), 0);
-        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
-
-        let input = Observed {
-            bytes: &bytes,
-            delivered: &Cell::new(0),
-            reads_past_end: &reads_past_end,
-        };
-        let (audio, _) = decode(&library, input, None, || true).unwrap().into_parts();
-        assert_eq!(audio.samples, manifest.audio.samples);
-        assert_eq!(reads_past_end.get(), 1);
-
-        let longer = [bytes.as_slice(), &[0]].concat();
-        let mut input = longer.as_slice();
-        let error = decode(&library, &mut input, None, || true).err().unwrap();
-        assert!(error.contains("알린 길이보다 깁니다"), "{error}");
-        assert_eq!(input, b"");
     }
 
     #[test]
@@ -976,37 +1022,5 @@ mod tests {
         desktop.import_path(&plain, || true).unwrap();
         assert_eq!(kept(), 2);
         assert_eq!(desktop.library().unwrap().recordings.len(), 2);
-    }
-
-    #[test]
-    fn final_commit_check_still_discards_a_completely_read_bundle() {
-        let folder = workspace();
-        let (manifest, wav) = source(32);
-        let wire = folder.path().join("회의.seamone");
-        bundle(&wire, &manifest, &wav);
-        let desktop_path = folder.path().join("desktop");
-        let desktop = LibraryService::open(&desktop_path).unwrap();
-        let audio = desktop.store().unwrap().audio.clone();
-        let commit = |open: bool| {
-            let bundle = decode(&audio, fs::File::open(&wire).unwrap(), None, || true).unwrap();
-            desktop.store().unwrap().save_handoff(bundle, || open)
-        };
-
-        assert_eq!(
-            commit(false).err().unwrap(),
-            "창이 닫혀 음성과 전사를 저장하지 않았습니다."
-        );
-        assert_eq!(desktop.library().unwrap().recordings, []);
-        assert_eq!(fs::read_dir(desktop_path.join("audio")).unwrap().count(), 0);
-
-        let saved = commit(true).unwrap();
-        let audio_path = audio.path(&saved.id).unwrap();
-        fs::remove_file(&audio_path).unwrap();
-        assert_eq!(
-            commit(false).err().unwrap(),
-            "창이 닫혀 전달받은 녹음을 열지 않았습니다."
-        );
-        assert!(!audio_path.exists());
-        assert_eq!(desktop.library().unwrap().recordings, vec![saved]);
     }
 }
