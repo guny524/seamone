@@ -60,6 +60,7 @@ pub(crate) fn PrivacyInfo(
                         fallback=|| view! { <p>"음성과 전사문은 이 기기에 보관하고, 보내기로 고른 녹음만 같은 네트워크의 데스크톱에 직접 보냅니다. 오류 표시와 교정은 데스크톱 앱에서 합니다."</p> }>
                         <p>"녹음과 전사문, 오류 표시, 수정본은 이 기기에 보관합니다. 검증은 건너뛰어도 글을 복사하거나 내보낼 수 있습니다."</p>
                         <p>"음성을 듣고 발화 그대로라고 확인한 전사만 학습 대기열에 담습니다."</p>
+                        <p>"데스크톱에서 Whisper small 모델이 준비되면 확인한 음성과 전사로 기기 안에서 자동 학습합니다. 학습 결과는 따로 보관하며 현재 받아쓰기에는 적용하지 않습니다."</p>
                     </Show>
                 </section>
                 <section aria-labelledby="privacy-future">
@@ -69,7 +70,7 @@ pub(crate) fn PrivacyInfo(
                         <li><strong>"모델 변경분 보호"</strong><span>"변경분 크기를 제한하고 노이즈를 더해 특정 녹음을 추측하기 어렵게 함"</span></li>
                         <li><strong>"보안 집계"</strong><span>"서버가 여러 기기의 변경분 합계만 읽어 공통 모델 갱신"</span></li>
                     </ol>
-                    <p class="onboarding-note">"기기 안 학습과 모델 변경분 전송은 준비 중입니다."</p>
+                    <p class="onboarding-note">"이 버전은 모델 변경분을 서버에 보내지 않습니다."</p>
                 </section>
             </div>
         </section>

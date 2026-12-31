@@ -5,7 +5,12 @@ use sherpa_onnx::{
     SileroVadModelConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig,
     VadModelConfig, VoiceActivityDetector,
 };
-use std::{fs::File, io, ops::Range, path::Path};
+use std::{
+    fs::File,
+    io::{self, Read},
+    ops::Range,
+    path::Path,
+};
 
 pub const VAD_FILE: &str = "silero_vad.onnx";
 const VAD_HASH: &str = include_str!("../silero-v5.1.2.sha256");
@@ -18,17 +23,33 @@ const BLOCK: usize = 20 * RATE;
 const CONTEXT: usize = RATE;
 
 pub(crate) fn verify_model(path: &Path, expected: &[&str]) -> Result<(), TranscribeError> {
+    verify_model_unless(path, expected, || false).map(|_| ())
+}
+
+/// Returns `false` without a verdict when `interrupted` holds between two blocks.
+pub(crate) fn verify_model_unless(
+    path: &Path,
+    expected: &[&str],
+    interrupted: impl Fn() -> bool,
+) -> Result<bool, TranscribeError> {
     let unavailable = |e: io::Error| TranscribeError::ModelUnavailable(e.to_string());
     let mut file = File::open(path).map_err(unavailable)?;
     let mut hash = Sha256::new();
-    io::copy(&mut file, &mut hash).map_err(unavailable)?;
+    loop {
+        if interrupted() {
+            return Ok(false);
+        }
+        if io::copy(&mut file.by_ref().take(65_536), &mut hash).map_err(unavailable)? == 0 {
+            break;
+        }
+    }
     if !expected.contains(&format!("{:x}", hash.finalize()).as_str()) {
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("모델");
         return Err(TranscribeError::ModelUnavailable(format!(
             "{name} 파일의 SHA-256이 일치하지 않습니다."
         )));
     }
-    Ok(())
+    Ok(true)
 }
 
 fn model_path(path: &Path, digests: &[&str]) -> Result<String, TranscribeError> {
@@ -259,6 +280,30 @@ impl VoiceEmbedding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_hash_covers_every_block_and_stops_between_blocks_without_a_verdict() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/speech-tests");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("{}.bin", std::process::id()));
+        let mut weights: Vec<u8> = (0..=u8::MAX).cycle().take(3 * 65_536 + 7).collect();
+        let digest = format!("{:x}", Sha256::digest(&weights));
+        std::fs::write(&path, &weights).unwrap();
+        let complete = verify_model(&path, &[&digest]);
+        let checks = std::cell::Cell::new(0);
+        let stopped = verify_model_unless(&path, &["another digest"], || {
+            checks.set(checks.get() + 1);
+            checks.get() == 3
+        });
+        *weights.last_mut().unwrap() ^= 1;
+        std::fs::write(&path, &weights).unwrap();
+        let damaged = verify_model(&path, &[&digest]);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(complete, Ok(()));
+        assert_eq!(stopped, Ok(false));
+        assert_eq!(checks.get(), 3);
+        assert!(matches!(damaged, Err(TranscribeError::ModelUnavailable(_))));
+    }
 
     #[test]
     fn context_can_recover_earlier_speech_and_bridge_multiple_spans() {

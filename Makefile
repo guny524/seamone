@@ -106,10 +106,19 @@ lint-workspace-code:
 lint-wasm-code:
 	cargo clippy -p seamone-core -p seamone-ui --target wasm32-unknown-unknown -- -D warnings
 
-test:
+# CI의 lint-test runner에는 uv가 없다.
+UV_VERSION = 0.13.7
+
+.PHONY: test-uv
+test-uv:
+	command -v uv || $(PYTHON) -m pip install --quiet --target .tmp/uv uv==$(UV_VERSION)
+
+test: export PATH := $(PATH):$(CURDIR)/.tmp/uv/bin
+test: test-uv
 	mkdir -p $(UI_DIST)
 	cargo test --workspace $(WORKSPACE_FEATURE_ARGS) $(TEST_PATTERN)
 	$(MAKE) test-ui-fixture
+	FLWR_TELEMETRY_ENABLED=0 uv run --isolated --no-project --python 3.12 --with-requirements scripts/secagg-requirements.txt python -m scripts.test_secagg
 
 .PHONY: lint-fl-round test-fl-round
 lint-fl-round:

@@ -1,8 +1,10 @@
 //! Optional desktop inference. Never downloads weights or enables a local adapter.
+mod adapter;
 use crate::{
     TranscribeError, Transcriber, check_input,
-    speech::{Detector as SpeechDetector, verify_model},
+    speech::{Detector as SpeechDetector, verify_model, verify_model_unless},
 };
+pub use adapter::OutputAdapter;
 use seamone_core::{
     TimedText, TranscriptSegment,
     review::{SAMPLE_RATE, SampleRange},
@@ -37,7 +39,22 @@ impl WhisperTranscriber {
     /// 모델을 읽거나 SHA-256을 검증할 수 없거나 Silero 또는 Whisper 초기화가 실패하면
     /// `ModelUnavailable`을 돌려준다
     pub fn load(path: &Path) -> Result<Self, TranscribeError> {
-        Self::load_using(path, 4, load_detector)
+        verify_model(path, &[SMALL_SHA256])?;
+        Self::load_verified(path, 4, load_detector(path)?)
+    }
+
+    /// Load the verified weights for training, without a speech detector. The hash is
+    /// checked block by block, so that a busy device gets `None` before the model loads.
+    /// # Errors
+    /// Returns a model error for unreadable, invalid or incompatible weights.
+    pub fn load_for_training(
+        path: &Path,
+        interrupted: impl Fn() -> bool,
+    ) -> Result<Option<Self>, TranscribeError> {
+        if !verify_model_unless(path, &[SMALL_SHA256], &interrupted)? || interrupted() {
+            return Ok(None);
+        }
+        Self::load_verified(path, 1, None).map(Some)
     }
 
     /// The benchmark times explicit speech selection and must never apply a second detector.
@@ -48,7 +65,8 @@ impl WhisperTranscriber {
         path: &Path,
         threads: std::num::NonZeroU8,
     ) -> Result<Self, TranscribeError> {
-        Self::load_using(path, i32::from(threads.get()), |_| Ok(None))
+        verify_model(path, &[SMALL_SHA256])?;
+        Self::load_verified(path, i32::from(threads.get()), None)
     }
 
     /// Return the Korean decoder output before clipping, or `None` for a short window.
@@ -65,15 +83,13 @@ impl WhisperTranscriber {
         })
     }
 
-    fn load_using(
+    fn load_verified(
         path: &Path,
         threads: i32,
-        detector: impl FnOnce(&Path) -> Result<Option<SpeechDetector>, TranscribeError>,
+        vad: Option<SpeechDetector>,
     ) -> Result<Self, TranscribeError> {
         static LOGGING: std::sync::Once = std::sync::Once::new();
         LOGGING.call_once(whisper_rs::install_logging_hooks);
-        verify_model(path, &[SMALL_SHA256])?;
-        let vad = detector(path)?;
         let mut params = WhisperContextParameters::default();
         params.use_gpu(false).dtw_parameters(DtwParameters {
             mode: DtwMode::ModelPreset {

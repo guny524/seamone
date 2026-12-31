@@ -1,0 +1,28 @@
+certifi==2026.11.20
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+charset-normalizer==3.5.3
+click==8.1.8
+colorama==0.4.6 ; sys_platform == 'win32'
+cryptography==44.0.3
+flwr==1.23.0
+grpcio==1.86.1
+grpcio-health-checking==1.62.3
+idna==3.22
+iterators==0.0.2
+markdown-it-py==4.4.0
+mdurl==0.1.2
+numpy==2.5.5
+pathspec==0.12.1
+protobuf==4.25.9
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pycryptodome==3.24.1
+pygments==2.21.0
+pyyaml==6.0.5
+requests==2.34.2
+rich==13.9.4
+shellingham==1.5.4
+tomli==2.5.0
+tomli-w==1.2.0
+typer==0.12.5
+typing-extensions==4.16.0
+urllib3==2.8.1

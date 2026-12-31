@@ -18,6 +18,7 @@ test-support = []
 rtrb = "0.3"
 num-traits = "0.2.19"
 seamone-core.workspace = true
+seamone-client.workspace = true
 seamone-asr = { path = "../seamone-asr" }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
@@ -49,6 +50,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.54", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_UI_Shell_PropertiesSystem", "Win32_Devices_FunctionDiscovery", "Win32_System_Com_StructuredStorage"] }
+
+[dev-dependencies]
+getrandom = { version = "0.4.3", features = ["std"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
 nix = { version = "0.32.0", default-features = false, features = ["resource"] }

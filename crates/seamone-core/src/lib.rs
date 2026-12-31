@@ -9,6 +9,7 @@ extern crate alloc;
 
 pub mod capture;
 pub mod cleanup;
+pub mod cleanup_training;
 pub mod dictation;
 pub mod error_marks;
 pub mod handoff;
