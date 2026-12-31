@@ -46,6 +46,7 @@ pub(crate) struct Trained {
 
 impl Trained {
     /// Byte length of a stored change: the adapter, then its version.
+    #[cfg(test)]
     pub(crate) const ENCODED_LEN: usize = OutputAdapter::ENCODED_LEN + size_of::<u64>();
 
     /// `version` is the one that was installed when training started.

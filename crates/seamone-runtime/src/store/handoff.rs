@@ -5,7 +5,7 @@ use super::candidates::{ensure_directory, valid_id};
     feature = "desktop-whisper",
     not(any(target_os = "android", target_os = "ios"))
 ))]
-use crate::training::output::Trained;
+const ENCODED_ADAPTER_LEN: usize = seamone_asr::OutputAdapter::ENCODED_LEN + size_of::<u64>();
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use seamone_core::{
     review::{EligibleExample, Error, Segment},
@@ -199,7 +199,7 @@ fn read(root: &Path, key: &str) -> Result<Stored, String> {
         feature = "desktop-whisper",
         not(any(target_os = "android", target_os = "ios"))
     ))]
-    let file = file.take(Trained::ENCODED_LEN as u64 + 1);
+    let file = file.take(ENCODED_ADAPTER_LEN as u64 + 1);
     let mut bytes = Vec::new();
     let mut reader = file;
     reader.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
@@ -207,7 +207,7 @@ fn read(root: &Path, key: &str) -> Result<Stored, String> {
         feature = "desktop-whisper",
         not(any(target_os = "android", target_os = "ios"))
     ))]
-    if bytes.len() > Trained::ENCODED_LEN {
+    if bytes.len() > ENCODED_ADAPTER_LEN {
         return Ok(Stored::Corrupt("학습 결과가 어댑터 형식보다 큽니다."));
     }
     if id(&bytes) != key {
@@ -486,7 +486,7 @@ mod tests {
             .write(true)
             .open(store.candidates.join(&ticket.adapter))
             .unwrap();
-        file.set_len(Trained::ENCODED_LEN as u64 + 1).unwrap();
+        file.set_len(ENCODED_ADAPTER_LEN as u64 + 1).unwrap();
         assert_eq!(
             ticket.with_current(&store, None, |_| unreachable!()),
             Err("학습 결과가 어댑터 형식보다 큽니다.".into())
