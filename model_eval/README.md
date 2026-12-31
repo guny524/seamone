@@ -1,5 +1,6 @@
 # 받아쓰기와 글 정리 모델 평가, LoRA 검증
 - Seamone의 전사 오류율, [받아쓴 글의 정리 품질](#12-받아쓴-글의-정리-품질), 기기 안 학습 계산을 확인한다. 평가 코드는 앱에 포함하지 않는다
+- [라벨 없는 연합학습 모의실험](#14-라벨-없는-연합학습-모의실험)은 공개 음성으로만 돌리는 연구다. 제품은 사람이 확인한 전사만 학습한다
 - Python 3.12 와 uv, 가상환경은 `model_eval/.venv`
 
 ## 1. make target
@@ -8,6 +9,7 @@
 - `make -C model_eval test`: lint 를 돌린 뒤 pytest
 - `make -C model_eval test-offline`: CI의 Linux runner에서 외부 네트워크를 분리한 뒤 같은 lint와 pytest를 실행한다. 먼저 `uv sync --locked --project model_eval`로 가상환경을 준비한다. `sudo` 권한으로 네트워크 namespace를 만들고 원래 사용자로 돌아와 loopback 인터페이스만 있는지 확인한다
 - `make -C model_eval eval-ids`: 시험 세트의 표본 id 목록(`data/eval_ids.json`)을 만들고 음성을 `.tmp/hf` 에 둔다
+- `make -C model_eval eval-audio`: 표본 id 목록은 그대로 두고 그 음성만 `.tmp/hf` 에 준비한다. 레포를 새로 받은 컴퓨터에서 쓴다
 - `make -C model_eval prefetch MODELS="whisper-small ..."`: 모델 가중치를 미리 받는다
 - `make -C model_eval cer`: 후보 모델의 글자 오류율(CER)을 잰다
   - `MODELS` 로 모델, `SETS` 로 세트를 고르고, `N` 은 세트마다 앞에서부터 잴 발화 수다(`N=5` 면 빠른 확인)
@@ -18,6 +20,7 @@
 - `make -C model_eval compare MODELS="a b" SETS="fleurs_ko zeroth_ko" PAIR="a b"`: 같은 발화에서 세트들을 합친 CER 과 두 모델의 CER 차이를 낸다
 - `make -C model_eval lora LORA_MODELS=... LORA_DEVICES=mps`: LoRA 를 붙여 순전파와 역전파를 돌려 성공 여부와 시간과 메모리를 잰다
   - `LORA_BATCH`(기본 4)는 음성 묶음 크기, `LORA_SCOPE` 는 LoRA 를 붙일 범위(`all` 은 음성 인코더와 글 디코더 모두, `decoder` 는 글 디코더만)
+- `make -C model_eval fl-sim`: 라벨 없는 연합학습 모의실험을 돌린다. 옵션과 순서는 [14절](#14-라벨-없는-연합학습-모의실험)에 있다
 
 ## 2. 자리
 - `seamone_research/cer.py`: 글 정규화와 CER 계산
@@ -27,8 +30,9 @@
 - `seamone_research/measure.py`, `hypotheses.py`: 받아쓰기 실행과 가설 글 파일 읽기와 쓰기
 - `seamone_research/score.py`, `compare.py`: 채점, 같은 발화에서 모델끼리 견주기
 - `seamone_research/lora_probe.py`: 학습 가능성 시험
+- `seamone_research/fl_data.py`, `pseudo_label.py`, `fedavg.py`, `fl_train.py`, `fl_sim.py`: 라벨 없는 연합학습 모의실험의 기기 데이터, 자동 전사, 가중치 합치기, 학생 모델의 학습, 방법 비교
 - `seamone_research/paths.py`, `memory.py`, `prefetch.py`: 폴더 자리, 메모리 재기와 돌려주기, 가중치 미리 받기
-- `data/eval_ids.json`: 표본 id 목록, git 에 둔다
+- `data/eval_ids.json`, `data/fl_client_ids.json`: 시험 표본과 모의실험 기기의 발화 id 목록, git 에 둔다
 - `results/`: 결과 문서
 - 가중치와 시험 음성은 메인 레포의 `.tmp/hf` 한 곳에만 둔다(Makefile 이 `HF_HOME` 으로 정한다, worktree 마다 받지 않는다)
 
@@ -569,3 +573,47 @@ python -m seamone_research.pilot_fit cleanup "$run" "$run/clean1"
 - `speech`와 `speech-spread`는 각각 파일 순서와 Zeroth 화자당 두 발화 제한으로 표본을 고른다. 비교하기 전에 두 결과의 `predictions.json`에서 평가 식별자와 학습 전 출력이 같은지 대조한다
 - `cleanup`은 영어로만 학습한다. 한국어 합성 문장 10개는 정리 동작을 확인할 때만 쓴다
 - 결과 디렉터리에는 변경한 가중치 `adapter/`, 학습 전후의 문장 `predictions.json`, 점수와 손실 `metrics.json`이 생긴다. 원문과 녹음은 저장소에 넣지 않는다. 사용자 검수 파일을 학습에 가져오는 기능은 없다
+
+## 14. 라벨 없는 연합학습 모의실험
+[2026-11-19 작은 규모의 결과](results/2026_11_19_unlabeled_fl_sim.md)와 [제품의 학습 자료를 정한 결정(PD13)](../project_manage/project_decision.md#pd13-사람-확인-전사로-기기에서-자동-학습한다)을 함께 본다. 공개 낭독 음성의 화자 한 명을 기기 한 대로 삼는다. 기기마다 Whisper small의 글 디코더 LoRA를 학습하고, 그 가중치를 발화 수로 가중 평균한 뒤(FedAvg) 시험 세트의 글자 오류율(CER)을 비교한다.
+
+### 14-1. 연구에만 쓰는 범위
+- 제품은 사람이 음성을 듣고 확인한 전사만 지도 학습에 쓴다. 이 모의실험의 자동 전사는 사람이 확인한 전사가 아니다
+- 입력은 공개 자료인 Zeroth-Korean의 train 음성이다. 앱의 녹음과 전사를 읽지 않는다. 자동 전사와 학습한 가중치를 앱의 검수나 학습 대기열로 보내는 기능도 없다
+- 작은 규모의 결과로는 방법끼리의 차이를 판정하지 못했다. 큰 규모로 다시 돌린 결과도 연구 기록으로만 남긴다. `a2`와 `a3`는 자동 전사를 정답으로 쓰므로 결과와 상관없이 제품 구현에 넣지 않는다
+
+### 14-2. 비교하는 방법
+- `a1`: 자료에 있는 사람 정답으로 학습한다. 자동 전사와 비교하는 기준이다
+- `a2`: 큰 모델(`FL_TEACHER`)이 기기 발화를 한 번 받아쓴 글로 학습한다
+- `a3`: 학생 모델이 받아쓴 글 가운데 평균 토큰 확률이 `FL_THRESHOLD` 이상인 것만 학습한다. 입력에 소음을 섞고 일부를 가린다
+- 학습하지 않은 모델은 `cer`로 잰 `whisper-small`의 결과를 쓴다
+
+### 14-3. 실행 순서
+```sh
+make -C model_eval install
+make -C model_eval eval-audio
+make -C model_eval cer MODELS=whisper-small N="zeroth_ko=40 fleurs_ko=40 fleurs_en=20"
+make -C model_eval fl-check FL_METHODS="a2 a3 a1"
+make -C model_eval fl-sim FL_METHODS="a2 a3 a1"
+make -C model_eval score MODELS="whisper-small fl-a2 fl-a3 fl-a1"
+```
+
+- `fl-sim`은 `fl-check`, `fl-data`, `fl-label`(`a2`를 골랐을 때만), 학습과 시험을 차례로 실행한다. 한 단계가 실패하면 다음 단계로 넘어가지 않는다
+- `fl-check`는 내려받거나 파일을 쓰지 않는다. 실행 설정, 같은 이름의 결과가 있는지, 시험 세트의 출처와 revision, 표본 id와 순서를 대조한다
+- `fl-check`는 시험 음성의 파일 크기를 대조하고 WAV를 끝까지 읽어 길이가 `references.json`의 재생 시간과 같은지 본다. 재생 시간이 0보다 큰 유한한 수가 아니거나, 정답에서 문장부호와 공백을 빼면 글자가 남지 않는 발화가 있으면 학습 전에 멈춘다
+- 표본의 id와 순서는 [데이터 코드](seamone_research/data.py)의 `EVAL_SETS`에 적은 `ids_sha256`과 같아야 한다. `eval-ids`로 표본을 바꾸면 이 값도 함께 고친다
+- `fl-data`는 화자를 골라 음성을 `.tmp/hf/seamone_fl`에 둔다. train 파일 하나(약 500MB)와 시험 화자를 빼는 데 쓰는 test 파일을 전용 cache `.tmp/hf/eval-raw/fl_zeroth_train`에 받고, 음성을 꺼낸 뒤 그 폴더만 지운다. `FL_DEVICES`나 `FL_UTTS`를 바꿔 실행하면 이 명령이 git에 둔 `data/fl_client_ids.json`을 새 목록으로 다시 쓴다
+- `fl-label`은 큰 모델의 글을 `.tmp/research/pseudo/a2-<모델>.json`에 쌓는다. 멈췄다가 다시 돌리면 이어서 받아쓴다. 모델이나 자료의 revision이 달라지면 이어 쓰지 않는다
+- 학습 직전에 기기 데이터와 큰 모델의 글을 다시 대조한다. 기기 수나 발화 수가 요청과 다르거나 받아쓴 글이 하나라도 빠졌으면 학생 모델을 불러오기 전에 멈춘다
+
+### 14-4. 옵션
+- 규모: `FL_DEVICES`(기기 수), `FL_UTTS`(기기마다 발화 수), `FL_ROUNDS`(라운드 수), `FL_PER_ROUND`(라운드마다 뽑는 기기 수)
+- 학습: `FL_METHODS`, `FL_TEACHER`(`a2`의 큰 모델, 기본 `whisper-large-v3-turbo`), `FL_LR`(학습률), `FL_THRESHOLD`(`a3`가 고르는 기준, 기본 0.9)
+- 시험: `FL_EVAL="zeroth_ko=40 fleurs_ko=40 fleurs_en=20"`처럼 세트마다 앞에서부터 쓸 발화 수를 준다
+- 결과 이름: `FL_TAG=-lr3e-3`이면 `fl-a2-lr3e-3`으로 저장한다
+
+### 14-5. 결과와 덮어쓰기 방지
+- `.tmp/research/fl_sim/<방법><FL_TAG>.jsonl`의 첫 줄은 실행 설정이다. 큰 모델과 학생 모델의 revision, 기기마다 쓴 발화 id, 시험 표본이 들어 있다. 라운드가 끝날 때마다 한 줄씩 더하고 마지막 줄에 CER을 쓴다
+- 시험 세트의 전사는 `.tmp/research/hyp/fl-<방법><FL_TAG>/<세트>.jsonl`에 쌓는다. `score`와 `compare`에 `fl-<방법><FL_TAG>`를 모델 이름으로 준다
+- 같은 이름의 결과 파일이 하나라도 있으면 `fl-sim`은 멈추고 기존 파일을 그대로 둔다. 다시 돌릴 때는 `FL_TAG`로 다른 이름을 준다
+- 학습이나 시험 도중에 끊긴 `fl-sim`은 이어서 하지 않고 새 이름으로 처음부터 돌린다. 이미 끝난 기기 데이터와 큰 모델의 글은 다시 만들지 않고 쓴다

@@ -1,0 +1,967 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — 첫 실행 1/4 · 언어 고르기</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex items-center justify-center p-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- First-Run Onboarding Window -->
+    <main class="w-full max-w-4xl bg-light-surface-card border border-light-outline rounded-md shadow-[0_16px_40px_-12px_rgba(25,44,43,0.12)] flex flex-col overflow-hidden">
+      <!-- Window Titlebar & Stepper -->
+      <header class="w-full bg-light-surface border-b border-light-outline px-xl py-md flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-lg">
+          <div class="flex items-center gap-sm" aria-label="창 제어">
+            <svg width="52" height="12" viewBox="0 0 52 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="6" cy="6" r="5.5" fill="#FF5F57" stroke="#E0443E" stroke-width="0.5"></circle>
+              <circle cx="26" cy="6" r="5.5" fill="#FEBC2E" stroke="#D89E24" stroke-width="0.5"></circle>
+              <circle cx="46" cy="6" r="5.5" fill="#28C840" stroke="#1AAB29" stroke-width="0.5"></circle>
+            </svg>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Seamone</span>
+        </div>
+
+        <!-- 4-Step Progress Indicator -->
+        <nav aria-label="설정 단계" class="flex items-center gap-lg">
+          <div class="flex items-center gap-md">
+            <span class="font-label text-label-md text-light-primary whitespace-nowrap" data-design-text-token="label-md">언어 고르기</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">모델 받기</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">권한</span>
+            <span class="font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">단축키와 연습</span>
+          </div>
+          <div class="flex items-center gap-xs" aria-hidden="true">
+            <span class="w-6 h-1.5 rounded-full bg-light-primary"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+            <span class="w-4 h-1.5 rounded-full bg-light-outline"></span>
+          </div>
+          <span class="font-mono text-mono-timer tabular-nums text-light-primary" data-design-text-token="mono-timer">1/4</span>
+        </nav>
+      </header>
+
+      <!-- Step Content -->
+      <section class="px-2xl py-xl flex flex-col gap-lg">
+        <div class="flex flex-col gap-xs">
+          <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">주로 어떤 언어로 말하나요?</h1>
+          <p class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">
+            99개 언어 중 자주 쓰는 언어를 선택하세요. 다음을 눌러야 저장되며 설정에서 언제든 변경할 수 있습니다.
+          </p>
+        </div>
+
+        <!-- Search Field -->
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted absolute left-md pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" aria-label="언어 검색" placeholder="언어 이름 검색 (예: 한국어, English, 日本語)" class="w-full pl-2xl pr-lg py-sm rounded-md bg-light-surface border border-light-outline font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-muted focus:outline-none focus:ring-2 focus:ring-light-primary focus:border-light-primary">
+        </div>
+
+        <!-- Scrollable 99-Language List -->
+        <div class="border border-light-outline rounded-md overflow-hidden flex flex-col">
+          <div class="h-72 overflow-y-auto divide-y divide-light-outline bg-light-surface-card" role="listbox" aria-label="지원 언어 목록">
+            <!-- Selected Language: Korean -->
+            <div role="option" aria-selected="true" class="px-lg py-md bg-light-primary-light flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="material-symbols-outlined text-[18px] text-light-primary shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+                <span class="font-title text-title-md text-light-on-primary-light" data-design-text-token="title-md">한국어</span>
+                <span class="px-sm py-xs rounded-sm bg-light-surface-card border border-light-outline font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">이 컴퓨터의 언어</span>
+              </div>
+              <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">선택됨</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">English</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">영어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">日本語</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">일본어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">中文</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">중국어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Español</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">스페인어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Deutsch</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">독일어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Français</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">프랑스어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">العربية</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아랍어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Português</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">포르투갈어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Русский</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">러시아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Italiano</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">이탈리아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Nederlands</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">네덜란드어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Türkçe</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">튀르키예어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Polski</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">폴란드어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Català</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">카탈루냐어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Svenska</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">스웨덴어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Bahasa Indonesia</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">인도네시아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">हिन्दी</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">힌디어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Suomi</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">핀란드어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Tiếng Việt</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">베트남어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">עברית</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">히브리어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Українська</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">우크라이나어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Ελληνικά</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">그리스어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Bahasa Melayu</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">말레이어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Čeština</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">체코어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Română</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">루마니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Dansk</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">덴마크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Magyar</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">헝가리어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">தமிழ்</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">타밀어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Norsk</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">노르웨이어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ไทย</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">태국어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">اردو</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">우르두어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Hrvatski</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">크로아티아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Български</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">불가리아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Lietuvių</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">리투아니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Latina</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">라틴어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Te reo Māori</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">마오리어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">മലയാളം</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">말라얄람어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Cymraeg</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">웨일스어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Slovenčina</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">슬로바키아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">తెలుగు</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">텔루구어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">فارسی</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">페르시아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Latviešu</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">라트비아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">বাংলা</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">벵골어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Српски</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">세르비아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Azərbaycan dili</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아제르바이잔어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Slovenščina</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">슬로베니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ಕನ್ನಡ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">칸나다어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Eesti</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">에스토니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Македонски</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">마케도니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Brezhoneg</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">브르타뉴어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Euskara</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">바스크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Íslenska</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아이슬란드어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Հայերեն</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아르메니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">नेपाली</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">네팔어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Монгол</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">몽골어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Bosanski</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">보스니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Қазақша</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">카자흐어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Shqip</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">알바니아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Kiswahili</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">스와힐리어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Galego</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">갈리시아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">मराठी</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">마라티어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ਪੰਜਾਬੀ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">펀자브어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">සිංහල</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">싱할라어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ភាសាខ្មែរ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">크메르어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">chiShona</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">쇼나어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Yorùbá</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">요루바어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Af-Soomaali</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">소말리어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Afrikaans</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아프리칸스어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Occitan</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">오크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ქართული</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">조지아어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Беларуская</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">벨라루스어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Тоҷикӣ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">타지크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">سنڌي</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">신디어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ગુજરાતી</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">구자라트어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">አማርኛ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">암하라어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ייִדיש</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">이디시어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ລາວ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">라오어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Oʻzbekcha</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">우즈베크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Føroyskt</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">페로어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Kreyòl ayisyen</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아이티 크리올어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span dir="rtl" class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">پښتو</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">파슈토어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Türkmençe</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">투르크멘어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Nynorsk</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">니노르스크 노르웨이어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Malti</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">몰타어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">संस्कृतम्</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">산스크리트어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Lëtzebuergesch</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">룩셈부르크어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">မြန်မာဘာသာ</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">미얀마어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">བོད་སྐད་</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">티베트어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Tagalog</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">타갈로그어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Fiteny Malagasy</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">말라가시어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Татарча</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">타타르어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ʻŌlelo Hawaiʻi</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">하와이어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Lingála</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">링갈라어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Hausa</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">하우사어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Башҡортса</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">바슈키르어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Basa Jawa</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">자바어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Basa Sunda</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">순다어</span>
+            </div>
+
+            <div role="option" aria-selected="false" class="px-lg py-md hover:bg-light-surface flex items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <span class="w-4 h-4 rounded-full border border-light-outline shrink-0" aria-hidden="true"></span>
+                <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">অসমীয়া</span>
+              </div>
+              <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">아삼어</span>
+            </div>
+          </div>
+
+          <div class="bg-light-surface border-t border-light-outline px-lg py-xs flex items-center justify-between">
+            <span class="font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">스크롤하여 전체 99개 언어 보기</span>
+            <span class="font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">99</span>
+          </div>
+        </div>
+
+        <!-- Auto-detect Option -->
+        <div class="bg-light-surface border border-light-outline rounded-md px-lg py-md flex items-center justify-between gap-lg">
+          <div class="flex flex-col gap-xs">
+            <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">자동으로 알아내기</span>
+            <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">짧게 말하면 언어를 잘못 알아들을 수 있습니다</span>
+          </div>
+          <span class="w-4 h-4 rounded-full border border-light-outline bg-light-surface-card shrink-0" aria-hidden="true"></span>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="bg-light-surface border-t border-light-outline px-2xl py-lg flex items-center justify-between gap-lg">
+        <span class="font-body text-body-sm text-light-on-surface-muted" data-design-text-token="body-sm">다음을 눌러야 저장되며 설정에서 변경할 수 있습니다</span>
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary hover:bg-light-primary-dark text-light-on-primary font-label text-label-md transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-md">다음</span>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+
+</body></html>

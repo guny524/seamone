@@ -9,7 +9,7 @@ import pytest
 import soundfile
 
 from seamone_research import cache, data
-from seamone_research.data import EVAL_SETS
+from seamone_research.data import EVAL_SETS, SAMPLE_RATE
 
 IDS = ["a.flac", "b.flac"]
 
@@ -25,7 +25,7 @@ def make_cache(set_name: str, ids: list[str]) -> None:
     out_dir.mkdir(parents=True)
     references = {}
     for utterance_id in ids:
-        (out_dir / data._wav_name(utterance_id)).write_bytes(b"wav")
+        soundfile.write(out_dir / data._wav_name(utterance_id), np.zeros(SAMPLE_RATE), SAMPLE_RATE)
         references[utterance_id] = {"reference": "글", "seconds": 1.0}
     (out_dir / "references.json").write_text(json.dumps(references), encoding="utf-8")
     manifest = data.manifest_for(EVAL_SETS[set_name], ids, data.wav_sizes_of(set_name, ids))
@@ -126,6 +126,19 @@ def test_a_wav_whose_size_differs_from_the_manifest_is_rejected(hf_home):
     wav = data.eval_audio_dir("zeroth_ko") / data._wav_name("a.flac")
     wav.write_bytes(b"another wav from another revision")
     assert not valid()
+
+
+def test_a_cache_with_an_unreadable_wav_of_the_same_size_is_built_again(hf_home, monkeypatch):
+    monkeypatch.setattr(data, "load_eval_ids", lambda: {"sets": {"zeroth_ko": {"ids": IDS}}})
+    built = []
+    monkeypatch.setattr(data, "_build_audio", lambda *args: built.append(args))
+    make_cache("zeroth_ko", IDS)
+    data.prepare_audio("zeroth_ko")
+    assert built == []
+    wav = data.eval_audio_dir("zeroth_ko") / data._wav_name("b.flac")
+    wav.write_bytes(bytes(wav.stat().st_size))
+    data.prepare_audio("zeroth_ko")
+    assert built == [("zeroth_ko", EVAL_SETS["zeroth_ko"], IDS)]
 
 
 def test_a_manifest_without_wav_sizes_is_rejected(hf_home):

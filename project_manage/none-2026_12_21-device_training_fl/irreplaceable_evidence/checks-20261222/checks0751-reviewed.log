@@ -1,0 +1,85 @@
+make -k check-lint-policy check-research-deletions test-architecture
+make[1]: Entering directory '$SEAMONE/.tmp/conductor/fl-overnight-20261222/code'
+python3 scripts/check_comments.py
+python3 scripts/check_crate_boundaries.py
+python3 scripts/check_lint_exceptions.py
+python3 scripts/check_runtime_api.py
+python3 scripts/check_playback_boundary.py
+python3 scripts/check_unsafe_files.py
+python3 scripts/check_review_writes.py
+python3 scripts/check_research_deletions.py
+python3 scripts/test_research_deletions.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.013s
+
+OK
+python3 scripts/test_crate_boundaries.py
+..............................................
+----------------------------------------------------------------------
+Ran 46 tests in 8.484s
+
+OK
+python3 scripts/test_lint_exceptions.py
+..........................
+----------------------------------------------------------------------
+Ran 26 tests in 5.605s
+
+OK
+python3 scripts/test_runtime_api.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.031s
+
+OK
+python3 scripts/test_playback_boundary.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 1.141s
+
+OK
+python3 scripts/test_unsafe_files.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 1.206s
+
+OK
+python3 scripts/test_snapshot_baselines.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 1.356s
+
+OK
+python3 scripts/test_review_writes.py
+.....................
+----------------------------------------------------------------------
+Ran 21 tests in 0.193s
+
+OK
+python3 scripts/test_guard_integrity.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 4.093s
+
+OK
+python3 scripts/test_lint_execution.py
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 2.080s
+
+OK
+python3 scripts/test_comments.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.673s
+
+OK
+make[1]: Leaving directory '$SEAMONE/.tmp/conductor/fl-overnight-20261222/code'
+cargo check --locked -p seamone-core --lib --target wasm32v1-none
+    Finished `dev` profile [unoptimized] target(s) in 0.20s
+cargo fmt --all --check
+node --check app/ui/tests/review.mjs
+node --check app/ui/tests/fixture.mjs
+node --check app/ui/tests/fixture.test.mjs
+cargo clippy --locked -p seamone-runtime --lib --no-default-features -- -D warnings
+    Finished `dev` profile [unoptimized] target(s) in 0.24s

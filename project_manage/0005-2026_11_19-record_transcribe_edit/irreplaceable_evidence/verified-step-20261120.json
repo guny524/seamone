@@ -1,0 +1,18 @@
+{
+  "loss": 0.7242040038108826,
+  "optimizer_steps": 1,
+  "adapter_delta_l2": 0.05427432968489386,
+  "base_sha256_before": "f8ffa5592a1da1e1c65e659750a94d436cbf68aab0d5c7f7dc2750c2acabdce9",
+  "base_sha256_after": "f8ffa5592a1da1e1c65e659750a94d436cbf68aab0d5c7f7dc2750c2acabdce9",
+  "base_unchanged": true,
+  "trainable_parameters": 589824,
+  "model": "openai/whisper-small",
+  "model_revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+  "fixture_source": "google/fleurs:ko_kr",
+  "fixture_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "fixture_split": "train",
+  "fixture_sha256": "a6e728d39859d2a1cefc61de8fbb1cb69284fd7f787a71ada549707e726b6d0e",
+  "quality_claim": false,
+  "production_activation": false,
+  "device": "cpu"
+}

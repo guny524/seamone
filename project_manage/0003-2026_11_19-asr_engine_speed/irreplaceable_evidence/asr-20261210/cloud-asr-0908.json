@@ -1,0 +1,163 @@
+{
+  "sources": {
+    "dais": "https://research.withdavid.ai/blog/dais",
+    "speko": "https://speko.com/benchmarks/data.json",
+    "mai_deploy": "https://microsoft.ai/models/mai-transcribe-2-5/",
+    "soniox_deploy": "https://docs.soniox.com/sdk/web-SDK",
+    "soniox_history": "https://soniox.com/blog/2021-05-13-soniox-launch"
+  },
+  "dais": {
+    "initialData": {
+      "model_count": 31,
+      "rows": {
+        "ko": {
+          "mai_transcribe_20261125": 2.7478645362275147,
+          "qwen_asr": 8.75315766774147,
+          "whisper": 19.452517334941213
+        },
+        "en": {
+          "mai_transcribe_20261125": 3.8582802042693563,
+          "qwen_asr": 8.85526691407365,
+          "whisper": 13.881434960510038
+        },
+        "de": {
+          "mai_transcribe_20261125": 5.224846434319876,
+          "qwen_asr": 14.796176460926977,
+          "whisper": 21.035377590907597
+        },
+        "vi": {
+          "mai_transcribe_20261125": 5.036440297318052,
+          "qwen_asr": 18.885202196560268,
+          "whisper": 35.09135430401206
+        },
+        "zh": {
+          "mai_transcribe_20261125": 3.3807078899719722,
+          "qwen_asr": 7.246322891088127,
+          "whisper": 16.042446941323345
+        },
+        "ja": {
+          "mai_transcribe_20261125": 4.560413575968023,
+          "qwen_asr": 11.937600818859686,
+          "whisper": 22.75121306547638
+        },
+        "es": {
+          "mai_transcribe_20261125": 4.279168482156662,
+          "qwen_asr": 11.777727802999424,
+          "whisper": 22.524491545673044
+        },
+        "ru": {
+          "mai_transcribe_20261125": 6.7564645400707315,
+          "qwen_asr": 16.25848394589806,
+          "whisper": 21.707043157388096
+        },
+        "hi": {
+          "mai_transcribe_20261125": 5.538225432465344,
+          "qwen_asr": 15.842327389193787,
+          "whisper": 45.64865631307655
+        },
+        "id": {
+          "mai_transcribe_20261125": 8.701200932066678,
+          "qwen_asr": 17.90356694748163,
+          "whisper": 22.800501882057716
+        }
+      },
+      "compared_names": {
+        "mai_transcribe_20261125": "MAI-Transcribe-2.5",
+        "qwen_asr": "Qwen3-ASR-1.7B",
+        "whisper": "Whisper large v3"
+      },
+      "soniox_listed": false
+    },
+    "publicData": {
+      "model_count": 31,
+      "rows": {
+        "ko": {
+          "mai_transcribe_20261125": 2.597532178135497,
+          "qwen_asr": 13.013098843361185,
+          "whisper": 18.84956929524063
+        },
+        "en": {
+          "mai_transcribe_20261125": 3.3019241428458312,
+          "qwen_asr": 8.7074722200227,
+          "whisper": 14.64090585161137
+        },
+        "de": {
+          "mai_transcribe_20261125": 5.344630449441496,
+          "qwen_asr": 19.821747925767394,
+          "whisper": 22.108534404409394
+        },
+        "vi": {
+          "mai_transcribe_20261125": 5.808571001941168,
+          "qwen_asr": 23.018835726018047,
+          "whisper": 34.36293436293436
+        },
+        "zh": {
+          "mai_transcribe_20261125": 3.744904567793059,
+          "qwen_asr": 8.737475713360508,
+          "whisper": 18.366413958626996
+        },
+        "ja": {
+          "mai_transcribe_20261125": 4.5393985534830605,
+          "qwen_asr": 16.465006253738647,
+          "whisper": 23.806351623253033
+        },
+        "es": {
+          "mai_transcribe_20261125": 4.0774287358759205,
+          "qwen_asr": 11.420435612371634,
+          "whisper": 20.66583865984066
+        },
+        "ru": {
+          "mai_transcribe_20261125": 6.562761441452608,
+          "qwen_asr": 15.086914758466829,
+          "whisper": 21.00827316952251
+        },
+        "hi": {
+          "mai_transcribe_20261125": 6.056559683342076,
+          "qwen_asr": 18.65372693023034,
+          "whisper": 45.98454861939053
+        },
+        "id": {
+          "mai_transcribe_20261125": 7.899372624161696,
+          "qwen_asr": 17.492350959606885,
+          "whisper": 24.019532095064438
+        }
+      },
+      "compared_names": {
+        "mai_transcribe_20261125": "MAI-Transcribe-2.5",
+        "qwen_asr": "Qwen3-ASR-1.7B",
+        "whisper": "Whisper large v3"
+      },
+      "soniox_listed": false
+    }
+  },
+  "speko": {
+    "language": "ko",
+    "source_path": "ko / rows, Korean multilingual streaming",
+    "dataset": "FLEURS ko_kr",
+    "clips": 50,
+    "clips_paired": 48,
+    "metric": "CER",
+    "data_entry_method": "transcribed from publisher JSON",
+    "rows": [
+      {
+        "model": "stt-rt-v6",
+        "errStream": 4.2,
+        "ciStream": [
+          2.5,
+          6.3
+        ],
+        "runDateStream": "2026-11-16"
+      },
+      {
+        "model": "Qwen3-ASR",
+        "latencyKey": "alibaba:qwen3-asr-flash-realtime",
+        "errStream": 4.7,
+        "ciStream": [
+          2.5,
+          7.4
+        ]
+      }
+    ]
+  },
+  "new_inference": false
+}

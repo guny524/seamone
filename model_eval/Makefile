@@ -1,5 +1,6 @@
 # model_eval/ 의 make target
 # - lint: ruff 검사, test: lint 뒤 pytest, cer: 후보 모델의 오류율 측정, lora: LoRA 역전파 한 번의 시험
+# - fl-sim: 라벨 없는 연합학습(FL) 모의실험, 연구 기록용이고 제품 학습에는 쓰지 않는다
 # - 모델 가중치와 시험 음성은 메인 레포의 .tmp/hf 한 곳에 둔다(worktree 마다 받지 않는다)
 
 # 이 폴더가 worktree 여도 git 의 공통 폴더(<메인 레포>/.git)에서 메인 레포를 찾는다
@@ -23,7 +24,21 @@ LORA_DEVICES ?= mps cpu
 LORA_BATCH ?= 4
 LORA_SCOPE ?= all
 
-.PHONY: install fmt lint test test-offline test-in-network-namespace eval-ids prefetch cer score compare lora training-fixture verified-step
+# 큰 규모는 FL_DEVICES=12 FL_UTTS=60 FL_ROUNDS=4 FL_PER_ROUND=6 처럼 준다
+FL_DEVICES ?= 8
+FL_UTTS ?= 6
+FL_ROUNDS ?= 2
+FL_PER_ROUND ?= 4
+FL_METHODS ?= a2 a3
+FL_EVAL ?= zeroth_ko=40 fleurs_ko=40 fleurs_en=20
+FL_TEACHER ?= whisper-large-v3-turbo
+FL_LR ?= 1e-4
+FL_THRESHOLD ?= 0.9
+FL_TAG ?=
+FL_SIZE = --devices $(FL_DEVICES) --utts $(FL_UTTS)
+FL_SIM = uv run python -m seamone_research.fl_sim $(FL_SIZE) --methods "$(FL_METHODS)" --rounds $(FL_ROUNDS) --per-round $(FL_PER_ROUND) --eval "$(FL_EVAL)" --teacher "$(FL_TEACHER)" --lr $(FL_LR) --threshold $(FL_THRESHOLD) --tag="$(FL_TAG)"
+
+.PHONY: install fmt lint test test-offline test-in-network-namespace eval-ids eval-audio prefetch cer score compare lora fl-check fl-data fl-label fl-sim training-fixture verified-step
 
 install:
 	uv sync
@@ -31,6 +46,10 @@ install:
 # 시험 세트의 표본 id 목록(data/eval_ids.json)을 만들고 그 음성을 .tmp/hf 에 둔다
 eval-ids:
 	uv run python -m seamone_research.data
+
+# 표본 id 목록은 그대로 두고 음성만 준비한다(새 환경에서 쓴다)
+eval-audio:
+	uv run python -m seamone_research.data --audio-only
 
 lint:
 	uv run $(MAKE) -C .. check-research-deletions
@@ -81,6 +100,27 @@ lora:
 				|| echo "중단됨: $$model $$device"; \
 		done; \
 	done
+
+# 내려받기와 학습 전에 설정, 결과 이름, 평가 자료를 대조한다
+fl-check:
+	$(FL_SIM) --check
+
+# 기기 데이터: Zeroth-Korean train 조각 하나에서 화자 FL_DEVICES 명, 화자마다 발화 FL_UTTS 개
+fl-data:
+	$(NICE) uv run python -m seamone_research.fl_data $(FL_SIZE)
+
+# A2 의 정답: 큰 모델(FL_TEACHER)이 기기 발화에 한 번 달고 내린다
+fl-label:
+	$(NICE) uv run python -m seamone_research.pseudo_label $(FL_SIZE) --model "$(FL_TEACHER)"
+
+# 모델 하나씩 차례로 돈다, A0(학습 없음)은 cer 로 잰 whisper-small 의 가설을 쓴다
+fl-sim: export PYTORCH_MPS_HIGH_WATERMARK_RATIO = 1.0
+fl-sim: export PYTORCH_MPS_LOW_WATERMARK_RATIO = 0.8
+fl-sim:
+	$(MAKE) fl-check
+	$(MAKE) fl-data
+	$(if $(filter a2,$(FL_METHODS)),$(MAKE) fl-label)
+	$(NICE) $(FL_SIM)
 
 fmt:
 	uv run ruff format .

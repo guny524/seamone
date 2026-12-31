@@ -1,0 +1,171 @@
+{
+  "set": "thetaone-ai/HiKE",
+  "split": "test",
+  "data_revision": "255609b24005e1fcce3f8b3a452260aaf2872cc9",
+  "reference_sha256": "0afcd3f85f7c3ea6b83137c6e6dbb2f3faf7c23b4d4e2b2679556db4aec4245b",
+  "hike_revision": "436f6aaa7390ab94c78a928baba47ec668a5621c",
+  "pier_revision": "e3436cd269a6c3e89495d16f0376877c936ebd1e",
+  "versions": {
+    "jiwer": "4.0.0",
+    "rapidfuzz": "3.14.6",
+    "regex": "2026.11.19"
+  },
+  "models": {
+    "synthetic-known": {
+      "default": {
+        "word": {
+          "clips": 457,
+          "mixed_units": 8347,
+          "tagged_units": 1928,
+          "mer_nonzero_clips": 1,
+          "pier_nonzero_clips": 11,
+          "mer_percent": 0.012156576707999026,
+          "pier_percent": 0.9635113245616527
+        },
+        "phrase": {
+          "clips": 607,
+          "mixed_units": 13495,
+          "tagged_units": 3736,
+          "mer_nonzero_clips": 2,
+          "pier_nonzero_clips": 30,
+          "mer_percent": 0.019255867690793557,
+          "pier_percent": 1.513713268243746
+        },
+        "sentence": {
+          "clips": 57,
+          "mixed_units": 1283,
+          "tagged_units": 124,
+          "mer_nonzero_clips": 0,
+          "pier_nonzero_clips": 0,
+          "mer_percent": 0.0,
+          "pier_percent": 0.0
+        },
+        "all": {
+          "clips": 1121,
+          "mixed_units": 23125,
+          "tagged_units": 5788,
+          "mer_nonzero_clips": 3,
+          "pier_nonzero_clips": 41,
+          "mer_percent": 0.015382575596670155,
+          "pier_percent": 1.2124430233261634
+        }
+      },
+      "without_replacement": {
+        "word": {
+          "clips": 457,
+          "mixed_units": 8408,
+          "tagged_units": 1928,
+          "mer_nonzero_clips": 0,
+          "pier_nonzero_clips": 0,
+          "mer_percent": 0.0,
+          "pier_percent": 0.0
+        },
+        "phrase": {
+          "clips": 607,
+          "mixed_units": 13652,
+          "tagged_units": 3735,
+          "mer_nonzero_clips": 0,
+          "pier_nonzero_clips": 0,
+          "mer_percent": 0.0,
+          "pier_percent": 0.0
+        },
+        "sentence": {
+          "clips": 57,
+          "mixed_units": 1301,
+          "tagged_units": 124,
+          "mer_nonzero_clips": 0,
+          "pier_nonzero_clips": 0,
+          "mer_percent": 0.0,
+          "pier_percent": 0.0
+        },
+        "all": {
+          "clips": 1121,
+          "mixed_units": 23361,
+          "tagged_units": 5787,
+          "mer_nonzero_clips": 0,
+          "pier_nonzero_clips": 0,
+          "mer_percent": 0.0,
+          "pier_percent": 0.0
+        }
+      }
+    },
+    "synthetic-silence": {
+      "default": {
+        "word": {
+          "clips": 457,
+          "mixed_units": 8347,
+          "tagged_units": 1928,
+          "mer_nonzero_clips": 457,
+          "pier_nonzero_clips": 457,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "phrase": {
+          "clips": 607,
+          "mixed_units": 13495,
+          "tagged_units": 3736,
+          "mer_nonzero_clips": 607,
+          "pier_nonzero_clips": 607,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "sentence": {
+          "clips": 57,
+          "mixed_units": 1283,
+          "tagged_units": 124,
+          "mer_nonzero_clips": 57,
+          "pier_nonzero_clips": 57,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "all": {
+          "clips": 1121,
+          "mixed_units": 23125,
+          "tagged_units": 5788,
+          "mer_nonzero_clips": 1121,
+          "pier_nonzero_clips": 1121,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        }
+      },
+      "without_replacement": {
+        "word": {
+          "clips": 457,
+          "mixed_units": 8408,
+          "tagged_units": 1928,
+          "mer_nonzero_clips": 457,
+          "pier_nonzero_clips": 457,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "phrase": {
+          "clips": 607,
+          "mixed_units": 13652,
+          "tagged_units": 3735,
+          "mer_nonzero_clips": 607,
+          "pier_nonzero_clips": 607,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "sentence": {
+          "clips": 57,
+          "mixed_units": 1301,
+          "tagged_units": 124,
+          "mer_nonzero_clips": 57,
+          "pier_nonzero_clips": 57,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        },
+        "all": {
+          "clips": 1121,
+          "mixed_units": 23361,
+          "tagged_units": 5787,
+          "mer_nonzero_clips": 1121,
+          "pier_nonzero_clips": 1121,
+          "mer_percent": 100.0,
+          "pier_percent": 100.0
+        }
+      }
+    }
+  }
+}

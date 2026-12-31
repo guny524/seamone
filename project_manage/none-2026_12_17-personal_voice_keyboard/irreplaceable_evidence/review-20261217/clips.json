@@ -1,0 +1,90 @@
+[
+  {
+    "file": "01.wav",
+    "sha256": "a6e728d39859d2a1cefc61de8fbb1cb69284fd7f787a71ada549707e726b6d0e",
+    "dataset": "ko_train",
+    "uid": "10080896920516801010.wav",
+    "role": "listen",
+    "speaker": null,
+    "reference": "인터넷과 월드와이드웹의 사용은 학습자가 언제든지 정보에 접근할 수 있게 해줍니다.",
+    "pcm_sha256": "97d975555cf9f63910a8c2f128e5aca15a9f66de9986ecee6ff7aa96eeb501e0",
+    "seconds": 8.94
+  },
+  {
+    "file": "02.wav",
+    "sha256": "a8820ea53729af7034391ad022cdd4d322fbd00132a0d7f6e9bcd5428ae629cb",
+    "dataset": "ko_train",
+    "uid": "10088875766989027928.wav",
+    "role": "listen",
+    "speaker": null,
+    "reference": "부메랑 던지기는 인기 있는 기술로, 많은 관광객이 배우고 싶어 합니다.",
+    "pcm_sha256": "e41629c8e78b0db2a48d8fd2ba48b789f7157db1fdf09a8dd6391ee7f54b4a68",
+    "seconds": 8.28
+  },
+  {
+    "file": "03.wav",
+    "sha256": "2b455f239cb0d7e5a3e4708a9438234641d065b11b46d435d32267495ae93a0c",
+    "dataset": "ko_train",
+    "uid": "1015689385059633737.wav",
+    "role": "listen",
+    "speaker": null,
+    "reference": "소득세는 국가별로 다르게 구성되며, 세율과 과세 등급은 국가마다 크게 다릅니다.",
+    "pcm_sha256": "6688352b88f6e5c851d0d565c29434a83e2c76f44f15d166a97d7abb3a57ea8b",
+    "seconds": 6.66
+  },
+  {
+    "file": "04.wav",
+    "sha256": "489eef779266b315f3b06918c420aa46598eb154eefc71a769a14eb31fe0d81f",
+    "dataset": "ko_train",
+    "uid": "1017834215527701348.wav",
+    "role": "listen",
+    "speaker": null,
+    "reference": "전통적으로 왕위 계승자는 학교를 마친 후 바로 군입대를 했습니다.",
+    "pcm_sha256": "dbbacd635b0dc196c961d393a37c62b18a7d055e31a4624438525c60d3f81d87",
+    "seconds": 9.66
+  },
+  {
+    "file": "05.wav",
+    "sha256": "6d51a3973ee8e6870e9fd8cd91e420ee7714baa62a1a821539740d66779be109",
+    "dataset": "zeroth",
+    "uid": "187_003_0011",
+    "role": "listen",
+    "speaker": 187,
+    "reference": "임씨는 유서에서 열심히 일해왔는데 결과적으로 이렇게 된 것이 안타깝다",
+    "pcm_sha256": "34b6a92149078a55e54bcd7fb31e528a1a2a8f7e3d12d784283884000204c153",
+    "seconds": 5.762875
+  },
+  {
+    "file": "06.wav",
+    "sha256": "743b1f3dcf6703fa59358cff60d9adbce56f9131af9f6d9206a849cabe38e2f0",
+    "dataset": "zeroth",
+    "uid": "187_003_0013",
+    "role": "listen",
+    "speaker": 187,
+    "reference": "먼저 세탁을 마친 셔츠를 세탁기에서 꺼낸 후 찬장처럼 생긴 런드로이드에 넣으면 끝난다",
+    "pcm_sha256": "59d8267f0debe91caba4070ff6ea1848abf5f435de7a843a74d7904c3f810b11",
+    "seconds": 7.1335
+  },
+  {
+    "file": "07.wav",
+    "sha256": "fe4b6d97eb04c115dc128152d63e4515c38df7d18fa6d494d190f0f37cb7155c",
+    "dataset": "zeroth",
+    "uid": "187_003_0021",
+    "role": "listen",
+    "speaker": 187,
+    "reference": "그밖의 자세한 사항은 중앙선거여론조사심의위원회 홈페이지를 참조하면 된다",
+    "pcm_sha256": "283b03b6296ab2898ec5ac01dd8858bda7b470c01ab66990ca35cd58e0a214ae",
+    "seconds": 7.19825
+  },
+  {
+    "file": "08.wav",
+    "sha256": "312129ae243aa3f8270117b8fad9ec31627cc0d234f60e1450a5e95f1df8c0d1",
+    "dataset": "zeroth",
+    "uid": "187_003_0026",
+    "role": "listen",
+    "speaker": 187,
+    "reference": "최태민씨는 비리를 저지르고 박 대표를 이용했다는 말이 있던데요",
+    "pcm_sha256": "b4f7a8da8cbf658a740f5127d129bbc0161c6cb476872366767c828c9d2464f6",
+    "seconds": 5.71775
+  }
+]

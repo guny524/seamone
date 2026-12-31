@@ -1,15 +1,34 @@
 """Exercise Cargo's interpretation of dependency aliases, platforms and kinds without compiling."""
 
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from check_crate_boundaries import ui_output_errors, ui_html_errors
+from check_crate_boundaries import (
+    host_adapter_errors, host_build_errors, host_ipc_errors, host_start_errors,
+    ui_bridge_errors, ui_html_errors, ui_output_errors,
+)
+from ui_entry import trunk_entry_errors
 
 CHECK = Path(__file__).with_name("check_crate_boundaries.py").resolve()
 HOST = "app/src-tauri"
+START = '''use ipc::register_commands;
+
+pub fn run() {
+    let builder = tauri::Builder::default().setup(|app| {
+        app.manage(open(app)?);
+        Ok(())
+    });
+    register_commands(builder)
+        .build(tauri::generate_context!())
+        .expect("start")
+        .run(app_event);
+}
+'''
+WINDOW_CHECK = re.compile(r'commands::trusted[^;]*;')
 
 
 class DependencyBoundaries(unittest.TestCase):
@@ -27,6 +46,9 @@ class DependencyBoundaries(unittest.TestCase):
         self.host_adapter = self.host / 'src/ipc.rs'
         self.approved_host_adapter = (CHECK.parent.parent / HOST / 'src/ipc.rs').read_text(encoding='utf-8')
         self.host_adapter.write_text(self.approved_host_adapter, encoding='utf-8')
+        self.host_entry = self.host / 'src/lib.rs'
+        self.product_entry = (CHECK.parent.parent / HOST / 'src/lib.rs').read_text(encoding='utf-8')
+        self.host_entry.write_text(self.product_entry, encoding='utf-8')
         self.host_build = self.host / 'build.rs'
         self.host_build.write_text((CHECK.parent.parent / HOST / 'build.rs').read_text(encoding='utf-8'), encoding='utf-8')
         self.add("runtime-layer", '[features]\ntest-support = []\n')
@@ -61,10 +83,152 @@ class DependencyBoundaries(unittest.TestCase):
     def check(self):
         return subprocess.run([sys.executable, CHECK], cwd=self.root, capture_output=True, text=True)
 
+    def fl_round_crates(self, *, server="server"):
+        manifest = self.root / "Cargo.toml"
+        text = manifest.read_text()
+        manifest.write_text(text.replace('"app/src-tauri"]',
+            f'"app/src-tauri", "client", "crates/seamone-fl-contract", "{server}"]'))
+        self.crate("client", "seamone-client")
+        self.crate("crates/seamone-fl-contract", "seamone-fl-contract")
+        self.crate(server, "seamone-server")
+
+    def test_fl_client_and_server_accept_the_shared_round_key_only(self):
+        self.fl_round_crates()
+        for role in ("client", "server"):
+            self.add(role, '[dependencies]\nseamone-fl-contract = {path="../crates/seamone-fl-contract"}\n')
+        positive = self.check()
+        self.assertEqual(positive.returncode, 0, positive.stderr)
+        self.add("server", 'data = {package="seamone-core", path="../core-layer"}\n')
+        negative = self.check()
+        self.assertEqual(negative.returncode, 1, negative.stderr)
+        self.assertIn("seamone-server -> seamone-core", negative.stderr)
+
+    def test_fl_server_cannot_live_in_the_phone_app(self):
+        self.fl_round_crates(server="phone")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("place seamone-server at server/Cargo.toml", result.stderr)
+
+    def test_runtime_reaches_the_round_contract_through_the_client(self):
+        self.fl_round_crates()
+        for role in ("client", "server"):
+            self.add(role, '[dependencies]\nseamone-fl-contract = {path="../crates/seamone-fl-contract"}\n')
+        self.add("runtime-layer", '[dependencies]\nseamone-client = {path="../client"}\n')
+        self.add(HOST, '[dependencies]\nseamone-runtime = {path="../../runtime-layer"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_no_app_layer_can_import_the_server(self):
+        self.fl_round_crates()
+        for folder, path in ((HOST, "../../server"), ("ui-layer", "../server"), ("runtime-layer", "../server")):
+            self.add(folder, f'[dependencies]\nbackend = {{package="seamone-server", path="{path}"}}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for name in ("seamone", "seamone-ui", "seamone-runtime"):
+            self.assertIn(f"{name} -> seamone-server (normal", result.stderr)
+
+    def test_the_round_contract_cannot_depend_on_either_side(self):
+        self.fl_round_crates()
+        self.add("crates/seamone-fl-contract", '[dependencies]\nseamone-client = {path="../../client"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("seamone-fl-contract -> seamone-client", result.stderr)
+
     def test_ui_can_use_domain(self):
         self.add("ui-layer", '[dependencies]\ndomain = {package="seamone-core", path="../core-layer"}\n')
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def add_component(self, folder, name):
+        self.crate(folder, name)
+        root_manifest = self.root / "Cargo.toml"
+        root_manifest.write_text(
+            root_manifest.read_text().replace('members = [', f'members = ["{folder}", '),
+        )
+
+    def test_apps_use_a_shared_client_and_server_uses_common_types(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        for app in ("desktop", "phone"):
+            self.add(app, '[dependencies]\ntraining = {package="seamone-client", path="../client"}\n')
+        self.add_component("crates/seamone-fl-contract", "seamone-fl-contract")
+        for component in ("client", "server"):
+            self.add(component, '[dependencies]\nseamone-fl-contract = {path="../crates/seamone-fl-contract"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_component_rejects_an_aliased_platform_specific_cross_app_dependency(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add("desktop", """[target.'cfg(target_os = "ios")'.dependencies]
+delegate = {package="seamone-phone", path="../phone"}
+""")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('seamone-desktop -> seamone-phone (normal, cfg(target_os = "ios"))', result.stderr)
+        self.assertIn("desktop/ cannot import this package", result.stderr)
+
+    def test_neither_app_can_import_the_other(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.assertEqual(self.check().returncode, 0)
+        for app, other in (("desktop", "phone"), ("phone", "desktop")):
+            manifest = self.root / app / "Cargo.toml"
+            original = manifest.read_text()
+            self.add(app, f'[dependencies]\nother = {{package="seamone-{other}", path="../{other}"}}\n')
+            result = self.check()
+            manifest.write_text(original)
+            with self.subTest(app=app):
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{app}/ cannot import this package", result.stderr)
+
+    def test_component_rejects_server_implementation_in_apps_and_client(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        for component, dependency_kind in (
+            ("desktop", "dependencies"), ("phone", "dev-dependencies"), ("client", "build-dependencies"),
+        ):
+            self.add(component, f'[{dependency_kind}]\nbackend = {{package="seamone-server", path="../server"}}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for component in ("desktop", "phone", "client"):
+            self.assertIn(f"seamone-{component} -> seamone-server", result.stderr)
+            self.assertIn(f"{component}/ cannot import this package", result.stderr)
+
+    def test_component_rejects_client_implementation_in_server(self):
+        self.add_component("client", "seamone-client")
+        self.add_component("server", "seamone-server")
+        self.add("server", '[dependencies]\ntraining = {package="seamone-client", path="../client"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("server/ cannot import this package", result.stderr)
+
+    def test_component_cannot_substitute_a_registry_client_for_the_workspace_client(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add("desktop", '[dependencies]\ntraining = {package="seamone-client", version="0.1"}\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("depend on the workspace copy of seamone-client", result.stderr)
+
+    def test_component_requires_its_repository_folder(self):
+        self.add_component("phone/nested", "seamone-server-transport")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("move seamone-server-transport into the repository server/ directory", result.stderr)
+
+    def test_component_rejects_rust_source_imported_from_a_different_folder(self):
+        self.add_component("desktop", "seamone-desktop")
+        self.add_component("phone", "seamone-phone")
+        (self.root / "desktop/src/lib.rs").write_text(
+            '#[path = "../../phone/src/lib.rs"]\nmod other_app;\n',
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("desktop source cannot override a module path", result.stderr)
 
     def test_host_reports_registration_outside_the_catalog_adapter(self):
         (self.host / 'src/lib.rs').write_text(
@@ -79,8 +243,8 @@ class DependencyBoundaries(unittest.TestCase):
         self.assertEqual(result.stderr.count('src/lib.rs: 3: Tauri command registration belongs in src/ipc.rs'), 2)
 
     def test_host_shared_command_reference_and_string_do_not_register_handlers(self):
-        (self.host / 'src/lib.rs').write_text(
-            'use seamone_core::ipc::command;\nconst LABEL: &str = "invoke_handler";\n',
+        self.host_entry.write_text(
+            self.product_entry + 'use seamone_core::ipc::command;\nconst LABEL: &str = "invoke_handler";\n',
             encoding='utf-8',
         )
         result = self.check()
@@ -100,10 +264,13 @@ class DependencyBoundaries(unittest.TestCase):
     def test_host_build_script_content_and_cargo_target_are_checked(self):
         self.assertEqual(self.check().returncode, 0)
         original = self.host_build.read_text(encoding='utf-8')
-        self.host_build.write_text(original + '\nfn write_generated_source() {}\n', encoding='utf-8')
+        self.host_build.write_text(original + '\n// platform note\nfn extra_platform_flag() {}\n', encoding='utf-8')
+        self.assertEqual(self.check().returncode, 0)
+        self.host_build.write_text(original.replace('seamone_core::ipc::COMMAND_NAMES', '&["raw_command"]'), encoding='utf-8')
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn('build.rs: the checked host build script changed', result.stderr)
+        self.assertIn('build.rs: the build script must create command permissions', result.stderr)
+        self.assertTrue(list(host_build_errors(original + 'fn more() { manifest.commands(&["raw"]); }')))
         self.host_build.write_text(original, encoding='utf-8')
         manifest = self.host / 'Cargo.toml'
         old = manifest.read_text(encoding='utf-8')
@@ -117,11 +284,220 @@ class DependencyBoundaries(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('build.rs: Cargo must run the checked host build script', result.stderr)
 
-    def test_host_adapter_must_match_the_checked_source(self):
-        self.host_adapter.write_text(self.approved_host_adapter.replace('commands::trusted::<command::$command, R>(&window)?;', ''), encoding='utf-8')
+    def test_host_adapter_must_check_the_window_before_every_generated_handler(self):
+        guard = 'commands::trusted(&window)?;'
+        unchecked, count = WINDOW_CHECK.subn('', self.approved_host_adapter)
+        self.assertEqual(count, 1)
+        self.host_adapter.write_text(unchecked, encoding='utf-8')
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn('src/ipc.rs: the checked host IPC adapter changed', result.stderr)
+        self.assertIn('each generated handler must call commands::trusted', result.stderr)
+        dispatch = 'commands::$handler(window, args).await'
+        late = unchecked.replace(dispatch, f'let reply = {dispatch}; {guard} reply')
+        self.assertNotEqual(late, unchecked)
+        self.assertIn('each generated handler', '\n'.join(host_adapter_errors(late)))
+        for conditional in (
+            '#[cfg(test)]\n            ' + guard,
+            '#[cfg_attr(all(), cfg(test))] ' + guard,
+            'if cfg!(test) { ' + guard + ' }',
+            'let check = || { ' + guard + ' Ok(()) };',
+            'let _ = commands::trusted(&window);',
+            'commands::trusted(&window).ok();',
+        ):
+            with self.subTest(conditional=conditional):
+                changed = WINDOW_CHECK.sub(lambda _: conditional, self.approved_host_adapter)
+                self.assertIn('each generated handler', '\n'.join(host_adapter_errors(changed)))
+
+    def test_host_adapter_registers_only_the_shared_catalog(self):
+        source = self.approved_host_adapter
+        for original, bypass, reason in (
+            ('$($handler,)*', 'raw_command,\n                $($handler,)*',
+             'accepts only handlers from the shared IPC catalog'),
+            ('macro_rules! host_commands', '#[tauri::command] async fn raw_command() {}\nmacro_rules! host_commands',
+             'must be generated from the shared IPC catalog'),
+            ('seamone_core::with_ipc_commands!(host_commands);', 'host_commands!(shared {} desktop_capture {});',
+             'must register the shared IPC catalog'),
+            ('builder.invoke_handler(tauri::generate_handler![', 'drop(tauri::generate_handler![',
+             'must register the shared IPC catalog'),
+        ):
+            with self.subTest(bypass=bypass):
+                changed = source.replace(original, bypass)
+                self.assertNotEqual(changed, source)
+                self.assertIn(reason, '\n'.join(host_adapter_errors(changed)))
+
+    def test_host_adapter_expands_the_registration_macro_only_from_the_shared_catalog(self):
+        source = self.approved_host_adapter
+        catalog = 'seamone_core::with_ipc_commands!(host_commands);'
+        empty = 'host_commands!(shared {} desktop_capture {});'
+        self.assertEqual(source.count(catalog), 1)
+        for bypass in (
+            '#[cfg(test)]\n' + catalog + '\n#[cfg(not(test))]\n' + empty,
+            '#[cfg(test)]\n' + catalog,
+            '#[cfg_attr(all(), cfg(test))] ' + catalog,
+            '#[cfg(test)]\n::' + catalog,
+            '#[cfg(test)] mod catalog { ' + catalog + ' }',
+            catalog + '\nmod product { ' + empty + ' }',
+            'macro_rules! ignore { ($($text:tt)*) => {}; }\nseamone_core::with_ipc_commands!(ignore);\n' + empty,
+            'macro_rules! with_ipc_commands { ($name:ident) => { $name!(shared {} desktop_capture {}); }; }\n'
+            'with_ipc_commands!(host_commands);',
+        ):
+            with self.subTest(bypass=bypass):
+                self.assertIn('must register the shared IPC catalog', '\n'.join(host_adapter_errors(source.replace(catalog, bypass))))
+        definition = 'pub(super) fn register_commands<'
+        self.assertEqual(source.count(definition), 1)
+        replaced = source.replace(definition, '#[cfg(not(debug_assertions))] pub(super) use crate::raw::same as register_commands;\n'
+                                  '        #[cfg(debug_assertions)] ' + definition)
+        self.assertIn('must register the shared IPC catalog', '\n'.join(host_adapter_errors(replaced)))
+        renamed = source.replace('host_commands', 'catalog_commands')
+        self.assertNotEqual(renamed, source)
+        self.assertEqual(list(host_adapter_errors(renamed)), [])
+
+    def test_host_adapter_registers_both_catalog_groups_without_another_condition(self):
+        source = self.approved_host_adapter
+        shared, capture = '$($handler,)*', '$(#[cfg(native_capture)] $capture_handler,)*'
+        for original, bypass in (
+            (shared, ''),
+            (capture, ''),
+            (shared, '$(#[cfg(test)] $handler,)*'),
+            (capture, '$(#[cfg(test)] $capture_handler,)*'),
+            (capture, '$(#[cfg(native_capture)] #[cfg(test)] $capture_handler,)*'),
+            (shared, '$(#[cfg(native_capture)] $handler,)*'),
+            (shared, capture),
+        ):
+            with self.subTest(original=original, bypass=bypass):
+                self.assertEqual(source.count(original), 1)
+                self.assertIn('must register every shared and desktop_capture handler',
+                              '\n'.join(host_adapter_errors(source.replace(original, bypass))))
+        empty = source.replace(shared, '').replace(capture, '')
+        self.assertIn('must register every shared and desktop_capture handler', '\n'.join(host_adapter_errors(empty)))
+
+    def test_host_adapter_always_returns_the_registered_builder(self):
+        source = self.approved_host_adapter
+        call = 'builder.invoke_handler('
+        self.assertEqual(source.count(call), 1)
+        for bypass in ('#[cfg(test)]\n            ' + call, 'let _ = ' + call,
+                       'if !cfg!(test) { return builder; }\n            ' + call):
+            with self.subTest(bypass=bypass):
+                self.assertIn('must register the shared IPC catalog', '\n'.join(host_adapter_errors(source.replace(call, bypass))))
+
+    def test_host_adapter_accepts_ordinary_changes_without_an_approval(self):
+        source = self.approved_host_adapter
+        renamed = source.replace('$handler', '$command_handler').replace('$capture_handler', '$recording_handler')
+        self.assertNotEqual(renamed, source)
+        for changed in (
+            source + '\n// why the adapter reads the body itself\npub(super) fn is_json(body: &InvokeBody) -> bool { matches!(body, InvokeBody::Json(_)) }\n',
+            WINDOW_CHECK.sub('commands::trusted(&window)?;', source),
+            WINDOW_CHECK.sub('commands::trusted::<command::$command, R>(&window)?;', source),
+            source.replace('builder.invoke_handler(', 'let builder = builder.manage(7_u8);\n            builder.invoke_handler('),
+            renamed,
+        ):
+            with self.subTest(changed=changed):
+                self.assertEqual(list(host_adapter_errors(changed)), [])
+
+    def test_product_start_without_the_shared_registration_fails_the_boundary_command(self):
+        self.host_entry.write_text(START, encoding='utf-8')
+        accepted = self.check()
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.host_entry.write_text(START.replace('register_commands(builder)', 'builder'), encoding='utf-8')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('src/lib.rs: run() must build the app from register_commands(builder)', result.stderr)
+
+    def test_product_start_rejects_registrations_that_do_not_reach_the_running_app(self):
+        call, context = 'register_commands(builder)', '.build(tauri::generate_context!())'
+        self.assertEqual(list(host_start_errors(START)), [])
+        for replacement in (
+            '// register_commands(builder)\n    builder',
+            'let _ = "register_commands(builder)";\n    builder',
+            'let _ = register_commands(tauri::Builder::default());\n    builder',
+            '#[cfg(test)]\n    let _ = register_commands(tauri::Builder::default());\n    builder',
+            'if cfg!(debug_assertions) { register_commands(builder)' + context + '; }\n    builder',
+            '#[cfg(test)]\n    ' + call,
+            '#[cfg(test)]\n    let _ = ' + call,
+            'let start = || ' + call,
+            'let _ = register_commands(tauri::Builder::default())' + context + ';\n    builder',
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertTrue(list(host_start_errors(START.replace(call, replacement))))
+        renamed = START.replace('pub fn run()', 'pub fn unused()')
+        self.assertTrue(list(host_start_errors(renamed + 'pub fn run() {}')))
+
+    def test_product_start_cannot_leave_run_before_the_app_starts(self):
+        call = '    register_commands(builder)'
+        self.assertEqual(self.product_entry.count(call), 1)
+        self.assertEqual(START.count(call), 1)
+        for exit_first in (
+            'if !cfg!(test) { return; }',
+            '#[cfg(not(test))]\n    return;',
+            'if cfg!(test) { trace(); } else { return }',
+            'match cfg!(test) { true => {} false => return, }',
+            'let _ = cfg!(test) || { return; };',
+            'let Some(_) = option_env!("SEAMONE_START") else { return; };',
+            'if !cfg!(test) { std::process::exit(0); }',
+            'if !cfg!(test) { std::process::abort(); }',
+            'if !cfg!(test) { Err("skipped")?; }',
+            'let skip: fn() = || {}; if !cfg!(test) { return skip(); }',
+        ):
+            for source in (START, self.product_entry):
+                with self.subTest(exit_first=exit_first, product=source is not START):
+                    changed = source.replace(call, '    ' + exit_first + '\n' + call)
+                    self.assertIn('without returning or exiting before it', '\n'.join(host_start_errors(changed)))
+        inside = START.replace(call, '    register_commands({ if !cfg!(test) { return; } builder })')
+        self.assertIn('without returning or exiting before it', '\n'.join(host_start_errors(inside)))
+
+    def test_product_start_accepts_exits_that_only_leave_a_closure_or_nested_function(self):
+        call, setup = '    register_commands(builder)', 'app.manage(open(app)?);'
+        self.assertEqual(START.count(setup), 1)
+        for changed in (
+            START.replace(setup, 'if app.is_hidden() { return Ok(()); }\n        ' + setup),
+            START.replace(call, '    let report = |error| -> Result<(), String> { return Err(error); };\n' + call),
+            START.replace(call, '    let ready = move || return true;\n' + call),
+            START.replace(call, '    watch(7, |event| match event { Event::Quit => { return; } _ => log(event) });\n' + call),
+            START.replace(call, '    spawn(async move { if load().await.is_err() { return; } });\n' + call),
+            START.replace(call, '    fn hidden(level: u8) -> bool { if level > 7 { return true; } false }\n' + call),
+            START.replace(call, '    let settings = read_settings()?;\n' + call),
+        ):
+            with self.subTest(changed=changed):
+                self.assertNotEqual(changed, START)
+                self.assertEqual(list(host_start_errors(changed)), [])
+
+    def test_product_start_must_run_the_app_it_builds(self):
+        run = '\n        .run(app_event)'
+        self.assertIn(run, START)
+        for replacement in ('', '\n        .handle()', ';\n    other.run(app_event)'):
+            with self.subTest(replacement=replacement):
+                self.assertTrue(list(host_start_errors(START.replace(run, replacement))))
+
+    def test_product_start_cannot_replace_the_imported_registration(self):
+        for source in (
+            'fn register_commands<B>(builder: B) -> B { builder }',
+            'use crate::other::identity as register_commands;',
+            'fn run() { let register_commands = |builder| builder; }',
+            'const register_commands: fn(Builder) -> Builder = std::convert::identity;',
+        ):
+            with self.subTest(source=source):
+                self.assertIn('imported from src/ipc.rs', '\n'.join(host_ipc_errors(source)))
+        call = 'register_commands(builder)'
+        for shadow in ('let (register_commands,) = (std::convert::identity,);',
+                       'let Hooks { register_commands } = hooks();',
+                       'use crate::other::register_commands;'):
+            with self.subTest(shadow=shadow):
+                changed = START.replace(call, shadow + '\n    ' + call)
+                self.assertIn('imported from src/ipc.rs', '\n'.join(host_start_errors(changed)))
+
+    def test_product_start_accepts_ordinary_changes_without_an_approval(self):
+        call = 'register_commands(builder)'
+        for changed in (
+            self.product_entry,
+            self.product_entry + '\npub fn version() -> &\'static str { env!("CARGO_PKG_VERSION") }\n',
+            START.replace(call, call + '\n        .manage(7_u8)'),
+            START.replace(call, call + '\n        .manage::<Volume>(Volume(7))'),
+            START.replace(call, '// window state\n    if cfg!(debug_assertions) { trace(); }\n    ' + call),
+            START.replace('.expect("start")', '.map_err(report)?'),
+            START.replace('.run(app_event)', '.run(|app, event| { if quits(&event) { return; } app_event(app, event); })'),
+        ):
+            with self.subTest(changed=changed):
+                self.assertEqual([*host_start_errors(changed), *host_ipc_errors(changed)], [])
 
     def test_host_adapter_cannot_be_missing_or_linked(self):
         self.host_adapter.unlink()
@@ -313,12 +689,78 @@ engine = {package="seamone-asr", path="../asr-layer", optional=true}
         bridge = self.root / 'ui-layer/src/api/tauri.rs'
         bridge.parent.mkdir()
         approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')
-        bypass = approved.replace('invoke(C::NAME, args)', 'invoke("get_library", args)')
+        raw = 'invoke("get_library", args)'
+        bypass = approved.replace('invoke(C::NAME, args)', raw)
         self.assertNotEqual(bypass, approved)
         bridge.write_text(bypass, encoding='utf-8')
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('the private Tauri bridge changed', result.stderr)
+        line = bypass.count('\n', 0, bypass.index(raw)) + 1
+        self.assertIn(f'src/api/tauri.rs: {line}: the Tauri binding accepts only a typed command NAME', result.stderr)
+
+    def test_typed_bridge_accepts_only_names_of_shared_commands(self):
+        approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')
+        call, bound, shared = 'invoke(C::NAME, args)', '<C: TypedCommand>', 'use seamone_core::ipc::TypedCommand;'
+        for text in (call, bound, shared):
+            self.assertEqual(approved.count(text), 1, text)
+        for changed in (
+            approved.replace(call, 'invoke(other::NAME, args)') + 'mod other { pub const NAME: &str = "get_library"; }',
+            approved.replace(call, 'invoke(Raw::NAME, args)') + 'struct Raw; impl Raw { const NAME: &str = "get_library"; }',
+            approved.replace(call, 'invoke(command::GetLibrary::NAME, args)') + 'mod command { pub struct GetLibrary; }',
+            approved.replace(call, 'invoke({ let _ = C::NAME; other::NAME }, args)'),
+            approved.replace(call, 'invoke(pick("get_library", C::NAME), args)'),
+            approved.replace(call, 'invoke(<C as Named>::NAME, args)'),
+            approved.replace(bound, '<C: Named>') + 'trait Named { const NAME: &str; }',
+            approved.replace(shared, 'use crate::other::TypedCommand;'),
+            approved.replace(shared, '') + 'trait TypedCommand { const NAME: &str; }',
+            approved.replace(call, '{ struct C; impl C { const NAME: &str = "get_library"; } invoke(C::NAME, args) }'),
+        ):
+            with self.subTest(changed=changed):
+                self.assertIn('accepts only a typed command NAME', '\n'.join(ui_bridge_errors(changed)))
+        for changed in (
+            approved.replace('pub(crate) async fn call_typed', '/// Calls one shared command\npub(crate) async fn call_typed'),
+            approved.replace(call, 'invoke(<C as TypedCommand>::NAME, args)'),
+            approved.replace(bound, "<C: Send + TypedCommand + 'static>"),
+            approved.replace(bound, '<C>').replace('-> Result<C::Reply, String> {', '-> Result<C::Reply, String> where C: TypedCommand {'),
+            approved.replace(shared, 'use seamone_core::ipc::{TypedCommand, command};').replace(call, 'invoke(command::GetLibrary::NAME, args)'),
+            approved.replace(call, 'invoke(seamone_core::ipc::command::GetLibrary::NAME, args)'),
+            approved.replace(shared, 'use seamone_core::ipc::{self, TypedCommand as Shared};').replace(bound, '<C: Shared>'),
+        ):
+            with self.subTest(changed=changed):
+                self.assertNotEqual(changed, approved)
+                self.assertEqual(list(ui_bridge_errors(changed)), [])
+
+    def test_typed_bridge_checks_the_binding_under_every_extern_form(self):
+        approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')
+        block, call = 'extern "C" {', 'invoke(C::NAME, args)'
+        for text in (block, call):
+            self.assertEqual(approved.count(text), 1, text)
+        for form in ('extern {', 'unsafe extern {', 'unsafe extern "C" {', 'extern r"C" {', 'extern r#"C"# {', 'extern "system" {'):
+            changed = approved.replace(block, form)
+            with self.subTest(form=form):
+                self.assertEqual(list(ui_bridge_errors(changed)), [])
+                for original, bypass, reason in (
+                    (call, 'invoke(other::NAME, args)', 'accepts only a typed command NAME'),
+                    ('    async fn invoke', '    pub(crate) async fn invoke', 'must stay private'),
+                ):
+                    self.assertIn(reason, '\n'.join(ui_bridge_errors(changed.replace(original, bypass))))
+        hidden = 'macro_rules! declare { ($abi:literal) => { ' + approved.replace(block, 'extern $abi {') + ' }; }'
+        self.assertIn('direct Tauri access is forbidden', '\n'.join(ui_bridge_errors(hidden)))
+
+    def test_typed_bridge_keeps_the_binding_private_and_accepts_ordinary_changes(self):
+        approved = (CHECK.parent.parent / 'app/ui/src/api/tauri.rs').read_text(encoding='utf-8')
+        self.assertEqual(list(ui_bridge_errors(approved)), [])
+        self.assertEqual(list(ui_bridge_errors(approved + '\n// null means no reply\nfn is_empty(value: &JsValue) -> bool { value.is_null() }\n')), [])
+        for original, bypass, reason in (
+            ('    async fn invoke', '    pub(crate) async fn invoke', 'must stay private'),
+            ('let value = invoke(', 'let raw = invoke;\n    let value = invoke(', 'accepts only a typed command NAME'),
+            ('#[wasm_bindgen]\nextern', '#[wasm_bindgen(inline_js = "export function raw(n) { return window.__TAURI__.core.invoke(n); }")]\nextern',
+             'direct Tauri access is forbidden'),
+        ):
+            with self.subTest(bypass=bypass):
+                changed = approved.replace(original, bypass)
+                self.assertNotEqual(changed, approved)
+                self.assertIn(reason, '\n'.join(ui_bridge_errors(changed)))
 
     def test_inline_tauri_access_is_rejected_in_rust_and_trunk_html(self):
         source = self.root / 'ui-layer/src/lib.rs'
@@ -472,9 +914,13 @@ engine = {package="seamone-asr", path="../asr-layer", optional=true}
                 self.page.write_text(markup, encoding='utf-8')
                 result = self.check()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('the checked Trunk entry changed', result.stderr)
+                self.assertIn('index.html: ', result.stderr)
+                self.assertTrue(list(trunk_entry_errors(markup)))
 
     def test_trunk_product_html_can_load_css_but_cannot_add_a_script_pipeline(self):
+        self.page.write_text(self.approved_page.replace(
+            '<title>', '<!-- shown before the app starts -->\n    <link data-trunk rel="icon" href="icon.png" />\n    <title>',
+        ), encoding='utf-8')
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.page.write_text(
@@ -483,7 +929,9 @@ engine = {package="seamone-asr", path="../asr-layer", optional=true}
         )
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('the checked Trunk entry changed', result.stderr)
+        self.assertIn('the Trunk entry cannot load JavaScript', result.stderr)
+        inline = self.approved_page + '<link data-trunk rel="inline" href="other.js">'
+        self.assertIn('cannot load JavaScript', '\n'.join(trunk_entry_errors(inline)))
 
     def test_tauri_build_directory_and_overlay_must_use_the_checked_trunk_project(self):
         overlay = self.tauri.with_name('tauri.whisper-macos.conf.json')

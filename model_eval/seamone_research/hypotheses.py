@@ -5,20 +5,14 @@
 중간 줄이 깨졌으면 줄 번호를 적은 오류로 멈춘다(침묵하지 않는다).
 """
 
-import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
 
 from seamone_research.cache import publish_partial
 from seamone_research.cer import NORMALIZATION_VERSION
-from seamone_research.data import EVAL_SETS
+from seamone_research.data import EVAL_SETS, ids_fingerprint
 from seamone_research.models import ModelSpec
-
-
-def ids_fingerprint(ids: Sequence[str]) -> str:
-    """세트의 전체 표본 id 목록(순서 포함)의 해시, 몇 개를 잴지(limit)와 상관없다."""
-    return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
 def measurement_config(

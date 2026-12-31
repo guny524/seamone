@@ -8,16 +8,20 @@
 - 음성은 .tmp/hf 에만 둔다, test split 한 파일만 받아 뽑힌 녹음만 꺼내고 원본은 지운다
 - 원본은 세트마다 전용 cache(.tmp/hf/eval-raw/<세트>)에 받고 그 폴더만 지운다
   공유 hub/ 는 건드리지 않는다
+- 고정한 표본의 id 와 순서는 EVAL_SETS 의 ids_sha256 이 정한다
+  표본을 다시 뽑아 eval_ids.json 이 바뀌면 이 값도 함께 고쳐야 학습 전 대조를 통과한다
 - 준비한 음성 폴더에는 manifest.json(데이터 revision, id 목록의 해시, wav 크기)을 마지막에 쓴다
-  재사용 전에 대조한다
+  재사용 전에 manifest 를 대조하고 정답 글과 재생 시간, wav 를 끝까지 읽을 수 있는지를 본다
 - 같은 세트의 준비는 세트별 잠금 파일(.tmp/hf/eval-raw/<세트>.lock)을 쥐고 하나씩만 한다
 """
 
+import argparse
 import contextlib
 import fcntl
 import hashlib
 import io
 import json
+import math
 import tarfile
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -63,6 +67,7 @@ class EvalSetSpec:
     repo_id: str
     revision: str
     count: int
+    ids_sha256: str
     split_file: str
     audio_file: str | None
 
@@ -74,6 +79,7 @@ EVAL_SETS: dict[str, EvalSetSpec] = {
         repo_id="google/fleurs",
         revision=FLEURS_REVISION,
         count=200,
+        ids_sha256="66768de9a0dfbcd34f16ef1fc6d7f7cc084640696e9778e3cb0c5180427347d3",
         split_file="data/ko_kr/test.tsv",
         audio_file="data/ko_kr/audio/test.tar.gz",
     ),
@@ -83,6 +89,7 @@ EVAL_SETS: dict[str, EvalSetSpec] = {
         repo_id="google/fleurs",
         revision=FLEURS_REVISION,
         count=100,
+        ids_sha256="dff7c6767cca3e1bbfe62c2f2926daad7bab877c45853ec5980278b37978ece8",
         split_file="data/en_us/test.tsv",
         audio_file="data/en_us/audio/test.tar.gz",
     ),
@@ -92,10 +99,16 @@ EVAL_SETS: dict[str, EvalSetSpec] = {
         repo_id="kresnik/zeroth_korean",
         revision=ZEROTH_REVISION,
         count=200,
+        ids_sha256="3cdd9461998d2d44fd1151cdbc7eb643e9c8fc92ec5cb0e14a66508102606311",
         split_file="data/test-00000-of-00001.parquet",
         audio_file=None,
     ),
 }
+
+
+def ids_fingerprint(ids: Sequence[str]) -> str:
+    """세트의 전체 표본 id 목록(순서 포함)의 해시, 몇 개를 잴지(limit)와 상관없다."""
+    return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
 def select_ids(
@@ -296,37 +309,58 @@ def _extract_audio(spec: EvalSetSpec, ids: set[str]) -> dict[str, bytes]:
     return _fleurs_audio(_download(spec, spec.audio_file), ids)
 
 
-def wav_sizes_of(set_name: str, ids: Sequence[str]) -> dict[str, int]:
+def wav_sizes_in(out_dir: Path, ids: Sequence[str]) -> dict[str, int]:
     """wav 파일 이름마다의 크기, 없는 파일이 있으면 FileNotFoundError 다."""
-    out_dir = eval_audio_dir(set_name)
     return {_wav_name(i): (out_dir / _wav_name(i)).stat().st_size for i in ids}
 
 
+def wav_sizes_of(set_name: str, ids: Sequence[str]) -> dict[str, int]:
+    return wav_sizes_in(eval_audio_dir(set_name), ids)
+
+
 def manifest_for(spec: EvalSetSpec, ids: Sequence[str], wav_sizes: Mapping[str, int]) -> dict:
-    digest = hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
     return {
         "repo": spec.repo_id,
         "revision": spec.revision,
         "count": len(ids),
-        "ids_sha256": digest,
+        "ids_sha256": ids_fingerprint(ids),
         "wav_sizes": dict(wav_sizes),
     }
 
 
 def _has_reference(entry: object) -> bool:
+    """정규화한 정답에 채점할 글자가 있고 재생 시간이 0 보다 큰 유한한 수일 때만 참이다."""
+    if not isinstance(entry, dict):
+        return False
+    reference, seconds = entry.get("reference"), entry.get("seconds")
     return (
-        isinstance(entry, dict)
-        and isinstance(entry.get("reference"), str)
-        and isinstance(entry.get("seconds"), int | float)
+        isinstance(reference, str)
+        and bool(normalize(reference))
+        and isinstance(seconds, int | float)
+        and not isinstance(seconds, bool)
+        and 0 < seconds < math.inf
     )
 
 
-def cache_is_valid(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> bool:
-    """manifest 가 같고 정답과 wav(크기도 같다)가 필요한 id 마다 있을 때만 참이다."""
-    out_dir = eval_audio_dir(set_name)
+def _plays_for(path: Path, seconds: float) -> bool:
+    """_save_wav 가 쓰는 형식으로 끝까지 읽히고 표본 수가 재생 시간과 맞을 때만 참이다."""
+    try:
+        with soundfile.SoundFile(path) as wav:
+            layout = (wav.format, wav.subtype, wav.samplerate, wav.channels)
+            samples = wav.read(dtype="float32")
+    except (OSError, soundfile.SoundFileError):
+        return False
+    return (
+        layout == ("WAV", "PCM_16", SAMPLE_RATE, 1)
+        and round(len(samples) / SAMPLE_RATE, 3) == seconds
+    )
+
+
+def audio_dir_is_valid(out_dir: Path, spec: EvalSetSpec, ids: Sequence[str]) -> bool:
+    """manifest 가 같고 id 마다 채점할 정답과 읽을 수 있는 wav(크기도 같다)가 있을 때만 참이다."""
     try:
         manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
-        references = json.loads(_references_path(set_name).read_text(encoding="utf-8"))
+        references = json.loads((out_dir / "references.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     saved_sizes = manifest.get("wav_sizes") if isinstance(manifest, dict) else None
@@ -335,10 +369,50 @@ def cache_is_valid(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> bool
     if manifest != manifest_for(spec, ids, saved_sizes):
         return False
     try:
-        actual = wav_sizes_of(set_name, ids)
+        actual = wav_sizes_in(out_dir, ids)
     except OSError:
         return False
-    return actual == saved_sizes and all(_has_reference(references.get(i)) for i in ids)
+    return actual == saved_sizes and all(
+        _has_reference(references.get(i))
+        and _plays_for(out_dir / _wav_name(i), references[i]["seconds"])
+        for i in ids
+    )
+
+
+def cache_is_valid(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> bool:
+    return audio_dir_is_valid(eval_audio_dir(set_name), spec, ids)
+
+
+def _eval_set_problem(set_name: str, limit: int, saved: Mapping[str, dict]) -> str | None:
+    spec, info = EVAL_SETS[set_name], saved.get(set_name, {})
+    ids = info.get("ids", [])
+    if (info.get("source"), info.get("revision")) != (spec.repo_id, spec.revision):
+        return f"{EVAL_IDS_PATH} 의 출처나 revision 이 {spec.repo_id} {spec.revision} 과 다르다"
+    if len(ids) != spec.count or len(set(ids)) != len(ids):
+        return f"{EVAL_IDS_PATH} 의 id 가 서로 다른 {spec.count}개가 아니다"
+    if ids_fingerprint(ids) != spec.ids_sha256:
+        return f"{EVAL_IDS_PATH} 의 id 나 순서가 고정한 표본과 다르다, git 에 둔 목록으로 되돌린다"
+    if not 1 <= limit <= len(ids):
+        return f"평가할 발화 수 {limit} 이 1 이상 {len(ids)} 이하가 아니다"
+    if not cache_is_valid(set_name, spec, ids):
+        return (
+            f"{eval_audio_dir(set_name)} 의 음성이나 정답이 없거나 깨졌거나 고정한 표본과 다르다, "
+            "make -C model_eval eval-audio 로 준비한다"
+        )
+    return None
+
+
+def verify_eval_sets(limits: Mapping[str, int]) -> None:
+    """학습 전에 고정한 표본 목록과 준비된 음성을 대조한다, 내려받거나 고치지 않는다."""
+    if not limits:
+        message = "평가할 세트가 없다"
+        raise ValueError(message)
+    saved = load_eval_ids()["sets"]
+    found = {name: _eval_set_problem(name, limit, saved) for name, limit in limits.items()}
+    problems = [f"{name}: {problem}" for name, problem in found.items() if problem]
+    if problems:
+        message = "평가 자료를 쓸 수 없다\n" + "\n".join(problems)
+        raise ValueError(message)
 
 
 def prepare_audio(set_name: str) -> None:
@@ -397,7 +471,12 @@ def read_audio(utterance: Utterance) -> np.ndarray:
 
 
 def main() -> None:
-    eval_ids = write_eval_ids()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--audio-only", action="store_true", help="eval_ids.json 은 그대로 두고 음성만 준비한다"
+    )
+    args = parser.parse_args()
+    eval_ids = load_eval_ids() if args.audio_only else write_eval_ids()
     for name, info in eval_ids["sets"].items():
         print(f"{name}: id {info['count']}개, 후보 {info['candidates']}개", end=", ")
         print(f"총 {info['total_seconds']}초", flush=True)

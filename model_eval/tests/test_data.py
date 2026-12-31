@@ -1,6 +1,13 @@
 import pytest
 
-from seamone_research.data import Candidate, parse_set_limits, select_ids
+from seamone_research.data import (
+    EVAL_SETS,
+    Candidate,
+    ids_fingerprint,
+    load_eval_ids,
+    parse_set_limits,
+    select_ids,
+)
 
 
 def candidates(count: int, seconds: float = 10.0) -> list[Candidate]:
@@ -61,6 +68,13 @@ def test_references_that_are_empty_after_normalization_are_never_selected():
 def test_too_few_candidates_is_an_error():
     with pytest.raises(ValueError, match="뽑을 수 없다"):
         select_ids(candidates(3), 5, seed=1)
+
+
+@pytest.mark.parametrize("name", EVAL_SETS)
+def test_the_recorded_sample_list_is_the_pinned_one_and_a_swap_is_noticed(name):
+    ids = load_eval_ids()["sets"][name]["ids"]
+    assert ids_fingerprint(ids) == EVAL_SETS[name].ids_sha256
+    assert ids_fingerprint([ids[1], ids[0], *ids[2:]]) != EVAL_SETS[name].ids_sha256
 
 
 def test_a_single_number_applies_to_every_set():

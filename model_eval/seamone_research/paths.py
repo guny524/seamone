@@ -2,7 +2,7 @@
 
 - 가중치와 시험 음성: HF_HOME(메인 레포의 .tmp/hf), model_eval/Makefile 이 정해 준다
 - 가설 글과 측정 시간: 이 레포의 .tmp/research, 작업 컴퓨터를 옮길 때 버려도 되는 것이다
-- eval_ids.json: model_eval/data, git 에 둔다
+- eval_ids.json 과 fl_client_ids.json: model_eval/data, git 에 둔다
 """
 
 import os
@@ -32,3 +32,11 @@ def hypothesis_dir(model: str) -> Path:
 
 def hypothesis_path(model: str, set_name: str) -> Path:
     return hypothesis_dir(model) / f"{set_name}.jsonl"
+
+
+def fl_rounds_path(name: str) -> Path:
+    return RUN_DIR / "fl_sim" / f"{name}.jsonl"
+
+
+def teacher_labels_path(model: str) -> Path:
+    return RUN_DIR / "pseudo" / f"a2-{model}.json"

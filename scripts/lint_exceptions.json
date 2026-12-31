@@ -35,6 +35,12 @@
       },
       "workspace.lints": {}
     },
+    "client/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
+    },
     "crates/seamone-asr/Cargo.toml": {
       "lints": {
         "workspace": true
@@ -42,6 +48,12 @@
       "workspace.lints": {}
     },
     "crates/seamone-core/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
+    },
+    "crates/seamone-fl-contract/Cargo.toml": {
       "lints": {
         "workspace": true
       },
@@ -79,6 +91,12 @@
       },
       "ruff.line-length": 100,
       "ruff.target-version": "py312"
+    },
+    "server/Cargo.toml": {
+      "lints": {
+        "workspace": true
+      },
+      "workspace.lints": {}
     }
   },
   "clippy_commands": [

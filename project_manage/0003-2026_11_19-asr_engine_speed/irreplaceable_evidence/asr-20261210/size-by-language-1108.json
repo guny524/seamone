@@ -1,0 +1,221 @@
+{
+  "publisher_tables": {
+    "qwen": {
+      "source": "https://arxiv.org/html/2601.21337v1#A1.T2",
+      "sha256": "1c5c2f41d79d0b164f5a37279974965442b08b0744ddf149b4528a1a698e8b1d",
+      "datasets": {
+        "MLS": {
+          "de": {
+            "qwen1.7": 6.05,
+            "qwen0.6": 9.52,
+            "small_minus_large_pp": 3.47
+          },
+          "en": {
+            "qwen1.7": 4.58,
+            "qwen0.6": 6.04,
+            "small_minus_large_pp": 1.46
+          },
+          "es": {
+            "qwen1.7": 4.63,
+            "qwen0.6": 7.19,
+            "small_minus_large_pp": 2.56
+          }
+        },
+        "CommonVoice": {
+          "de": {
+            "qwen1.7": 5.85,
+            "qwen0.6": 9.44,
+            "small_minus_large_pp": 3.59
+          },
+          "en": {
+            "qwen1.7": 7.39,
+            "qwen0.6": 9.92,
+            "small_minus_large_pp": 2.53
+          },
+          "es": {
+            "qwen1.7": 4.65,
+            "qwen0.6": 7.16,
+            "small_minus_large_pp": 2.51
+          },
+          "ja": {
+            "qwen1.7": 11.64,
+            "qwen0.6": 14.96,
+            "small_minus_large_pp": 3.32
+          },
+          "ko": {
+            "qwen1.7": 5.88,
+            "qwen0.6": 8.48,
+            "small_minus_large_pp": 2.6
+          },
+          "ru": {
+            "qwen1.7": 8.28,
+            "qwen0.6": 14.07,
+            "small_minus_large_pp": 5.79
+          },
+          "zh": {
+            "qwen1.7": 5.35,
+            "qwen0.6": 6.89,
+            "small_minus_large_pp": 1.54
+          }
+        },
+        "MLC-SLM": {
+          "de": {
+            "qwen1.7": 17.19,
+            "qwen0.6": 19.78,
+            "small_minus_large_pp": 2.59
+          },
+          "en": {
+            "qwen1.7": 6.41,
+            "qwen0.6": 7.44,
+            "small_minus_large_pp": 1.03
+          },
+          "es": {
+            "qwen1.7": 11.07,
+            "qwen0.6": 13.89,
+            "small_minus_large_pp": 2.82
+          },
+          "ja": {
+            "qwen1.7": 11.8,
+            "qwen0.6": 14.74,
+            "small_minus_large_pp": 2.94
+          },
+          "ko": {
+            "qwen1.7": 8.61,
+            "qwen0.6": 10.31,
+            "small_minus_large_pp": 1.7
+          },
+          "ru": {
+            "qwen1.7": 15.17,
+            "qwen0.6": 19.24,
+            "small_minus_large_pp": 4.07
+          },
+          "vi": {
+            "qwen1.7": 14.92,
+            "qwen0.6": 17.67,
+            "small_minus_large_pp": 2.75
+          }
+        },
+        "Fleurs": {
+          "de": {
+            "qwen1.7": 3.92,
+            "qwen0.6": 6.48,
+            "small_minus_large_pp": 2.56
+          },
+          "en": {
+            "qwen1.7": 3.35,
+            "qwen0.6": 4.39,
+            "small_minus_large_pp": 1.04
+          },
+          "es": {
+            "qwen1.7": 3.36,
+            "qwen0.6": 4.94,
+            "small_minus_large_pp": 1.58
+          },
+          "hi": {
+            "qwen1.7": 17.15,
+            "qwen0.6": 19.12,
+            "small_minus_large_pp": 1.97
+          },
+          "id": {
+            "qwen1.7": 5.16,
+            "qwen0.6": 7.92,
+            "small_minus_large_pp": 2.76
+          },
+          "ja": {
+            "qwen1.7": 5.2,
+            "qwen0.6": 8.33,
+            "small_minus_large_pp": 3.13
+          },
+          "ko": {
+            "qwen1.7": 2.57,
+            "qwen0.6": 3.72,
+            "small_minus_large_pp": 1.15
+          },
+          "ru": {
+            "qwen1.7": 5.99,
+            "qwen0.6": 9.91,
+            "small_minus_large_pp": 3.92
+          },
+          "vi": {
+            "qwen1.7": 5.55,
+            "qwen0.6": 8.52,
+            "small_minus_large_pp": 2.97
+          },
+          "zh": {
+            "qwen1.7": 2.41,
+            "qwen0.6": 2.88,
+            "small_minus_large_pp": 0.47
+          }
+        }
+      }
+    },
+    "cohere": {
+      "source": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0/raw/48365bd792a8542f8a833ee468c261106a9dc80d/README.md",
+      "sha256": "478743c318f4ddf0107c60c3513018ed0ad3c85cd50f7a25a618c8a331273fa1",
+      "fleurs": {
+        "ko": {
+          "cohere2": 2.28,
+          "qwen1.7": 2.67,
+          "whisper3": 2.69,
+          "nano": 2.67,
+          "qwen0.6": 3.28
+        },
+        "en": {
+          "cohere2": 2.98,
+          "qwen1.7": 3.06,
+          "whisper3": 3.95,
+          "nano": 3.95,
+          "qwen0.6": 4.11
+        },
+        "zh": {
+          "cohere2": 6.84,
+          "qwen1.7": 7.39,
+          "whisper3": 7.61,
+          "nano": 8.83,
+          "qwen0.6": 7.73
+        },
+        "ja": {
+          "cohere2": 2.28,
+          "qwen1.7": 5.28,
+          "whisper3": 4.61,
+          "nano": 4.17,
+          "qwen0.6": 8.5
+        },
+        "es": {
+          "cohere2": 2.06,
+          "qwen1.7": 2.73,
+          "whisper3": 2.53,
+          "nano": 2.68,
+          "qwen0.6": 4.35
+        },
+        "vi": {
+          "cohere2": 3.05,
+          "qwen1.7": 5.57,
+          "whisper3": 8.17,
+          "nano": 5.54,
+          "qwen0.6": 8.68
+        },
+        "de": {
+          "cohere2": 2.45,
+          "qwen1.7": 3.93,
+          "whisper3": 3.77,
+          "nano": 3.68,
+          "qwen0.6": 6.43
+        }
+      }
+    }
+  },
+  "target_languages": [
+    "ko",
+    "en",
+    "zh",
+    "ja",
+    "es",
+    "ru",
+    "vi",
+    "hi",
+    "id",
+    "de"
+  ],
+  "measured_on_seamone_device": false
+}

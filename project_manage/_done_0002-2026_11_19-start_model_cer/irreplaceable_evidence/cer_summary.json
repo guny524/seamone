@@ -1,0 +1,32 @@
+[
+ {
+  "model": "whisper-small",
+  "set": "zeroth_ko",
+  "n": 200,
+  "cer": 0.10989136649514009,
+  "substitutions": 742,
+  "deletions": 153,
+  "insertions": 66,
+  "reference_chars": 8745,
+  "runaway": 0,
+  "cer_stderr": 0.009500017716411124,
+  "common_n": 40,
+  "common_cer": 0.08356239692138538,
+  "common_cer_stderr": 0.013245369902240178
+ },
+ {
+  "model": "fl-a2-lr3e-3",
+  "set": "zeroth_ko",
+  "n": 40,
+  "cer": 0.07696536558548653,
+  "substitutions": 120,
+  "deletions": 11,
+  "insertions": 9,
+  "reference_chars": 1819,
+  "runaway": 0,
+  "cer_stderr": 0.013980534183923813,
+  "common_n": 40,
+  "common_cer": 0.07696536558548653,
+  "common_cer_stderr": 0.013980534183923813
+ }
+]

@@ -1,0 +1,13 @@
+{
+ "model": "qwen3-asr-0.6b",
+ "repo": "Qwen/Qwen3-ASR-0.6B",
+ "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+ "set": "fleurs_ko",
+ "data_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+ "ids_count": 200,
+ "ids_sha256": "66768de9a0dfbcd34f16ef1fc6d7f7cc084640696e9778e3cb0c5180427347d3",
+ "normalization": "v1: NFC, 소문자, 범주 P* Z* Cc Cf 제거, 숫자와 S* 는 둠",
+ "device": "mps",
+ "dtype": "float16",
+ "decoding": "greedy, 언어 지정, 글 맥락 없음"
+}
