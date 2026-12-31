@@ -211,12 +211,8 @@ def build_eval_ids() -> dict:
         ids = select_ids(candidates, spec.count)
         by_id = {c.id: c for c in candidates}
         sets[spec.name] = {
-            "language": spec.language,
-            "source": spec.repo_id,
-            "revision": spec.revision,
-            "split": "test",
+            **_eval_set_identity(spec),
             "candidates": len({c.sentence_key for c in candidates if c.seconds <= MAX_SECONDS}),
-            "count": len(ids),
             "total_seconds": round(sum(by_id[i].seconds for i in ids), 1),
             "ids": ids,
         }
@@ -253,8 +249,63 @@ def parse_set_limits(text: str | None, set_names: Sequence[str]) -> dict[str, in
     return limits
 
 
-def load_eval_ids() -> dict:
-    return json.loads(EVAL_IDS_PATH.read_text(encoding="utf-8"))
+def _unique_members(pairs: list[tuple[str, object]]) -> dict:
+    members = {}
+    for name, value in pairs:
+        if name in members:
+            raise ValueError(f"JSON 중복 필드: {name}")
+        members[name] = value
+    return members
+
+
+def _eval_set_identity(spec: EvalSetSpec) -> dict:
+    return {
+        "language": spec.language,
+        "source": spec.repo_id,
+        "revision": spec.revision,
+        "split": "test",
+        "count": spec.count,
+    }
+
+
+def _admit_eval_set(path: Path, spec: EvalSetSpec, entry: object) -> None:
+    prefix = f"{spec.name}: {path}"
+    if not isinstance(entry, dict):
+        raise ValueError(f"{prefix} 의 세트가 객체가 아니다")
+    identity = _eval_set_identity(spec)
+    different = [key for key, value in identity.items() if entry.get(key) != value]
+    if type(entry.get("count")) is not int and "count" not in different:
+        different.append("count")
+    if different:
+        raise ValueError(f"{prefix} 의 평가 세트 설정이 다르다: {different}")
+    ids = entry.get("ids")
+    if (
+        not isinstance(ids, list)
+        or len(ids) != spec.count
+        or any(
+            not isinstance(item, str) or not item.strip() or "\n" in item or "\r" in item
+            for item in ids
+        )
+        or len(set(ids)) != len(ids)
+    ):
+        raise ValueError(f"{prefix} 의 id 가 서로 다른 {spec.count}개가 아니다")
+    if ids_fingerprint(ids) != spec.ids_sha256:
+        raise ValueError(f"{prefix} 의 id 나 순서가 고정한 표본과 다르다")
+
+
+def load_eval_ids(path: Path | None = None) -> dict:
+    """Admit the complete pinned evaluation list before any consumer uses its IDs."""
+    path = EVAL_IDS_PATH if path is None else path
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_members)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+    sets = document.get("sets") if isinstance(document, dict) else None
+    if not isinstance(sets, dict) or set(sets) != set(EVAL_SETS):
+        raise ValueError(f"{path} 의 평가 세트 목록이 고정한 목록과 다르다")
+    for name, spec in EVAL_SETS.items():
+        _admit_eval_set(path, spec, sets[name])
+    return document
 
 
 def _wav_name(utterance_id: str) -> str:
@@ -384,14 +435,8 @@ def cache_is_valid(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> bool
 
 
 def _eval_set_problem(set_name: str, limit: int, saved: Mapping[str, dict]) -> str | None:
-    spec, info = EVAL_SETS[set_name], saved.get(set_name, {})
-    ids = info.get("ids", [])
-    if (info.get("source"), info.get("revision")) != (spec.repo_id, spec.revision):
-        return f"{EVAL_IDS_PATH} 의 출처나 revision 이 {spec.repo_id} {spec.revision} 과 다르다"
-    if len(ids) != spec.count or len(set(ids)) != len(ids):
-        return f"{EVAL_IDS_PATH} 의 id 가 서로 다른 {spec.count}개가 아니다"
-    if ids_fingerprint(ids) != spec.ids_sha256:
-        return f"{EVAL_IDS_PATH} 의 id 나 순서가 고정한 표본과 다르다, git 에 둔 목록으로 되돌린다"
+    spec = EVAL_SETS[set_name]
+    ids = saved[set_name]["ids"]
     if not 1 <= limit <= len(ids):
         return f"평가할 발화 수 {limit} 이 1 이상 {len(ids)} 이하가 아니다"
     if not cache_is_valid(set_name, spec, ids):

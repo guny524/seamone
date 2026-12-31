@@ -16,7 +16,7 @@ from huggingface_hub import snapshot_download
 from peft import LoraConfig, get_peft_model
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
-from seamone_research.data import FLEURS_REVISION, SAMPLE_RATE
+from seamone_research.data import FLEURS_REVISION, SAMPLE_RATE, load_eval_ids
 from seamone_research.lora_probe import LORA_ALPHA, LORA_RANK, WHISPER_DECODER_TARGETS
 from seamone_research.models import MODEL_SPECS
 from seamone_research.paths import EVAL_IDS_PATH
@@ -118,7 +118,7 @@ def optimizer_step(model, batch: dict) -> dict:
 
 
 def run(manifest: Path, output: Path, device: str) -> dict:
-    evaluation = json.loads(EVAL_IDS_PATH.read_text(encoding="utf-8"))
+    evaluation = load_eval_ids(EVAL_IDS_PATH)
     fixture, audio_path = load_fixture(manifest, evaluation)
     wave, sample_rate = soundfile.read(audio_path, dtype="float32")
     if sample_rate != SAMPLE_RATE or wave.ndim != 1 or not 0 < len(wave) <= MAX_SAMPLES:

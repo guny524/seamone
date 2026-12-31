@@ -58,6 +58,9 @@ def write_eval_ids(**changes: dict) -> None:
         name: {
             "source": EVAL_SETS[name].repo_id,
             "revision": EVAL_SETS[name].revision,
+            "language": EVAL_SETS[name].language,
+            "split": "test",
+            "count": len(ids),
             "ids": ids,
         }
         | changes.get(name, {})
