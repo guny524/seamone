@@ -274,10 +274,10 @@ impl Store {
             }
             return Ok(info);
         }
-        let (engine, state) = if manifest.transcript.is_empty() {
-            (NOT_TRANSCRIBED, "pending")
+        let (engine, state, language) = if manifest.transcript.is_empty() {
+            (NOT_TRANSCRIBED, "pending", None)
         } else {
-            ("전달받은 전사", "complete")
+            ("전달받은 전사", "complete", manifest.language)
         };
         let info = RecordingInfo {
             id,
@@ -286,7 +286,7 @@ impl Store {
             revision: 1,
             engine: engine.into(),
             model: String::new(),
-            language: None,
+            language,
         };
         let segments = manifest
             .transcript

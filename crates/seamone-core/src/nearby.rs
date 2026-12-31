@@ -250,6 +250,7 @@ mod tests {
                 sha256: [35; 32],
                 samples: 16_000,
             },
+            language: None,
             transcript: Vec::new(),
         }
     }

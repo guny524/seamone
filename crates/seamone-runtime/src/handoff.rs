@@ -172,7 +172,7 @@ mod tests {
         TimedText, TranscriptSegment,
         handoff::TranscriptLine,
         review::{RecordingInfo, SampleRange},
-        speech::Language,
+        speech::{Language, LanguageChoice},
     };
     use std::{
         cell::Cell,
@@ -206,6 +206,7 @@ mod tests {
                     sha256: Sha256::digest(&bytes).into(),
                     samples: samples as u64,
                 },
+                language: Some(Language::parse("ko").unwrap()),
                 transcript: vec![TranscriptLine {
                     range,
                     text: "네".into(),
@@ -339,6 +340,37 @@ mod tests {
             assert_eq!(input, wav.as_slice());
         }
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_received_recording_takes_its_language_only_from_the_transcript_it_arrived_with() {
+        let folder = workspace();
+        let desktop = LibraryService::open(&folder.path().join("desktop")).unwrap();
+        let chosen = Language::parse("ja").unwrap();
+        desktop
+            .set_language(&LanguageChoice::Fixed(chosen))
+            .unwrap();
+        let (korean, wav) = source(32);
+        let mut unknown = korean.clone();
+        unknown.language = None;
+        let mut untranscribed = korean.clone();
+        untranscribed.transcript.clear();
+        for (manifest, expected) in [
+            (&korean, korean.language.as_ref()),
+            (&unknown, None),
+            (&untranscribed, None),
+        ] {
+            let library = desktop.store().unwrap().audio.clone();
+            let bytes = bundle_bytes(manifest, &wav);
+            let bundle = decode(&library, bytes.as_slice(), None, || true).unwrap();
+            let saved = desktop
+                .store()
+                .unwrap()
+                .save_handoff(bundle, || true)
+                .unwrap();
+            assert_eq!(saved.language.as_ref(), expected);
+        }
+        assert_eq!(desktop.library().unwrap().recordings.len(), 3);
     }
 
     fn phone_recording(folder: &Path) -> (LibraryService, RecordingInfo, Vec<TimedText>) {

@@ -4,6 +4,7 @@ use crate::{
     TimedText,
     capture::MAX_WAV_SAMPLES,
     review::{MAX_RECORDING_TEXT_BYTES, MAX_TEXT_BYTES, RecordingInfo, SampleRange, Segment},
+    speech::Language,
     valid_alignment,
 };
 use alloc::{string::String, vec::Vec};
@@ -164,6 +165,9 @@ pub struct TranscriptLine {
 pub struct TransferManifest {
     pub title: String,
     pub audio: AudioIdentity,
+    /// The language the sender transcribed in. Without it the receiver can keep the text but not confirm it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
     pub transcript: Vec<TranscriptLine>,
 }
 
@@ -256,6 +260,7 @@ impl TransferManifest {
         let manifest = Self {
             title: recording.name.clone(),
             audio,
+            language: recording.language.clone(),
             transcript,
         };
         manifest
@@ -370,6 +375,7 @@ mod tests {
                 sha256: [35; 32],
                 samples: 16_000,
             },
+            language: Some(Language::parse("ko").unwrap()),
             transcript: vec![TranscriptLine {
                 range: SampleRange {
                     start: 16,
@@ -396,7 +402,7 @@ mod tests {
             revision: 7,
             engine: "engine".into(),
             model: "model".into(),
-            language: None,
+            language: expected.language.clone(),
         };
         let segment = Segment {
             id: "local-segment".into(),
@@ -445,6 +451,23 @@ mod tests {
         assert_eq!(
             serde_json::to_value(manifest).unwrap(),
             serde_json::to_value(expected).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_manifest_carries_a_known_language_code_or_none() {
+        let mut manifest = manifest();
+        let mut wire = serde_json::to_value(&manifest).unwrap();
+        assert_eq!(wire["language"], "ko");
+        wire["language"] = "korean".into();
+        assert!(serde_json::from_value::<TransferManifest>(wire).is_err());
+
+        manifest.language = None;
+        let wire = serde_json::to_value(&manifest).unwrap();
+        assert!(wire.get("language").is_none());
+        assert_eq!(
+            serde_json::from_value::<TransferManifest>(wire).unwrap(),
+            manifest
         );
     }
 

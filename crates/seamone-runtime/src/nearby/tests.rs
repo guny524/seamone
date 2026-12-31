@@ -283,24 +283,48 @@ fn elsewhere() -> Vec<Network> {
     vec![Network::new(Ipv4Addr::new(192, 0, 2, 1), 24)]
 }
 
-#[test]
-fn a_recording_checked_on_the_sending_side_arrives_unchecked_on_the_desktop() {
-    let mut room = Room::new();
-    let line = &room.phone.segments(&room.recording.id, 0).unwrap().segments[0];
-    let listened = room.phone.playback(&line.id, line.revision).unwrap();
-    room.phone
+fn listen_and_accept(library: &LibraryService, recording_id: &str) -> Segment {
+    let line = library
+        .segments(recording_id, 0)
+        .unwrap()
+        .segments
+        .remove(0);
+    let listened = library.playback(&line.id, line.revision).unwrap();
+    library
         .control_playback(&listened.session, playback::Action::Play)
         .unwrap();
-    room.phone.listening.finish(&listened.session).unwrap();
+    library.listening.finish(&listened.session).unwrap();
     let judged = Request {
         event_id: "judged".into(),
-        segment_id: line.id.clone(),
+        segment_id: line.id,
         expected_revision: line.revision,
         action: Action::Judge {
             verdict: Verdict::Yes,
         },
     };
-    let checked = room.phone.review(&judged, Some(&listened.session)).unwrap();
+    library.review(&judged, Some(&listened.session)).unwrap()
+}
+
+#[test]
+fn a_received_transcript_can_be_confirmed_on_the_desktop() {
+    let mut room = Room::new();
+    let spoken = room.phone.library().unwrap().recordings[0].language.clone();
+    assert!(spoken.is_some());
+    room.meet();
+    let received = room.accept();
+    assert_eq!(room.desktop.library().unwrap().pending_training, 0);
+
+    let confirmed = listen_and_accept(&room.desktop, &received.id);
+
+    assert!(confirmed.verified.is_some());
+    assert_eq!(received.language, spoken);
+    assert_eq!(room.desktop.library().unwrap().pending_training, 1);
+}
+
+#[test]
+fn a_recording_checked_on_the_sending_side_arrives_unchecked_on_the_desktop() {
+    let mut room = Room::new();
+    let checked = listen_and_accept(&room.phone, &room.recording.id);
     assert!(checked.verified.is_some());
     assert_eq!(room.phone.library().unwrap().pending_training, 1);
 
