@@ -29,6 +29,9 @@ pub enum Refusal {
     /// A later evaluation of this candidate started, so this one approves nothing.
     /// Only the evaluation that started last can.
     Withdrawn,
+    /// Another evaluation of this candidate is still measuring and may find a
+    /// regression. The approval stays valid and can be applied when that one ends.
+    Evaluating,
     /// Installing failed and the previous version was installed again.
     NotInstalled,
     /// An installation stopped halfway. `recover` must finish before the next one.
@@ -220,6 +223,8 @@ impl Releases {
     /// outlive one that fails or stops. Evaluations may overlap, but only the one that
     /// started last can approve. One that could not finish may be repeated. A
     /// regression is final, even when it is found by an evaluation that started earlier.
+    /// The candidate is held until the result is recorded, so that `apply` cannot
+    /// install it in between.
     /// # Errors
     /// Refuses candidates that made any group worse, could not be measured, or no
     /// longer build on the installed version, evaluations that a later one replaced,
@@ -230,9 +235,13 @@ impl Releases {
         evaluator: &mut impl Evaluator,
     ) -> Result<Approved, Refusal> {
         let round = candidate.key.round;
-        let (installed, evaluation) = {
+        let (installed, evaluation, measuring) = {
             let _guard = self.directory.lock()?;
-            (self.check_open(&candidate)?, self.start_evaluation(round)?)
+            (
+                self.check_open(&candidate)?,
+                self.start_evaluation(round)?,
+                self.directory.hold(&candidate_name(round))?,
+            )
         };
         let judgement = Judgement::compare(
             installed.key,
@@ -241,6 +250,7 @@ impl Releases {
             evaluator,
         );
         let _guard = self.directory.lock()?;
+        drop(measuring);
         self.check_open(&candidate)?;
         let kind = match judgement.outcome() {
             Outcome::Passed => PASSED,
@@ -272,6 +282,7 @@ impl Releases {
     /// # Errors
     /// Refuses candidates that no longer build on the installed version or whose
     /// last evaluation did not pass, unfinished installations, and storage failures.
+    /// `Evaluating` means that an evaluation of this candidate has not ended yet.
     /// `Interrupted` means that the previous version could not be put back either.
     pub fn apply(
         &self,
@@ -284,6 +295,9 @@ impl Releases {
         }
         let Candidate { key, coefficients } = &approved.candidate;
         let previous = self.check_approved(approved)?;
+        if self.directory.is_held(&candidate_name(key.round))? {
+            return Err(Refusal::Evaluating);
+        }
         self.directory
             .publish("installing", &key.round.to_le_bytes(), || {
                 Ok::<_, Refusal>(())

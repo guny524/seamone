@@ -1,7 +1,7 @@
 //! Locked, atomic replacement of the coordinator's files.
 
 use std::{
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
@@ -43,6 +43,24 @@ impl Directory {
             .open(self.path("lock"))?;
         file.lock()?;
         Ok(file)
+    }
+
+    /// Hold an existing file together with other holders until the returned handle is
+    /// dropped. The system also lets go of it when the process stops. The file must
+    /// never be replaced, because a new file with the same name is not held.
+    pub(crate) fn hold(&self, name: &str) -> io::Result<File> {
+        let file = File::open(self.path(name))?;
+        file.lock_shared()?;
+        Ok(file)
+    }
+
+    /// Whether anyone, also in another process, holds this file.
+    pub(crate) fn is_held(&self, name: &str) -> io::Result<bool> {
+        match File::open(self.path(name))?.try_lock() {
+            Ok(()) => Ok(false),
+            Err(TryLockError::WouldBlock) => Ok(true),
+            Err(TryLockError::Error(error)) => Err(error),
+        }
     }
 
     /// Replace a file only after its bytes are durable and `ready` still agrees.

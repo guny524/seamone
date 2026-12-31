@@ -389,6 +389,108 @@ fn a_regression_blocks_the_candidate_even_when_a_later_evaluation_passed() {
     assert_eq!(device.version, None);
 }
 
+/// Runs an earlier evaluation of round 8 while a later one passes and tries to
+/// install. Returns the earlier result, the later approval and what is installed.
+fn install_during_an_earlier_evaluation(
+    fixture: &Fixture,
+    regresses: bool,
+) -> (Result<Approved, Refusal>, Approved, Device) {
+    let releases = fixture.open();
+    let total = sum(offer(0, 8), &[3, 3]);
+    let mut device = Device::default();
+    let mut newest = None;
+    let mut overtaken = Overtaken {
+        later: Some(|| {
+            let other = fixture.open();
+            let approved = approve(&other, 0, 8, &[3, 3]);
+            assert_eq!(
+                other.apply(&approved, &mut device).err(),
+                Some(Refusal::Evaluating)
+            );
+            assert_eq!(other.installed().unwrap().key.adapter_version, 0);
+            newest = Some(approved);
+        }),
+        result: answers(),
+        regresses,
+    };
+    let earlier = releases.judge(releases.propose(&total).unwrap(), &mut overtaken);
+    assert_eq!(device.version, None);
+    (earlier, newest.unwrap(), device)
+}
+
+#[test]
+fn a_regression_is_recorded_before_a_later_approval_can_be_installed() {
+    let fixture = Fixture::new();
+    let (earlier, newest, mut device) = install_during_an_earlier_evaluation(&fixture, true);
+    let Err(Refusal::Rejected(judgement)) = earlier else {
+        panic!("the regression was not reported: {earlier:?}")
+    };
+    assert!(matches!(judgement.outcome(), Outcome::Regressed { .. }));
+    assert_eq!(
+        fixture.record("8-regressed.judgement"),
+        judgement.to_string()
+    );
+    let releases = fixture.open();
+    assert_eq!(
+        releases.apply(&newest, &mut device).err(),
+        Some(Refusal::Regressed)
+    );
+    assert_eq!(device.version, None);
+    assert_eq!(releases.installed().unwrap().key.adapter_version, 0);
+}
+
+#[test]
+fn a_later_approval_is_installed_once_the_earlier_evaluation_ends_without_a_regression() {
+    let fixture = Fixture::new();
+    let (earlier, newest, mut device) = install_during_an_earlier_evaluation(&fixture, false);
+    assert_eq!(earlier.err(), Some(Refusal::Withdrawn));
+    fixture.open().apply(&newest, &mut device).unwrap();
+    assert_eq!(device.version, Some(8));
+}
+
+#[test]
+fn an_evaluation_that_stopped_does_not_hold_back_the_next_approval() {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let candidate = releases.propose(&sum(offer(0, 8), &[3, 3])).unwrap();
+    thread::scope(|scope| {
+        let run = scope.spawn(|| {
+            let mut stopped = Overtaken {
+                later: Some(|| panic!("the process stopped while measuring")),
+                result: answers(),
+                regresses: false,
+            };
+            releases.judge(candidate, &mut stopped)
+        });
+        assert!(run.join().is_err());
+    });
+    let approved = approve(&fixture.open(), 0, 8, &[3, 3]);
+    let mut device = Device::default();
+    releases.apply(&approved, &mut device).unwrap();
+    assert_eq!(device.version, Some(8));
+}
+
+#[test]
+fn an_evaluation_of_another_round_does_not_hold_back_an_approval() {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let approved = approve(&releases, 0, 8, &[3, 3]);
+    let mut device = Device::default();
+    let mut overtaken = Overtaken {
+        later: Some(|| {
+            fixture.open().apply(&approved, &mut device).unwrap();
+        }),
+        result: answers(),
+        regresses: true,
+    };
+    let other = releases.propose(&sum(offer(0, 9), &[6, 6])).unwrap();
+    assert_eq!(
+        releases.judge(other, &mut overtaken).err(),
+        Some(Refusal::Scope)
+    );
+    assert_eq!(device.version, Some(8));
+}
+
 #[test]
 fn an_old_approval_does_not_return_when_a_later_evaluation_passes() {
     let fixture = Fixture::new();
