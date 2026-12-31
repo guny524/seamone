@@ -189,7 +189,7 @@
 - 상태: 확정
 - 데스크톱 앱은 `desktop/`, 휴대폰 앱은 `phone/`에 둔다. 두 앱은 `client/`의 기기 측 연합학습 코드를 쓰고, `server/`는 연합학습 서버를 맡는다
 - 폴더와 import 규칙을 레포의 `AGENTS.md`와 `CLAUDE.md`에 연결하고 lint·CI로 강제한다. 사용자 전역 설정을 바꾸지 않는다
-- 사용자 원문: [앱과 연합학습 폴더 분리](0039-2026_12_02-fl_component_layout/issue_board.md), [레포 전용 pstack 검사](0041-2026_12_02-repo_pstack_component_guards/issue_board.md)
+- 사용자 원문: [앱과 연합학습 폴더 분리](_done_0039-2026_12_02-fl_component_layout/issue_board.md), [레포 전용 pstack 검사](_done_0041-2026_12_02-repo_pstack_component_guards/issue_board.md)
 
 ## PD17. 휴대폰에서 듣고 데스크톱에서 교정한다
 - 날짜: 2026-12-02

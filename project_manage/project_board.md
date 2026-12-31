@@ -18,7 +18,7 @@
 
 - [음성 처리와 학습에 쓰는 논문·자료](0003-2026_11_19-asr_engine_speed/speech_references.md)에서 발화 검출, 겹말 검수, 모바일 증류, 무라벨 연합학습, 스트리밍 메모리의 출처와 실험 조건을 확인한다
 - 화면은 2026-12-17 부터 Stitch 프로젝트 [Seamone](https://stitch.google.com/projects/16102747654880038132) 의 화면 27개를 따른다(받아쓰기 키보드 이슈 D13), 옛 Seamone 프로젝트 넷은 그날 사용자 지시로 지웠다, 빠른 검수 키와 재생 시간축의 근거는 [빠른 검수 설계](0005-2026_11_19-record_transcribe_edit/quick_review_design.md), 2026-11-21 시안 지시의 기록은 [그 이슈 board](0005-2026_11_19-record_transcribe_edit/issue_board.md#2026-11-21-stitch-후속-작업-지시)에 남아 있다
-- Lauren Tan의 pstack 원칙을 이 레포에 적용할 때는 금지한 import와 허용한 정상 경로를 함께 시험한다. [pstack correct 원본](https://github.com/cursor/plugins/tree/main/pstack/skills/correct) / [앱과 FL 구성요소의 경계 검사](0041-2026_12_02-repo_pstack_component_guards/issue_board.md)
+- Lauren Tan의 pstack 원칙을 이 레포에 적용할 때는 금지한 import와 허용한 정상 경로를 함께 시험한다. [pstack correct 원본](https://github.com/cursor/plugins/tree/main/pstack/skills/correct) / [앱과 FL 구성요소의 경계 검사](_done_0041-2026_12_02-repo_pstack_component_guards/issue_board.md)
 - seamone 은 사용자 개인 프로젝트다, 기기 안에서 음성을 받아쓰고 음성과 글을 밖으로 보내지 않은 채 FL 로 받아쓰기 모델을 키우는 앱을 만든다
 - 출발 메모(사용자 개인 노트 "local stt + fl", 2026-09-21): "내 목소리 다른 사람 목소리 녹음 한거 local 에서 stt 할 수 있는 앱 / 사람이 결과 보고 수동으로 고쳐서 라벨링할 수 있다 / fl 로 연결해서 데이터는 안보내고 모델 업데이트만 한다"
 - 사용자가 ChatGPT 에 물은 글(2026-11-19 사용자가 붙여 줌): "나는 fl 로 학습시키기 가장 좋은 소재가 stt 인거 같거든 특히 한국어 stt? 근데 여러 다자 회의 내용 그대로 전사 하는 거랑 요약 하는게 제일 쓸모가 많다고 생각하고 이거 그냥 데스크탑 앱 핸드폰 앱으로 빨리 만들어서 배포하고 사람들이 많이 쓰면 쓸수록 fl이니까 성능이 올라갈거잖아 근데 문제가 이거 정답 라벨링을 어떻게 할까? pretrain 다음 단어 맞추는 거처럼 어떻게 라벨링 없이 stt 성능을 높힐지 아이디어를 내봐 아니면 gan 처럼 뭔가 적대적으로 stt 를 시킬 수 있나?"
@@ -54,7 +54,7 @@
 - 2026-12-17 "근데 이거 너 어디다 잘 적어두고 가야 된다. 너 오토 컴팩트 돼 가지고 까먹으니까, 프로젝트 매니저나 이슈 보드 같은 데 잘 적어야 돼.", 결정과 다음 행동을 4절과 이슈 board 에 늘 최신으로 둔다
 - 2026-12-17 "디테일한 걸 내가 신경 쓸 필요는 없잖아 ... 런타임이랑 그런 걸 어떻게 구현할 건지는 네가 초안을 짜서 나한테 아스키 다이어그램이나 머메이드 같은 걸로 그림을 그려서 이해를 시켜야지 ... 네가 알아서 하는 거지", 구현 방법과 보호 목록 파일(`scripts/runtime_api.json` 같은)을 늘리는 일은 메인이 정하고 그림으로 설명한다
 - 2026-12-17 "이거 밤새 돌리는 건 취소하고, 그냥 한 턴씩 나한테 허락받고 돌리는 걸로 해", 밤샘 자동 점검은 하지 않는다
-- 2026-11-27 밤샘 지시 원문은 [구조 검사 이슈 board](0015-2026_11_27-pstack_structure_checks/issue_board.md) 1절, 요점: worker Sol high 1, 검토 Opus 5.5 high 1, 1시간 cron, 07:00 까지, pstack 개념으로 LLM 실수를 lint, build, compile 에서 거른다, 폴더 구조 개선 위주
+- 2026-11-27 밤샘 지시 원문은 [구조 검사 이슈 board](_done_0015-2026_11_27-pstack_structure_checks/issue_board.md) 1절, 요점: worker Sol high 1, 검토 Opus 5.5 high 1, 1시간 cron, 07:00 까지, pstack 개념으로 LLM 실수를 lint, build, compile 에서 거른다, 폴더 구조 개선 위주
 - 2026-11-27 “그래, 이 프로젝트 안에서만 적용되게 하는 건 괜찮아 ~/llms 나 user space 건들지 말라는 소리야”
 - 2026-11-24 “1시간 마다 cron 돌아 아침 8시까지 $overnight-autopilot”
 - 2026-11-24 “worker 는 왜 2개지? 지금 worker 들 까진 냅두고 종료되면 1개 worker 로 줄여”
@@ -215,11 +215,11 @@
 
 ### #15 LLM 실수를 lint, build, compile 에서 거르게 폴더 구조와 검사를 바꾼다 (pstack 개념 적용)
 - 상태: 완료(`develop` 병합). 제품 시작 코드의 공용 등록 호출 검사까지 반영했고, [PD26](project_decision.md#pd26-사람이-확인하지-않은-새-함수항목-추가를-ci에서-차단하는-보호-목록base-ref-스냅샷-대조-검사를-제거한다)에 따라 사람 승인 스냅샷 차단 검사를 제거하고 행동·구조 경계 검사만 남겼다. Astra 2차 검토에서 1차 8건이 모두 해결됐으며 추가 정적 변이 6건은 후속 강화 항목으로 남겼다.
-- [구조 검사 이슈 기록](0015-2026_11_27-pstack_structure_checks/issue_board.md), [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
+- [구조 검사 이슈 기록](_done_0015-2026_11_27-pstack_structure_checks/issue_board.md), [구조 검사 이슈 (#15)](https://github.com/guny524/seamone/issues/15)
 
 ### #39 데스크톱·휴대폰 앱과 연합학습 client·server의 폴더와 진입점을 나눈다
 - 상태: 완료(`develop` 병합). `desktop/`, `phone/`, `client/`, `server/`, `crates/seamone-fl-contract/` 분리와 Cargo 경계 검사를 `develop`에 반영했다.
-- 폴더: `project_manage/0039-2026_12_02-fl_component_layout`, [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
+- 폴더: `project_manage/_done_0039-2026_12_02-fl_component_layout`, [앱과 연합학습 폴더 분리 (#39)](https://github.com/guny524/seamone/issues/39)
 
 ### #40 휴대폰에서 전사를 들으며 확인하고 같은 네트워크의 데스크톱으로 보낸다
 - 상태: 구현 완료, 독립 검토 대기(`origin/guny524/w7-mobile-handoff-40`, `6e5965e`). `LibraryService::handoff_bundle` 읽기 전용 스트림, UDP 발견, TLS 1.3 6자리 번호 확인, 데스크톱 수락/임시파일 검증 저장, 휴대폰/데스크톱 전송 화면(브라우저 27개 시나리오, 휴대폰 모의 구성 통과)을 구현했다.
@@ -228,7 +228,7 @@
 
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
 - 상태: 완료(`develop` 병합). `make check-imports`와 `make check-architecture`로 앱과 연합학습 폴더 간 의존 방향과 경계를 강제한다.
-- 폴더: `project_manage/0041-2026_12_02-repo_pstack_component_guards`, [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
+- 폴더: `project_manage/_done_0041-2026_12_02-repo_pstack_component_guards`, [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
 
 ### none 받아쓰기 키보드: 사용자의 말을 잘 받아쓰는 받아쓰기 키보드에 라벨링을 붙인다 (PD21의 제품 컨셉)
 - 상태: 진행 중, 기록을 만들었다(2026-12-17 13:14), GitHub 이슈는 없다
@@ -249,14 +249,14 @@
 - [데스크톱 자동 학습](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0021-데스크톱에서-한국어-한-구간을-자동-학습)과 [검수 취소 및 재시도 검사](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0051-검수-취소와-재시도)를 기기 안에서 확인했다. [정리문 학습 자료를 언어별로 검사하는 코드](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0151-원문-전체와-정리문의-검증)는 보관함 시험 사본에서 확인했고 앱의 정리 모델 연결은 남았다
 - 공개 한국어 한 구간의 학습 결과로 [기기별 변경량 제한과 노이즈](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0451-기기별-변경량-제한과-노이즈), [세 입력의 보안 집계](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0551-별도-프로세스의-보안-집계), [참가 번호 인증과 응답 유실 뒤 재전송](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0651-참가-번호-인증과-응답-유실-뒤-재전송)을 확인했다
 - [전송 직전 검수와 원본 재확인](none-2026_12_21-device_training_fl/issue_log.md#2026-12-22-0751-전송-직전-검수와-원본-재확인)에서 기기가 검수 취소를 확인하면 추가 전송과 집계가 중단됐다. 다음은 기기 프로세스 재시작 뒤 같은 요청의 중복 전송 방지다. 앱의 네트워크 전송과 서버 평가, 다음 버전 적용은 남았다
-- [두 평가의 순서와 시험 조건](none-2026_12_21-device_training_fl/issue_board.md#5-2-개별-평가와-보안-집계-후-평가)을 따른다. 기기별 평문 변경분은 서버에 공개하지 않는다. [학습 묶음 확인 화면과 서버 관리자 화면](0039-2026_12_02-fl_component_layout/issue_board.md#로컬-학습-자료와-서버-후보-업데이트의-확인-경로)은 미구현이다
+- [두 평가의 순서와 시험 조건](none-2026_12_21-device_training_fl/issue_board.md#5-2-개별-평가와-보안-집계-후-평가)을 따른다. 기기별 평문 변경분은 서버에 공개하지 않는다. [학습 묶음 확인 화면과 서버 관리자 화면](_done_0039-2026_12_02-fl_component_layout/issue_board.md#로컬-학습-자료와-서버-후보-업데이트의-확인-경로)은 미구현이다
 
 ## 5. 순서
 ### 5-1. 지금 진행하는 이슈와 고른 이유
 1. [기기 학습과 서버 집계](#none-기기-학습과-서버-집계)에서 재시작 직전과 직후의 검수 자격, 같은 요청의 재사용과 서버 접수 건수를 확인한다. 지금까지는 프로세스가 살아 있는 동안만 재전송을 검증했다
 2. 공개 자료로 기기마다 서로 다른 음성을 학습한다. 개별 후보를 평가하고 통과한 변경분만 보안 집계한 뒤 서버가 후보를 저장하고 다시 평가한다. [소규모 시험 후보](none-2026_12_21-device_training_fl/issue_board.md#4-3-재평가-후보)는 모두 남긴다
 3. [실제 기기 등록과 전송, 버전 적용과 복구](none-2026_12_21-device_training_fl/issue_board.md#7-할-일과-검증), [정리 모델과 검수 자료 연결](none-2026_12_17-personal_voice_keyboard/issue_board.md#7-할-일과-검증)을 검증한다. 서버의 평가 자료와 사용자 음성은 분리한다
-4. 앱과 병합할 때 [키보드의 실제 입력 시험](none-2026_12_17-personal_voice_keyboard/issue_board.md#10-4-사람-시험), [휴대폰 재생과 로컬 전송](0040-2026_12_02-phone_playback_lan_handoff/issue_board.md), [레포 전용 구조 검사](0041-2026_12_02-repo_pstack_component_guards/issue_board.md)를 각각 확인한다. 기존의 사람 검토와 [결정 대기 항목](#6-2-아직-정하지-않은-것-기다리는-것)은 유지한다
+4. 앱과 병합할 때 [키보드의 실제 입력 시험](none-2026_12_17-personal_voice_keyboard/issue_board.md#10-4-사람-시험), [휴대폰 재생과 로컬 전송](0040-2026_12_02-phone_playback_lan_handoff/issue_board.md), [레포 전용 구조 검사](_done_0041-2026_12_02-repo_pstack_component_guards/issue_board.md)를 각각 확인한다. 기존의 사람 검토와 [결정 대기 항목](#6-2-아직-정하지-않은-것-기다리는-것)은 유지한다
 
 ### 5-1-1. 별도로 진행할 연구와 시험
 - [앱 뼈대 이슈 #1](https://github.com/guny524/seamone/issues/1)은 설치 실행 확인이 남았다. [받아쓰기 엔진 속도 이슈 #3](https://github.com/guny524/seamone/issues/3)은 초안 검토와 실측이 남았다. [연합학습 모의실험 이슈 #4](https://github.com/guny524/seamone/issues/4)는 소규모 실행의 검토와 사람 확인 전사를 쓰는 다음 실험 계획이 남았다

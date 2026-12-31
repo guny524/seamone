@@ -33,11 +33,11 @@
 - 사용자 지시는 1절(사용자 지시 원문)에 보관한다
 
 ## 7. 할 일과 검증
-- [ ] 루트의 `desktop/`과 `phone/`에 각각 데스크톱과 모바일 앱의 빌드 진입점과 플랫폼 전용 코드를 둔다. 두 앱이 공유하는 화면·runtime·타입은 기존 공용 모듈을 재사용한다
-- [ ] `client/`에 두 앱이 사용할 기기 측 연합학습 라이브러리의 경계를 둔다. `server/`에 업데이트를 받는 서버의 진입점과 경계를 둔다. 제품 학습과 서버 배포는 후속 작업으로 둔다
-- [ ] 의존 방향은 desktop → client, phone → client이고 공용 계약은 양측에서 가져올 수 있다. 앱 간 직접 참조, 앱·client와 server 구현 간 직접 참조는 금지한다. 사람의 음성과 전사 전달 기능은 앱 간 전송 전용 계약을 사용한다
-- [ ] 기존 파일은 필요한 경우 `git mv`로 옮기고 Cargo, Makefile, GitHub Actions, README를 맞춘다. 기존 제품 JSON, 검수·학습 적격성 정책, 보관함 데이터의 호환성을 확인한다
-- [ ] 기존 테스트와 대상별 빌드로 이동 전후 기능을 대조한다. 금지 의존 방향의 기계적 검사는 별도 pstack 이슈에서 적용한다
+- [x] 루트의 `desktop/`과 `phone/`에 각각 데스크톱과 모바일 앱의 빌드 진입점과 플랫폼 전용 코드를 둔다. 두 앱이 공유하는 화면·runtime·타입은 기존 공용 모듈을 재사용한다
+- [x] `client/`에 두 앱이 사용할 기기 측 연합학습 라이브러리의 경계를 둔다. `server/`에 업데이트를 받는 서버의 진입점과 경계를 둔다. 제품 학습과 서버 배포는 후속 작업으로 둔다
+- [x] 의존 방향은 desktop → client, phone → client이고 공용 계약은 양측에서 가져올 수 있다. 앱 간 직접 참조, 앱·client와 server 구현 간 직접 참조는 금지한다. 사람의 음성과 전사 전달 기능은 앱 간 전송 전용 계약을 사용한다
+- [x] 기존 파일은 필요한 경우 `git mv`로 옮기고 Cargo, Makefile, GitHub Actions, README를 맞춘다. 기존 제품 JSON, 검수·학습 적격성 정책, 보관함 데이터의 호환성을 확인한다
+- [x] 기존 테스트와 대상별 빌드로 이동 전후 기능을 대조한다. 금지 의존 방향의 기계적 검사는 별도 pstack 이슈에서 적용한다
 
 ## 8. 수정 요약
 - `desktop/Makefile`과 `phone/Makefile`이 각각의 패키징 명령을 소유하고 모바일 CI가 폰 전용 target을 호출한다
@@ -45,10 +45,12 @@
 - `client/`와 `server/`에서 기본 모델·LoRA 구조·라운드의 일치를 검증한다. `crates/seamone-fl-contract/`는 식별자만 정의한다. 기존 앱과 런타임 공개 API는 유지한다
 
 ## 9. 지금 상태
-프로젝트 board 4절(이슈)에서 현재 상태와 다음 행동을 본다.
+- 완료 및 GitHub 이슈 `#39` 종료(2026-12-31, `develop` `314db2f`). `desktop/`, `phone/`, `client/`, `server/`, `crates/seamone-fl-contract/` 분리와 Cargo 경계 반영을 완료했다.
 
 ## 10. Closing
-TODO
+- 병합 커밋: `develop` `314db2f` (W1+W8 `bb9ef43` 병합)
+- 검증: `make check-architecture LINT_BASE_REF=origin/develop`, `make check-domain`, `make lint` 통과.
+- 후속: 아래 로컬 학습 자료와 서버 후보 업데이트 확인 화면은 `none-2026_12_21-device_training_fl`에서 이어 간다.
 
 ## 로컬 학습 자료와 서버 후보 업데이트의 확인 경로
 
