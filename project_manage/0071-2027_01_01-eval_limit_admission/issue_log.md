@@ -1,0 +1,4 @@
+# #71 2027-01-01 08:50 KST
+- Base develop `e6b305d0`. `measure.py --n` 과 `lora_probe.py --batch-size` 는 int 로만 바꾼 값을 `load_eval_set` 에 넘기고, `load_eval_set` 은 `ids[:limit]` 로 자른다. 그래서 `-5` 는 앞 195개, `0` 은 빈 목록, 목록보다 큰 값은 전체가 된다. 학습 전 검사(`_eval_set_problem`)만 `1 <= limit <= len(ids)` 를 봤고, 이것도 `True` 를 1 로 받았다.
+- 고친 것: `eval_limit_problem(limit, count)` 가 int(bool 제외)이면서 `1..count` 인지 본다. `load_eval_set` 은 reference 파일과 음성을 읽기 전에 이 판정으로 거절하고, `_eval_set_problem` 도 같은 판정을 쓴다. `None`(전체)은 그대로다. `LazyTranscriber` 는 첫 받아쓰기에서 모델을 불러서, `measure`·`lora_probe` 모두 모델을 불러오기 전에 멈춘다.
+- 시험: 새 `tests/test_eval_limit.py` 13건. 옛 코드에서는 9 실패(reader 의 잘못된 값 8건, 학습 전 검사의 `True`). `make -C model_eval test`(`UV_OFFLINE=1 UV_NO_SYNC=1 HF_HUB_OFFLINE=1`, Ruff 포함) 941 passed(이전 928). `make check-architecture` 통과. 컨테이너가 root 라 `test-offline` 의 network namespace 는 쓰지 못했다. 실제 모델·CER·기기는 미실행.
