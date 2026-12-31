@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import product
 from pathlib import Path
 
 from check_lint_exceptions import git
@@ -22,6 +23,8 @@ DEFINITIONS = {sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_TRIGGER
                sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_TEMP_VIEW}
 BLOCK_KEYWORDS = r'if|for|while|loop|match|unsafe|\{|(?:pub (?:\( \) )?)?(?:async |const |unsafe )*fn|impl|mod|struct|enum|trait'
 BLOCK_CONTINUATIONS = {'else', '.', '?', '=', 'in', '|', '&'}
+SQLITE_LARGEST_INTEGER = 2**63 - 1
+SAMPLE_REVISIONS = ((1, 2), (2, 1), (SQLITE_LARGEST_INTEGER, SQLITE_LARGEST_INTEGER - 1))
 SQL_METHODS = {'execute', 'execute_batch', 'prepare', 'prepare_cached', 'prepare_with_flags', 'prepare_cached_with_flags', 'query_row', 'query_one', 'query_row_and_then'}
 
 
@@ -103,7 +106,7 @@ def test_files(root):
 
 @lru_cache(maxsize=None)
 def functions(source, test_only=False):
-    code = list(tokens(source))
+    code = list(tokens(source, normalize_raw_identifiers=True))
     closing, stack = {}, []
     for index, token in enumerate(code):
         if token.text == '{':
@@ -155,6 +158,18 @@ def closing_brackets(code):
         elif token.text in {')', ']', '}'} and stack:
             pairs[stack.pop()] = index
     return pairs
+
+
+def split_outside_brackets(code, *separator):
+    """Split tokens at every separator that no bracket encloses."""
+    closing, parts, start, index = closing_brackets(code), [], 0, 0
+    while index < len(code):
+        if tuple(token.text for token in code[index:index + len(separator)]) == separator:
+            parts.append(code[start:index])
+            start = index = index + len(separator)
+        else:
+            index = closing.get(index, index) + 1
+    return [*parts, code[start:]]
 
 
 def outline(code):
@@ -361,9 +376,10 @@ def json_value(document, path):
 
 
 def store_sample_library(db):
-    """Fill the first schema with one queued segment per training state and one that was never queued."""
-    for number, status in enumerate(('pending', 'running', 'stale', 'complete', None), 1):
-        recording, segment, revision, recording_revision = f'recording-{number}', f'segment-{number}', number + 2, number + 20
+    """Fill the first schema with queued and never queued segments at both ends of the revision range."""
+    samples = product(SAMPLE_REVISIONS, ('pending', 'running', 'stale', 'complete', None))
+    for number, ((revision, recording_revision), status) in enumerate(samples, 1):
+        recording, segment = f'recording-{number}', f'segment-{number}'
         info = {'id': recording, 'name': recording, 'samples': 16_000, 'revision': recording_revision,
                 'engine': 'whisper', 'model': 'small'}
         body = {'id': segment, 'recording_id': recording, 'recording_revision': recording_revision,
@@ -466,11 +482,74 @@ def argument_of_type(header, kind):
     return texts[index - 2] if texts[index - 1] == ':' else None
 
 
-def admits_review(statement, review):
-    """True when a refused AuthorizedReview always leaves the function with its error."""
+def transcript_name(code):
+    """Name the variable an expression borrows or copies, or nothing for any other expression."""
+    named = re.fullmatch(r'(?:[&*] )*(\w+)(?: \. (?:clone|to_owned) \( \))*', ' '.join(token.text for token in code))
+    return named[1] if named else None
+
+
+def saved_transcripts(statements):
+    """Name the transcript serialized for storage and every value refused unless equal to it."""
+    saved, equal = set(), []
+    for statement in statements:
+        texts, closing = [token.text for token in statement], closing_brackets(statement)
+        saved.update(transcript_name(statement[index + 2:closing[index + 1]]) for index, text in enumerate(texts)
+                     if text == 'to_string' and index + 1 in closing)
+        for refused in split_outside_brackets(refused_condition(statement), '|', '|'):
+            compared = split_outside_brackets(refused, '!', '=')
+            if len(compared) == 2:
+                equal.append({transcript_name(side) for side in compared})
+    saved.discard(None)
+    for _ in equal:
+        saved.update(*(pair for pair in equal if None not in pair and pair & saved))
+    return saved
+
+
+def assignments(statements):
+    """Pair the pattern each let or plain assignment sets with its value."""
+    for statement in statements:
+        if re.match(r'(?:# \[ \] )*(?:let [^=]*|\w+ )= ', outline(statement)):
+            target, *values = split_outside_brackets(statement, '=')
+            yield ([token.text for token in split_outside_brackets(target, ':')[0]],
+                   ' '.join(token.text for part in values for token in part))
+
+
+def next_transcripts(statements, saved):
+    """Name every value that holds the saved transcript or a new review transition."""
+    found = set(saved)
+    for pattern, value in assignments(statements):
+        held = any(re.search(rf'\b{name}\b(?! \. (?!clone\b|to_owned\b))', value) for name in found)
+        if held or re.search(r'\. apply \(', value):
+            found.update(text for text in pattern if re.fullmatch(r'[a-z_]\w*', text))
+    return found
+
+
+def bound_once(name, header, statements):
+    """True when a name keeps the value of its only, immutable binding."""
+    signature = ' '.join(token.text for token in header)
+    patterns = [pattern for pattern, _ in assignments(statements) if name in pattern]
+    parameter = re.search(rf'\b{name} : (?!:)', signature) is not None
+    mutable = (any('mut' in pattern for pattern in patterns)
+               or re.search(rf"\bmut {name} : |\b{name} : & (?:' \w+ )?mut ", signature) is not None)
+    return len(patterns) + parameter <= 1 and not mutable
+
+
+def admits_review(statement, review, header, before):
+    """True when a review that refuses to turn the stored transcript into the saved one always leaves the function."""
     call = rf'{review} \. admit \( \)'
-    return (re.fullmatch(rf'{call}(?: \. map_err \( \))? \? ;', outline(statement)) is not None
-            or re.fullmatch(rf'let Err \( \) = {call}|{call} \. is_err \( \)', outline(refused_condition(statement))) is not None)
+    refused = refused_condition(statement)
+    if re.fullmatch(rf'let Err \( \) = {call}|{call} \. is_err \( \)', outline(refused)):
+        code = refused
+    elif re.fullmatch(rf'{call}(?: \. map_err \( \))? \? ;', outline(statement)):
+        code = statement
+    else:
+        return False
+    opening = [token.text for token in code].index('admit') + 1
+    arguments = split_outside_brackets(code[opening + 1:closing_brackets(code)[opening]], ',')
+    names = [transcript_name(argument) for argument in arguments if argument]
+    saved = saved_transcripts(before)
+    return (len(names) == 2 and all(name is not None and bound_once(name, header, before) for name in names)
+            and names[0] not in next_transcripts(before, saved) and names[1] in saved)
 
 
 def excludes_verified(statement, header):
@@ -489,10 +568,10 @@ def permit_error(scope, token, critical):
         return 'outside the authorized review gate'
     before = list(statements_before(scope.body, token))
     review = argument_of_type(scope.header, 'AuthorizedReview')
-    if review is not None and any(admits_review(statement, review) for statement in before):
+    if review is not None and any(admits_review(statement, review, scope.header, before) for statement in before):
         return None
     if 'training_queue' in critical:
-        return 'before admitting an AuthorizedReview'
+        return 'before admitting an AuthorizedReview that compares the stored transcript with the saved one'
     if any(excludes_verified(statement, scope.header) for statement in before):
         return None
     return 'without admitting an AuthorizedReview or excluding verified text'
