@@ -211,7 +211,10 @@ fn a_new_round_erases_an_unfinished_one() {
     next.key.round = 9;
     let expired = Outbox::begin(&fixture.0, MODEL, next, SEAT, EVIDENCE, 100);
     assert_eq!(expired.err(), Some(Refusal::Expired));
-    assert_eq!(fixture.files(), names(["active", "8.sample", "8.sealed"]));
+    assert_eq!(
+        fixture.files(),
+        names(["active", "8.drawn", "8.sample", "8.sealed"])
+    );
     Outbox::begin(&fixture.0, MODEL, next, SEAT, EVIDENCE, 1).unwrap();
     assert_eq!(fixture.files(), names(["active"]));
 }
@@ -309,6 +312,7 @@ fn noise_drawn_for_another_place_or_review_cannot_be_sent() {
         let fixture = Fixture::new();
         let outbox = Outbox::begin(&fixture.0, MODEL, offer, seat, evidence, 1).unwrap();
         let path = fixture.0.join(format!("{}.sample", offer.key.round));
+        fs::write(path.with_extension("drawn"), []).unwrap();
         fs::write(&path, &sample).unwrap();
         let damaged = Refusal::Storage(io::ErrorKind::InvalidData);
         assert_eq!(outbox.seal(b"request", 1), Err(damaged));
@@ -327,7 +331,46 @@ fn lost_noise_after_a_request_ends_the_round_instead_of_drawing_again() {
     assert_eq!(outbox.sampled(1).err(), lost);
     assert_eq!(outbox.seal(b"other", 1).err(), lost);
     assert_eq!(outbox.sealed(1).err(), lost);
-    assert_eq!(fixture.files(), names(["active", "8.sealed"]));
+    assert_eq!(fixture.files(), names(["active", "8.drawn", "8.sealed"]));
+}
+
+#[test]
+fn noise_lost_before_the_first_request_is_never_drawn_again() {
+    let lost = Some(Refusal::Storage(io::ErrorKind::InvalidData));
+    let update = || evaluated(MODEL, &[1.0, 1.0]);
+    for restart in [false, true] {
+        let fixture = Fixture::sampled();
+        let mut outbox = fixture.begin(1).unwrap();
+        fs::remove_file(fixture.0.join("8.sample")).unwrap();
+        if restart {
+            drop(outbox);
+            outbox = fixture.begin(1).unwrap();
+        }
+        assert_eq!(outbox.sample_once(update(), 1).err(), lost);
+        assert_eq!(outbox.sampled(1).err(), lost);
+        assert_eq!(outbox.seal(b"request", 1).err(), lost);
+        assert_eq!(outbox.sealed(1).err(), lost);
+        assert!(!fixture.files().contains("8.sample"));
+        assert!(!fixture.files().contains("8.sealed"));
+
+        let mut next = OFFER;
+        next.key.round = 9;
+        let outbox = Outbox::begin(&fixture.0, MODEL, next, SEAT, EVIDENCE, 1).unwrap();
+        assert_eq!(fixture.files(), names(["active"]));
+        assert!(outbox.sample_once(update(), 1).is_ok());
+    }
+}
+
+#[test]
+fn noise_without_its_mark_is_a_damaged_record() {
+    let fixture = Fixture::sampled();
+    fs::remove_file(fixture.0.join("8.drawn")).unwrap();
+    let outbox = fixture.begin(1).unwrap();
+    let damaged = Some(Refusal::Storage(io::ErrorKind::InvalidData));
+    let update = evaluated(MODEL, &[1.0, 1.0]);
+    assert_eq!(outbox.sample_once(update, 1).err(), damaged);
+    assert_eq!(outbox.seal(b"request", 1).err(), damaged);
+    assert_eq!(fixture.files(), names(["active", "8.sample"]));
 }
 
 #[test]
@@ -373,7 +416,10 @@ fn a_stop_while_writing_or_erasing_is_finished_on_the_next_start() {
     fs::write(fixture.0.join("pending"), b"partial").unwrap();
     let outbox = fixture.begin(1).unwrap();
     outbox.seal(b"request", 1).unwrap();
-    assert_eq!(fixture.files(), names(["active", "8.sample", "8.sealed"]));
+    assert_eq!(
+        fixture.files(),
+        names(["active", "8.drawn", "8.sample", "8.sealed"])
+    );
 }
 
 #[cfg(unix)]
@@ -386,7 +432,7 @@ fn only_the_owner_can_read_the_stored_noise_and_request() {
     Outbox::begin(&root, MODEL, OFFER, SEAT, EVIDENCE, 1).unwrap();
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&root), 0o700);
-    for name in ["active", "lock", "8.sample", "8.sealed"] {
+    for name in ["active", "lock", "8.drawn", "8.sample", "8.sealed"] {
         assert_eq!(mode(&fixture.0.join(name)), 0o600);
     }
 }

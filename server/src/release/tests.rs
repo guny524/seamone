@@ -282,6 +282,130 @@ fn an_approval_ends_as_soon_as_a_later_evaluation_starts() {
     assert_eq!(device.version, Some(8));
 }
 
+/// Runs a later evaluation completely while an earlier one is still measuring.
+struct Overtaken<F> {
+    later: Option<F>,
+    result: Answers,
+    regresses: bool,
+}
+
+impl<F: FnOnce()> Evaluator for Overtaken<F> {
+    fn set_version(&self) -> [u8; 32] {
+        self.result.set_version()
+    }
+
+    fn measure(&mut self, adapter: &[f32]) -> Result<Vec<Measurement>, Unavailable> {
+        if let Some(later) = self.later.take() {
+            later();
+        }
+        let mut counts = self.result.measure(adapter)?;
+        if self.regresses && adapter.iter().any(|&value| value != 0.0) {
+            counts[0].errors += 1;
+        }
+        Ok(counts)
+    }
+}
+
+#[test]
+fn a_pass_that_arrives_after_a_later_evaluation_failed_approves_nothing() {
+    for available in [0, 1] {
+        let fixture = Fixture::new();
+        let releases = fixture.open();
+        let total = sum(offer(0, 8), &[3, 3]);
+        let later = || {
+            let other = fixture.open();
+            let candidate = other.propose(&total).unwrap();
+            assert!(matches!(
+                other.judge(candidate, &mut Answers { available }),
+                Err(Refusal::Rejected(_))
+            ));
+        };
+        let mut overtaken = Overtaken {
+            later: Some(later),
+            result: answers(),
+            regresses: false,
+        };
+        let earlier = releases.propose(&total).unwrap();
+        assert_eq!(
+            releases.judge(earlier, &mut overtaken).err(),
+            Some(Refusal::Withdrawn)
+        );
+        let failed = fixture.record("8-unmeasured.judgement");
+        assert!(failed.starts_with("outcome unmeasured"), "{failed}");
+        assert!(!fixture.0.join("8-passed.judgement").exists());
+
+        let approved = approve(&fixture.open(), 0, 8, &[3, 3]);
+        let mut device = Device::default();
+        releases.apply(&approved, &mut device).unwrap();
+        assert_eq!(device.version, Some(8));
+    }
+}
+
+#[test]
+fn only_the_evaluation_that_started_last_approves_or_withdraws() {
+    for available in [0, 1, 2] {
+        let fixture = Fixture::new();
+        let releases = fixture.open();
+        let total = sum(offer(0, 8), &[3, 3]);
+        let mut newest = None;
+        let mut overtaken = Overtaken {
+            later: Some(|| newest = Some(approve(&fixture.open(), 0, 8, &[3, 3]))),
+            result: Answers { available },
+            regresses: false,
+        };
+        let earlier = releases.propose(&total).unwrap();
+        assert_eq!(
+            releases.judge(earlier, &mut overtaken).err(),
+            Some(Refusal::Withdrawn)
+        );
+        assert!(!fixture.0.join("8-unmeasured.judgement").exists());
+        let mut device = Device::default();
+        releases.apply(&newest.unwrap(), &mut device).unwrap();
+        assert_eq!(device.version, Some(8));
+    }
+}
+
+#[test]
+fn a_regression_blocks_the_candidate_even_when_a_later_evaluation_passed() {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let total = sum(offer(0, 8), &[3, 3]);
+    let mut newest = None;
+    let mut overtaken = Overtaken {
+        later: Some(|| newest = Some(approve(&fixture.open(), 0, 8, &[3, 3]))),
+        result: answers(),
+        regresses: true,
+    };
+    let earlier = releases.propose(&total).unwrap();
+    assert!(matches!(
+        releases.judge(earlier, &mut overtaken),
+        Err(Refusal::Rejected(_))
+    ));
+    let mut device = Device::default();
+    assert_eq!(
+        releases.apply(&newest.unwrap(), &mut device).err(),
+        Some(Refusal::Regressed)
+    );
+    assert_eq!(device.version, None);
+}
+
+#[test]
+fn an_old_approval_does_not_return_when_a_later_evaluation_passes() {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let old = approve(&releases, 0, 8, &[3, 3]);
+    let new = approve(&fixture.open(), 0, 8, &[3, 3]);
+    assert_eq!(old.judgement(), new.judgement());
+    let mut device = Device::default();
+    assert_eq!(
+        releases.apply(&old, &mut device).err(),
+        Some(Refusal::Withdrawn)
+    );
+    assert_eq!(device.version, None);
+    releases.apply(&new, &mut device).unwrap();
+    assert_eq!(device.version, Some(8));
+}
+
 /// Makes one file of the record unwritable while a version is being placed, and
 /// may make it writable again when the previous version is put back.
 struct Blocked<'a> {

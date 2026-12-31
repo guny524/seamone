@@ -1,6 +1,10 @@
 //! Public fixtures only. No network calls from the library transaction.
 use super::{Store, handoff::Ticket};
-use crate::{playback_evidence::mutate_after_playback, store_tests::Fixture, training::output};
+use crate::{
+    playback_evidence::mutate_after_playback,
+    store_tests::Fixture,
+    training::output::{Trained, installed_model, installed_version},
+};
 use seamone_asr::{OutputAdapter, SMALL_SHA256};
 use seamone_client::{
     Offer,
@@ -41,26 +45,29 @@ impl Withheld {
     /// The token whose score `synthetic_adapter` raises, and its closest rival.
     const RAISED: usize = 0;
     const RIVAL: usize = 21;
-    /// The bounded change raises `RAISED` by just under one half.
+    /// A bounded change moves one score by just under one half, so it can turn any
+    /// answer with this lead.
     const WITHIN_REACH: f32 = 0.25;
-    const OUT_OF_REACH: f32 = 2.0;
 
-    /// One answer that a change of the raised token repairs and one that it must keep.
+    /// One wrong and one right answer. A change that raises `RAISED` repairs the
+    /// first. A change that lowers it or raises `RIVAL` breaks the second.
     pub(crate) fn repairable() -> Self {
         Self::of(&[
-            (Self::RAISED, Self::WITHIN_REACH),
-            (Self::RIVAL, Self::OUT_OF_REACH),
+            (Self::RAISED, Self::RIVAL, Self::WITHIN_REACH),
+            (Self::RAISED, Self::RAISED, Self::WITHIN_REACH),
         ])
     }
 
-    /// Each pair is a confirmed token and the base decoder's lead of the rival.
-    fn of(answers: &[(usize, f32)]) -> Self {
-        let answers = answers.iter().map(|&(token, lead)| {
+    /// Each answer is a confirmed token, the token that the base decoder prefers and
+    /// its lead over every other token.
+    fn of(answers: &[(usize, usize, f32)]) -> Self {
+        let answers = answers.iter().map(|&(token, leader, lead)| {
             let mut scores = vec![0.0_f32; OutputAdapter::COEFFICIENT_COUNT / 4];
             for index in 0..128 {
                 scores[index * 96] = 1.0;
             }
-            scores[Self::RIVAL] = 1.0 + lead;
+            scores[Self::RIVAL] = 1.0;
+            scores[leader] = 1.0 + lead;
             let mut source = Sha256::new();
             for score in &scores {
                 source.update(score.to_le_bytes());
@@ -204,7 +211,11 @@ pub(crate) fn check_public_mean(devices: [Device; 3], offer: Offer, revoke: impl
 /// What the library allows now, from a new selection of the completed work.
 fn current_evidence(store: &Store, segment: &Segment) -> Option<[u8; 32]> {
     let ticket = Ticket::select(&store.db, &segment.id, segment.revision).ok()??;
-    ticket.with_current(store, None, |_| Ok(())).ok()?;
+    ticket
+        .with_current(store, None, |stored| {
+            Trained::decode(stored)?.current(store).map(drop)
+        })
+        .ok()?;
     Some(ticket.evidence())
 }
 
@@ -359,9 +370,9 @@ impl Trial {
             original.extend_from_slice(bytes);
             Ok(())
         })?;
-        let adapter = OutputAdapter::decode(&original)?;
-        let update = output::checked(&adapter, output::installed_version(store)?)?;
-        let model = update.model();
+        let trained = Trained::decode(&original)?;
+        let update = trained.current(store)?;
+        let model = installed_model(store)?;
         let recording = store.audio.existing_path(&segment.recording_id)?;
         let trained_on = Sha256::digest(std::fs::read(recording).map_err(|e| e.to_string())?);
         let installed = withheld.installed.clone();
@@ -388,7 +399,8 @@ impl Trial {
         clock: impl FnOnce() -> u64,
         consume: impl FnOnce(&[i32]) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.ticket.with_current(store, None, |_| {
+        self.ticket.with_current(store, None, |stored| {
+            Trained::decode(stored)?.current(store)?;
             let input = self
                 .sample
                 .local_input(offer, slot, clock())
@@ -429,7 +441,13 @@ impl Library {
         self.review(Action::Judge { verdict });
         let mut store = self.fixture.store();
         let example = store.next_job().unwrap().unwrap();
-        store.publish_candidate(&example, adapter).unwrap();
+        let trained = trained_here(&store, adapter);
+        store.publish_candidate(&example, &trained).unwrap();
+    }
+
+    fn install(&self, version: &str) {
+        let store = self.fixture.store();
+        store.set_setting("adapter_version", version).unwrap();
     }
 
     fn with_device<T>(&self, use_device: impl FnOnce(Device) -> T) -> T {
@@ -465,19 +483,36 @@ fn encoded(coefficients: &[f32]) -> Vec<u8> {
     bytes
 }
 
-/// A trained change of one coefficient, which raises the score of the first token.
-pub(crate) fn synthetic_adapter() -> Vec<u8> {
+/// The change of one token's score. The bound cuts it to just under one half.
+fn change_of(token: usize, coefficient: f32) -> Vec<u8> {
     let mut coefficients = vec![0.0; OutputAdapter::COEFFICIENT_COUNT];
-    coefficients[0] = 0.5;
+    coefficients[token * 4] = coefficient;
     encoded(&coefficients)
+}
+
+/// A change that raises the score of the first token.
+pub(crate) fn synthetic_adapter() -> Vec<u8> {
+    change_of(Withheld::RAISED, 0.5)
+}
+
+/// Changes that lower the first token or raise its rival by the same bounded amount.
+pub(crate) fn harmful_adapters() -> [Vec<u8>; 2] {
+    [
+        change_of(Withheld::RAISED, -0.5),
+        change_of(Withheld::RIVAL, 0.5),
+    ]
+}
+
+/// What this library stores when training from its installed version gives `adapter`.
+pub(crate) fn trained_here(store: &Store, adapter: &[u8]) -> Vec<u8> {
+    let adapter = OutputAdapter::decode(adapter).unwrap();
+    let version = installed_version(store).unwrap();
+    Trained::new(adapter, version).unwrap().encode()
 }
 
 /// A round for the version that this library has installed.
 fn offered(library: &Library, round: u64) -> Offer {
-    let bytes = synthetic_adapter();
-    let adapter = OutputAdapter::decode(&bytes).unwrap();
-    let installed = output::installed_version(&library.fixture.store()).unwrap();
-    let model = output::checked(&adapter, installed).unwrap().model();
+    let model = installed_model(&library.fixture.store()).unwrap();
     Offer {
         key: seamone_client::RoundKey { model, round },
         coefficients: 207_460_u32.try_into().unwrap(),
@@ -504,13 +539,13 @@ fn only_a_change_that_keeps_every_withheld_answer_is_stored() {
     let offer = offered(&library, 7);
     let outbox = library.fixture.root.join("outbox");
     let (raised, rival) = (Withheld::RAISED, Withheld::RIVAL);
-    let mut worse = Withheld::of(&[(rival, Withheld::WITHIN_REACH)]);
+    let mut worse = Withheld::of(&[(rival, rival, Withheld::WITHIN_REACH)]);
     let refused = evaluated(&library, offer, &mut worse).unwrap_err();
     assert!(refused.contains("Regressed"), "{refused}");
     let mut mixed = Withheld::of(&[
-        (raised, Withheld::WITHIN_REACH),
-        (rival, Withheld::WITHIN_REACH),
-        (rival, 0.3),
+        (raised, rival, Withheld::WITHIN_REACH),
+        (rival, rival, Withheld::WITHIN_REACH),
+        (rival, rival, 0.3),
     ]);
     let refused = evaluated(&library, offer, &mut mixed).unwrap_err();
     assert!(refused.contains("Regressed"), "{refused}");
@@ -534,20 +569,67 @@ fn the_recording_that_trained_a_change_cannot_judge_it() {
 }
 
 #[test]
-fn after_a_release_a_device_joins_only_the_round_of_its_installed_version() {
+fn a_harmful_change_fails_the_same_evaluation_that_a_repair_passes() {
+    for harmful in harmful_adapters() {
+        let library = Library::trained(&harmful);
+        let offer = offered(&library, 7);
+        let refused = evaluated(&library, offer, &mut Withheld::repairable()).unwrap_err();
+        assert!(refused.contains("Regressed"), "{refused}");
+        assert!(!library.fixture.root.join("outbox").exists());
+    }
+}
+
+#[test]
+fn a_change_trained_before_a_release_joins_no_round_after_it() {
     let library = Library::trained(&synthetic_adapter());
     let before = offered(&library, 7);
-    library
-        .fixture
-        .store()
-        .set_setting("adapter_version", "7")
-        .unwrap();
+    assert!(library.evidence().is_some());
+    library.install("7");
+    let next = offered(&library, 8);
+    assert_eq!(next.key.model.adapter_version, 7);
+    for offer in [before, next] {
+        let refused = evaluated(&library, offer, &mut Withheld::repairable()).unwrap_err();
+        assert_eq!(refused, "학습한 뒤 설치된 어댑터의 버전이 바뀌었습니다.");
+    }
+    assert!(!library.fixture.root.join("outbox").exists());
+    assert_eq!(library.evidence(), None);
+
+    library.install("0");
+    assert!(library.evidence().is_some());
+    evaluated(&library, before, &mut Withheld::repairable()).unwrap();
+}
+
+#[test]
+fn a_release_after_the_evaluation_stops_the_submission() {
+    let library = Library::trained(&synthetic_adapter());
+    let offer = offered(&library, 7);
+    library.with_device(|device| {
+        let mut withheld = Withheld::repairable();
+        let mut trial = Trial::sample_verified(device, offer, SEAT, &mut withheld, now()).unwrap();
+        library.install("7");
+        let submitted =
+            trial.with_local_input(device.store, offer, SEAT.slot, now, |_| unreachable!());
+        assert!(submitted.is_err());
+        library.install("0");
+        trial
+            .with_local_input(device.store, offer, SEAT.slot, now, |_| Ok(()))
+            .unwrap();
+    });
+}
+
+#[test]
+fn after_a_release_a_device_joins_only_the_round_of_its_installed_version() {
+    let mut library = Library::trained(&synthetic_adapter());
+    let before = offered(&library, 7);
+    library.install("7");
     let next = offered(&library, 8);
     assert_eq!(before.key.model.adapter_version, 0);
     assert_eq!(next.key.model.adapter_version, 7);
+    library.review(Action::Invalidate);
+    library.confirm_and_train(&synthetic_adapter());
 
     let lead = 0.75;
-    let mut withheld = Withheld::of(&[(Withheld::RAISED, lead)]);
+    let mut withheld = Withheld::of(&[(Withheld::RAISED, Withheld::RIVAL, lead)]);
     withheld.installed[0] = 0.0625;
     let refused = evaluated(&library, before, &mut withheld).unwrap_err();
     assert_eq!(refused, "Scope");

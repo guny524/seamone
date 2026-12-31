@@ -343,7 +343,7 @@ class TwoStageEvaluationTests(unittest.TestCase):
         self.assertIn("outcome regressed ko character", record)
         self.assertIn("ko character 3 -> 6 of 6", record)
         self.assertEqual(self.server.installed()[0], 0)
-        kept = {f"{ROUND}.candidate", f"{ROUND}-regressed.judgement"}
+        kept = {f"{ROUND}.candidate", f"{ROUND}.evaluation", f"{ROUND}-regressed.judgement"}
         self.assertEqual(self.server.files(), kept)
         candidate = (self.server.root / f"{ROUND}.candidate").read_bytes()
         rejected = np.frombuffer(candidate[8:], dtype="<f4")

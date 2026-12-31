@@ -158,8 +158,11 @@ impl Outbox {
     }
 
     /// Return the stored noisy input, or draw the noise once and store it first.
+    /// The round is marked as drawn before the noise is stored. When the noise is lost
+    /// at any later point, or its write fails, this device sits the round out.
     /// # Errors
-    /// Refuses closed, expired or replaced rounds, failed sampling and storage failures.
+    /// Refuses closed, expired or replaced rounds, failed sampling, damaged or lost
+    /// files and storage failures.
     pub fn sample_once(
         &self,
         evaluated: EvaluatedUpdate<'_>,
@@ -179,6 +182,7 @@ impl Outbox {
         let bytes: Vec<_> = (self.active.iter().copied())
             .chain(values.iter().flat_map(|value| value.to_le_bytes()))
             .collect();
+        self.publish(&self.path("drawn"), &[])?;
         self.publish(&self.path("sample"), &bytes)?;
         Ok(sample)
     }
@@ -267,7 +271,7 @@ impl Outbox {
         if !closed.try_exists()? {
             self.publish(&closed, &[])?;
         }
-        for kind in ["sample", "sealed"] {
+        for kind in KINDS {
             match fs::remove_file(self.root.join(format!("{round}.{kind}"))) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
                 _ => (),
@@ -283,22 +287,21 @@ impl Outbox {
         paths.retain(|path| {
             path.extension()
                 .and_then(|kind| kind.to_str())
-                .is_some_and(|kind| matches!(kind, "sample" | "sealed" | "closed"))
+                .is_some_and(|kind| kind == "closed" || KINDS.contains(&kind))
         });
         Ok(paths)
     }
 
-    /// The noise drawn for this exact offer, roster, slot and evidence. A request
-    /// without it means that the file was lost. Drawing again would then let two
-    /// different noisy versions of one change leave the device.
+    /// The noise drawn for this exact offer, roster, slot and evidence. The mark or a
+    /// request without it means that the file was lost. Drawing again would then let
+    /// two different noisy versions of one change leave the device.
     fn stored_sample(&self) -> Result<Option<NoisyUpdate>, Refusal> {
         let damaged = Refusal::Storage(io::ErrorKind::InvalidData);
-        let Some(bytes) = read(&self.path("sample"))? else {
-            return if self.path("sealed").try_exists()? {
-                Err(damaged)
-            } else {
-                Ok(None)
-            };
+        let drawn = self.path("drawn").try_exists()?;
+        let bytes = match read(&self.path("sample"))? {
+            Some(bytes) if drawn => bytes,
+            None if !drawn && !self.path("sealed").try_exists()? => return Ok(None),
+            _ => return Err(damaged),
         };
         let Some(bytes) = bytes.strip_prefix(self.active.as_slice()) else {
             return Err(damaged);
@@ -349,6 +352,10 @@ impl Outbox {
         Ok(())
     }
 }
+
+/// What a round leaves until it is closed: the mark that its noise was drawn, the
+/// noise itself and the first request.
+const KINDS: [&str; 3] = ["drawn", "sample", "sealed"];
 
 /// What the directory last recorded, compared with the round being opened.
 enum Recorded {

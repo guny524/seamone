@@ -118,6 +118,15 @@ fn changing_admission_format_requires_a_new_round() {
 }
 
 #[test]
+fn a_round_record_names_how_its_slots_were_assigned() {
+    let ordinary = descriptor(PLAN, Admission::AnySlot);
+    assert_ne!(ordinary, descriptor(PLAN, Admission::Group(&[])));
+    let group = cohort(PLAN, 5);
+    let enrolled = descriptor(PLAN, Admission::Group(group.members()));
+    assert!(!enrolled.starts_with(&ordinary));
+}
+
+#[test]
 fn lost_ack_and_restart_do_not_append_a_second_contribution() {
     let dir = Fixture::new();
     let data = [u32::MAX, 31];

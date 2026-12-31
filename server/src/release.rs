@@ -26,8 +26,8 @@ pub enum Refusal {
     Rejected(Box<Judgement>),
     /// This candidate already failed an evaluation and cannot be tried again.
     Regressed,
-    /// A later evaluation of this candidate started and did not pass. Only a new
-    /// evaluation that passes approves it again.
+    /// A later evaluation of this candidate started, so this one approves nothing.
+    /// Only the evaluation that started last can.
     Withdrawn,
     /// Installing failed and the previous version was installed again.
     NotInstalled,
@@ -96,6 +96,7 @@ impl Candidate {
 pub struct Approved {
     candidate: Candidate,
     judgement: Judgement,
+    evaluation: u64,
 }
 
 impl Approved {
@@ -216,22 +217,22 @@ impl Releases {
 
     /// Compare a candidate with the version it was built from and keep the record.
     /// An earlier approval ends when the evaluation starts, so that it cannot
-    /// outlive one that fails or stops. An evaluation that could not finish may be
-    /// repeated. A regression is final.
+    /// outlive one that fails or stops. Evaluations may overlap, but only the one that
+    /// started last can approve. One that could not finish may be repeated. A
+    /// regression is final, even when it is found by an evaluation that started earlier.
     /// # Errors
     /// Refuses candidates that made any group worse, could not be measured, or no
-    /// longer build on the installed version, and storage failures.
+    /// longer build on the installed version, evaluations that a later one replaced,
+    /// and storage failures.
     pub fn judge(
         &self,
         candidate: Candidate,
         evaluator: &mut impl Evaluator,
     ) -> Result<Approved, Refusal> {
         let round = candidate.key.round;
-        let installed = {
+        let (installed, evaluation) = {
             let _guard = self.directory.lock()?;
-            let installed = self.check_open(&candidate)?;
-            self.directory.remove(&judgement_name(round, PASSED))?;
-            installed
+            (self.check_open(&candidate)?, self.start_evaluation(round)?)
         };
         let judgement = Judgement::compare(
             installed.key,
@@ -246,6 +247,9 @@ impl Releases {
             Outcome::Regressed { .. } => REGRESSED,
             Outcome::Unmeasured => UNMEASURED,
         };
+        if kind != REGRESSED && !self.is_latest(round, evaluation)? {
+            return Err(Refusal::Withdrawn);
+        }
         self.directory.publish(
             &judgement_name(round, kind),
             judgement.to_string().as_bytes(),
@@ -256,6 +260,7 @@ impl Releases {
             Ok(Approved {
                 candidate,
                 judgement,
+                evaluation,
             })
         } else {
             Err(Refusal::Rejected(Box::new(judgement)))
@@ -333,6 +338,33 @@ impl Releases {
             .publish("installed", &version, || Ok::<_, Refusal>(()))
     }
 
+    /// Number an evaluation before it measures anything. Evaluations that started
+    /// earlier, also in another process, then no longer approve this candidate.
+    fn start_evaluation(&self, round: u64) -> Result<u64, Refusal> {
+        let name = evaluation_name(round);
+        let previous = if self.directory.contains(&name)? {
+            self.number(&name)?
+        } else {
+            0
+        };
+        let evaluation = previous.checked_add(1).ok_or(DAMAGED)?;
+        self.directory
+            .publish(&name, &evaluation.to_le_bytes(), || Ok::<_, Refusal>(()))?;
+        self.directory.remove(&judgement_name(round, PASSED))?;
+        Ok(evaluation)
+    }
+
+    fn is_latest(&self, round: u64, evaluation: u64) -> Result<bool, Refusal> {
+        let name = evaluation_name(round);
+        Ok(self.directory.holds(&name, &evaluation.to_le_bytes())?)
+    }
+
+    fn number(&self, name: &str) -> Result<u64, Refusal> {
+        let bytes = self.directory.read(name, 8)?;
+        let bytes = bytes.first_chunk().ok_or(DAMAGED)?;
+        Ok(u64::from_le_bytes(*bytes))
+    }
+
     /// The candidate still builds on the installed version and never regressed.
     fn check_open(&self, candidate: &Candidate) -> Result<Installed, Refusal> {
         let installed = self.current()?;
@@ -349,10 +381,11 @@ impl Releases {
         Ok(installed)
     }
 
-    /// The approval comes from the last evaluation of this candidate.
+    /// The approval comes from the evaluation of this candidate that started last.
     fn check_approved(&self, approved: &Approved) -> Result<Installed, Refusal> {
         let installed = self.check_open(&approved.candidate)?;
         let round = approved.candidate.key.round;
+        let latest = self.is_latest(round, approved.evaluation)?;
         let record = approved.judgement.to_string();
         let passed = self
             .directory
@@ -360,7 +393,7 @@ impl Releases {
         let unmeasured = self
             .directory
             .contains(&judgement_name(round, UNMEASURED))?;
-        if passed && !unmeasured {
+        if latest && passed && !unmeasured {
             Ok(installed)
         } else {
             Err(Refusal::Withdrawn)
@@ -385,11 +418,7 @@ impl Releases {
                 coefficients: vec![0.0; self.size],
             });
         }
-        let damaged = Refusal::Storage(io::ErrorKind::InvalidData);
-        let bytes = self.directory.read("installed", 8)?;
-        let Some(version) = bytes.first_chunk().map(|bytes| u64::from_le_bytes(*bytes)) else {
-            return Err(damaged);
-        };
+        let version = self.number("installed")?;
         let stored = self
             .directory
             .read(&candidate_name(version), 8 + self.size * 4)?;
@@ -406,7 +435,7 @@ impl Releases {
                 coefficients,
             })
         } else {
-            Err(damaged)
+            Err(DAMAGED)
         }
     }
 
@@ -418,12 +447,18 @@ impl Releases {
     }
 }
 
+const DAMAGED: Refusal = Refusal::Storage(io::ErrorKind::InvalidData);
 const PASSED: &str = "passed";
 const REGRESSED: &str = "regressed";
 const UNMEASURED: &str = "unmeasured";
 
 fn candidate_name(round: u64) -> String {
     format!("{round}.candidate")
+}
+
+/// Holds the number of the evaluation of this round's candidate that started last.
+fn evaluation_name(round: u64) -> String {
+    format!("{round}.evaluation")
 }
 
 fn judgement_name(round: u64, outcome: &str) -> String {

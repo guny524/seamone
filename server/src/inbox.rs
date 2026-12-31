@@ -58,6 +58,14 @@ pub struct Inbox {
 /// The coordinator authenticates the participant before calling this type.
 pub struct MaskedRound(Inbox);
 
+/// Who may fill the slots of a round. The round's record names it, so a round that
+/// started without a fixed group never opens as one that enrollment fixed.
+#[derive(Clone, Copy)]
+enum Admission<'a> {
+    AnySlot,
+    Group(&'a [Device]),
+}
+
 const DIGEST_BYTES: usize = 32;
 
 impl MaskedRound {
@@ -65,17 +73,21 @@ impl MaskedRound {
     /// # Errors
     /// Refuses another group for the same round and all ordinary admission errors.
     pub fn activate(root: &Path, cohort: &Cohort) -> Result<Self, Rejection> {
-        Inbox::open(root, cohort.offer(), cohort.members()).map(Self)
+        Inbox::open(root, cohort.offer(), Admission::Group(cohort.members())).map(Self)
     }
 
     /// Open the round again in another process. This never starts a round.
     /// # Errors
-    /// Refuses rounds that were not started with this offer and group.
+    /// Refuses groups without exactly one member per slot, and rounds that were not
+    /// started with this offer and group.
     pub fn resume(root: &Path, offer: Offer, members: &[Device]) -> Result<Self, Rejection> {
+        if u32::try_from(members.len()) != Ok(offer.participants.get()) {
+            return Err(Rejection::Scope);
+        }
         let inbox = Inbox {
             directory: Directory::open(root)?,
             offer,
-            active: descriptor(offer, members),
+            active: descriptor(offer, Admission::Group(members)),
         };
         let guard = inbox.directory.lock()?;
         let recorded = inbox.directory.holds("active", &inbox.active)?;
@@ -156,7 +168,7 @@ fn slot_name(offer: Offer, slot: u32) -> String {
     format!("{}-{slot}.slot", offer.key.round)
 }
 
-fn descriptor(offer: Offer, members: &[Device]) -> Vec<u8> {
+fn descriptor(offer: Offer, admission: Admission<'_>) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&offer.key.round.to_le_bytes());
     bytes.extend_from_slice(&offer.key.model.base);
@@ -165,7 +177,13 @@ fn descriptor(offer: Offer, members: &[Device]) -> Vec<u8> {
     bytes.extend_from_slice(&offer.coefficients.get().to_le_bytes());
     bytes.extend_from_slice(&offer.participants.get().to_le_bytes());
     bytes.extend_from_slice(&offer.expires_at_unix_seconds.to_le_bytes());
-    bytes.extend_from_slice(members.as_flattened());
+    match admission {
+        Admission::AnySlot => bytes.push(0),
+        Admission::Group(members) => {
+            bytes.push(1);
+            bytes.extend_from_slice(members.as_flattened());
+        }
+    }
     bytes
 }
 
@@ -175,14 +193,14 @@ impl Inbox {
     /// # Errors
     /// Rejects stale or inconsistent configuration and storage failures.
     pub fn activate(root: &Path, offer: Offer) -> Result<Self, Rejection> {
-        Self::open(root, offer, &[])
+        Self::open(root, offer, Admission::AnySlot)
     }
 
-    fn open(root: &Path, offer: Offer, members: &[Device]) -> Result<Self, Rejection> {
+    fn open(root: &Path, offer: Offer, admission: Admission<'_>) -> Result<Self, Rejection> {
         let inbox = Self {
             directory: Directory::open(root)?,
             offer,
-            active: descriptor(offer, members),
+            active: descriptor(offer, admission),
         };
         let directory = &inbox.directory;
         let _guard = directory.lock()?;

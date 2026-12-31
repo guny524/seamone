@@ -1708,12 +1708,11 @@ fn run_fleurs(secure_round: bool) {
     not(any(target_os = "android", target_os = "ios"))
 ))]
 fn check_local_round(store: &Store, bytes: &[u8]) -> seamone_client::Offer {
-    use crate::{store::public_trial::now, training::output};
+    use crate::{store::public_trial::now, training::output::Trained};
     use sha2::{Digest, Sha256};
-    let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
-    assert_eq!(adapter.encode(), bytes);
-    let installed = output::installed_version(store).unwrap();
-    let update = output::checked(&adapter, installed).unwrap();
+    let trained = Trained::decode(bytes).unwrap();
+    assert_eq!(trained.encode(), bytes);
+    let update = trained.current(store).unwrap();
     let model_key = update.model();
     assert_eq!(
         model_key.adapter_layout,
@@ -1742,7 +1741,7 @@ fn check_local_round(store: &Store, bytes: &[u8]) -> seamone_client::Offer {
     )
     .unwrap();
     let pending = round.prepare(offer, update, now()).unwrap();
-    assert_eq!(pending.coefficients(), adapter.coefficients());
+    assert_eq!(pending.coefficients(), trained.adapter().coefficients());
     assert_eq!(pending.offer(), offer);
     println!(
         "Local round {}: {} coefficients ready for protection",
@@ -1763,7 +1762,9 @@ fn check_local_noise(
     bytes: &[u8],
     secure_round: bool,
 ) {
-    use crate::store::public_trial::{Device, Trial, Withheld, check_public_mean, now};
+    use crate::store::public_trial::{
+        Device, Trial, Withheld, check_public_mean, harmful_adapters, now, trained_here,
+    };
     use seamone_client::outbox::Seat;
     let offer = check_local_round(store, bytes);
     let outbox = fixture.root.join("outbox");
@@ -1797,6 +1798,20 @@ fn check_local_noise(
             Ok(())
         })
         .unwrap();
+    for harmful in harmful_adapters() {
+        let target = Fixture::new();
+        let harmful = trained_here(store, &harmful);
+        let (store, example) = public_replica(&target, store, example, &harmful);
+        let device = Device {
+            store: &store,
+            example: &example,
+            outbox: &target.root.join("outbox"),
+        };
+        let mut withheld = Withheld::repairable();
+        let refused = Trial::sample_verified(device, offer, seat, &mut withheld, now()).err();
+        assert!(refused.unwrap().contains("Regressed"));
+        assert!(!device.outbox.exists());
+    }
     let revoke = || {
         let mut editor = fixture.store();
         mutate_after_playback(&mut editor, &request(example.segment(), Action::Invalidate))
@@ -1881,8 +1896,8 @@ fn public_replica(
 ))]
 fn check_numeric_error(bytes: &[u8], sampled: &[i32]) {
     use seamone_client::contribution::{RADIUS, UNITS};
-    let adapter = seamone_asr::OutputAdapter::decode(bytes).unwrap();
-    let values = adapter.coefficients();
+    let trained = crate::training::output::Trained::decode(bytes).unwrap();
+    let values = trained.adapter().coefficients();
     assert_eq!(values.len(), sampled.len());
     let norm = values.iter().fold(0.0_f64, |n, &x| n.hypot(f64::from(x)));
     let units = f64::from(UNITS);
@@ -1922,7 +1937,8 @@ fn public_trial_rechecks_revocation_without_downloading_model_weights() {
     .unwrap();
     let example = store.next_job().unwrap().unwrap();
     assert_eq!(example.segment(), &verified);
-    let bytes = crate::store::public_trial::synthetic_adapter();
+    let adapter = crate::store::public_trial::synthetic_adapter();
+    let bytes = crate::store::public_trial::trained_here(&store, &adapter);
     store.publish_candidate(&example, &bytes).unwrap();
     check_local_noise(&fixture, &store, &example, &bytes, false);
 }

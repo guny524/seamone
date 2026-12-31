@@ -105,7 +105,7 @@ fn confirm(store: &mut Store, segment: &Segment) -> Segment {
 fn assert_erased(fixture: &Fixture) {
     let root = fixture.root.join("outbox");
     assert!(root.join("7.closed").exists());
-    for kind in ["sample", "sealed"] {
+    for kind in ["drawn", "sample", "sealed"] {
         assert!(!root.join(format!("7.{kind}")).exists());
     }
 }

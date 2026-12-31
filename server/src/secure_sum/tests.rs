@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     cohort::{Cohort, Device, Enrollment},
-    inbox::{MaskedRound, Receipt, Rejection},
+    inbox::{Inbox, MaskedRound, Receipt, Rejection},
 };
 use seamone_fl_contract::{ModelKey, RoundKey};
 use std::{
@@ -238,4 +238,26 @@ fn a_round_that_enrollment_did_not_start_cannot_be_resumed() {
     assert_eq!(resume(OFFER, 0), None);
     MaskedRound::activate(&fixture.0, &cohort(later, 0)).unwrap();
     assert_eq!(round.finish(&seeds(OFFER)), Err(Rejection::Scope));
+}
+
+#[test]
+fn a_round_without_a_fixed_group_never_opens_for_a_secure_sum() {
+    let fixture = Fixture::new();
+    let ordinary = Inbox::activate(&fixture.0, OFFER).unwrap();
+    for slot in 0..OFFER.participants.get() {
+        assert_eq!(ordinary.accept(slot, OFFER, &[1, 2]), Ok(Receipt::Stored));
+    }
+    let enrolled = Fixture::new();
+    enrolled.submitted();
+    let group = members(OFFER, 0);
+    let repeated = [&group[..], &group[..1]].concat();
+    for roster in [&[][..], &group[..2], &repeated] {
+        for root in [&fixture.0, &enrolled.0] {
+            let resumed = MaskedRound::resume(root, OFFER, roster);
+            assert_eq!(resumed.err(), Some(Rejection::Scope));
+        }
+    }
+    let resumed = MaskedRound::resume(&fixture.0, OFFER, &group);
+    assert_eq!(resumed.err(), Some(Rejection::Scope));
+    assert!(MaskedRound::resume(&enrolled.0, OFFER, &group).is_ok());
 }

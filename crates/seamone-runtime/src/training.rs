@@ -171,8 +171,9 @@ fn run_device_jobs(store: &Mutex<Store>, foreground: &Foreground) -> Result<(), 
                 .fit_output_adapter(example, audio, "ko", stop)
                 .and_then(|result| {
                     result
-                        .map(|adapter| output::encode(&adapter, installed))
+                        .map(|adapter| output::Trained::new(adapter, installed))
                         .transpose()
+                        .map(|trained| trained.map(|trained| trained.encode()))
                 })
         })?
     {}
