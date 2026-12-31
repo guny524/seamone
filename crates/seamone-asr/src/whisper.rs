@@ -171,11 +171,7 @@ fn speech_candidates<Buffer: AsRef<[f32]>>(
 /// 원본 PCM16의 한 단계, 이보다 큰 표본이 하나도 없으면 무음이다.
 const SILENCE_PEAK: f32 = 1.0 / 32_768.0;
 
-fn is_silent(audio: &[f32]) -> bool {
-    audio.iter().all(|sample| sample.abs() <= SILENCE_PEAK)
-}
-
-/// 말소리 후보를 앞에서부터 읽어 무음을 건너뛰고 한 창까지만 모은다. 끝까지 무음이거나 모은 소리가 Whisper가 처리할 수 있는 길이보다 짧으면 `None`이다.
+/// 말소리 후보에서 무음이 아닌 첫 표본을 찾아 그 표본부터 최대 한 창을 이어서 모은다. 끝까지 무음이거나 모은 소리가 Whisper가 처리할 수 있는 길이보다 짧으면 `None`이다.
 fn first_speech(
     ranges: Vec<Range<usize>>,
     read: &mut crate::RecordingReader<'_>,
@@ -196,8 +192,13 @@ fn first_speech(
                     "녹음의 길이가 바뀌었습니다.".into(),
                 ));
             }
-            if !is_silent(&part) {
-                speech.extend(part);
+            let onset = if speech.is_empty() {
+                part.iter().position(|sample| sample.abs() > SILENCE_PEAK)
+            } else {
+                Some(0)
+            };
+            if let Some(onset) = onset {
+                speech.extend_from_slice(&part[onset..]);
             }
             start = end;
             if start >= range.end {
@@ -496,9 +497,13 @@ mod tests {
             );
         }
         for sound in [2.0 * step, -2.0 * step] {
+            let onset = 16_000 - MIN_WINDOW_SAMPLES;
             let mut audio = vec![0.0; 16_000];
-            audio[15_999] = sound;
-            assert_eq!(detected(&audio).0, Ok(Some(audio)));
+            audio[onset] = sound;
+            assert_eq!(detected(&audio).0, Ok(Some(audio[onset..].to_vec())));
+            audio[onset] = step;
+            audio[onset + 1] = sound;
+            assert_eq!(detected(&audio).0, Ok(None));
         }
         assert_eq!(
             detected(&vec![0.0; 2 * MINUTE + 1]),
@@ -520,6 +525,62 @@ mod tests {
             detected(&[]).0,
             Err(TranscribeError::InvalidInput(_))
         ));
+    }
+
+    #[test]
+    fn language_detection_input_starts_at_the_first_sound_and_stays_contiguous() {
+        const MINUTE: usize = crate::MAX_WINDOW_SAMPLES;
+        const SECOND: usize = crate::SAMPLE_RATE_HZ as usize;
+        let speech = |samples: usize| {
+            (0..samples).map(|index| {
+                if index % 5 == 3 {
+                    0.0
+                } else {
+                    [0.25, -0.5, 0.125][index % 3]
+                }
+            })
+        };
+        for (silence, spoken, reads) in [
+            (
+                MINUTE - SECOND / 100,
+                SECOND,
+                vec![0..MINUTE, MINUTE..MINUTE + SECOND - SECOND / 100],
+            ),
+            (
+                45 * SECOND,
+                2 * MINUTE,
+                vec![0..MINUTE, MINUTE..MINUTE + 45 * SECOND],
+            ),
+        ] {
+            let mut audio = vec![0.0; silence];
+            audio.extend(speech(spoken));
+            let mut requested = Vec::new();
+            let heard = first_speech(std::iter::once(0..audio.len()).collect(), &mut |range| {
+                requested.push(range.clone());
+                Ok(audio[range].to_vec())
+            })
+            .unwrap()
+            .expect("speech after silence");
+            assert_eq!(heard.len(), spoken.min(MINUTE));
+            assert_eq!(heard, audio[silence..silence + heard.len()]);
+            assert_eq!(requested, reads);
+        }
+    }
+
+    #[test]
+    fn a_pause_after_the_first_sound_is_read_in_bounded_steps() {
+        const MINUTE: usize = crate::MAX_WINDOW_SAMPLES;
+        let mut audio = vec![0.0; 3 * MINUTE];
+        audio[1] = 0.25;
+        let mut requested = Vec::new();
+        let heard = first_speech(std::iter::once(0..audio.len()).collect(), &mut |range| {
+            requested.push(range.clone());
+            Ok(audio[range].to_vec())
+        })
+        .unwrap()
+        .expect("sound before the pause");
+        assert_eq!(heard, audio[1..=MINUTE]);
+        assert_eq!(requested, [0..MINUTE, MINUTE..MINUTE + 1]);
     }
 
     #[test]
