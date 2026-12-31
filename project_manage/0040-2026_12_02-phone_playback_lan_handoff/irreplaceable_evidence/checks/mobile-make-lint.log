@@ -1,0 +1,24 @@
+/Library/Developer/CommandLineTools/usr/bin/make -k check-lint-policy lint-code
+python3 scripts/check_comments.py
+python3 scripts/check_crate_boundaries.py
+python3 scripts/check_lint_exceptions.py
+python3 scripts/check_runtime_api.py
+python3 scripts/check_playback_boundary.py
+python3 scripts/check_unsafe_files.py
+python3 scripts/check_review_writes.py
+/Library/Developer/CommandLineTools/usr/bin/make -k lint-runtime-minimal lint-format lint-workspace-code lint-wasm-code
+cargo clippy --locked -p seamone-runtime --lib --no-default-features -- -D warnings
+    Blocking waiting for file lock on build directory
+    Checking seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 33.36s
+cargo fmt --all --check
+node --check app/ui/tests/review.mjs
+node --check app/ui/tests/fixture.mjs
+node --check app/ui/tests/fixture.test.mjs
+mkdir -p app/ui/dist
+cargo clippy --workspace --all-targets  -- -D warnings
+    Checking seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+    Checking seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.32s
+cargo clippy -p seamone-core -p seamone-ui --target wasm32-unknown-unknown -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s

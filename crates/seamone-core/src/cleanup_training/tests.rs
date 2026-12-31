@@ -1,6 +1,10 @@
 use self::Language::{English, Japanese, Korean};
 use super::*;
-use crate::review::{Action, MAX_TEXT_BYTES, Request as Review, SampleRange, Segment, Verdict};
+use crate::{
+    dictation::joined_text,
+    review::{Action, MAX_TEXT_BYTES, Request as Review, SampleRange, Segment, Verdict},
+    speech,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Language {
@@ -13,6 +17,10 @@ impl RecordingLanguage for Language {
     fn separates_words(&self) -> bool {
         *self != Japanese
     }
+}
+
+fn korean() -> speech::Language {
+    speech::Language::parse("ko").unwrap()
 }
 
 fn verified(recording: &str, id: &str, start: u64, text: &str) -> EligibleExample {
@@ -32,6 +40,7 @@ fn verified(recording: &str, id: &str, start: u64, text: &str) -> EligibleExampl
         needs_correction: false,
         error_marked_text: None,
         verified: None,
+        speaker: None,
     };
     let review = Review {
         event_id: "event".into(),
@@ -41,7 +50,13 @@ fn verified(recording: &str, id: &str, start: u64, text: &str) -> EligibleExampl
             verdict: Verdict::Yes,
         },
     };
-    EligibleExample::check(&line.apply(&review, 3200).unwrap(), 3200, true).unwrap()
+    EligibleExample::check(
+        &line.apply(&review, 3200).unwrap(),
+        3200,
+        true,
+        Some(&korean()),
+    )
+    .unwrap()
 }
 
 struct Fixture {
@@ -59,6 +74,7 @@ impl Fixture {
                 revision: 1,
                 engine: "test".into(),
                 model: "test".into(),
+                language: Some(korean()),
             },
             lines: [
                 verified(id, "a", 0, " 회의를 "),
@@ -302,7 +318,7 @@ fn a_corrected_transcript_supersedes_the_machine_text() {
         };
         line = line.apply(&request, 3200).unwrap();
     }
-    fixture.lines[1] = EligibleExample::check(&line, 3200, true).unwrap();
+    fixture.lines[1] = EligibleExample::check(&line, 3200, true, Some(&korean())).unwrap();
     let sources = [("a", 2), ("b", line.revision)];
     let mut stale = fixture.snapshot();
     stale.edit.sources = &sources;
@@ -371,4 +387,38 @@ fn japanese_segments_join_without_an_inserted_space() {
         ),
         Ok(true)
     );
+}
+
+#[test]
+fn the_original_joined_for_any_recording_language_is_accepted_only_in_that_language() {
+    let fixture = Fixture::new("one");
+    let texts = || {
+        fixture
+            .lines
+            .iter()
+            .map(|line| line.segment().text.as_str())
+    };
+    for (code, other) in [("ko", "ja"), ("en", "th"), ("ja", "ko"), ("th", "en")] {
+        let language = speech::Language::parse(code).unwrap();
+        for (spacing, accepted) in [(code, Ok(())), (other, Err(Rejection::Stale))] {
+            let spacing = speech::Language::parse(spacing).unwrap();
+            let original = joined_text(texts(), Some(&spacing));
+            let row = fixture.snapshot();
+            let mut row = Some(Snapshot {
+                recording: row.recording,
+                language: &language,
+                segment_count: row.segment_count,
+                verified: row.verified,
+                edit: Edit {
+                    original: &original,
+                    ..row.edit
+                },
+            });
+            assert_eq!(
+                with_batch(&language, &[fixture.request()], |_| row.take(), |_| ()),
+                accepted,
+                "{code}"
+            );
+        }
+    }
 }

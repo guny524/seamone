@@ -1,0 +1,1375 @@
+{
+  "kind": "qwen3",
+  "load_ms": 3300,
+  "results": [
+    {
+      "candidate": "오늘은 지하철로 갈게요",
+      "guard": "Ok(())",
+      "id": "s01",
+      "scores": {
+        "edited_first": [
+          33.601348876953125,
+          32.04347229003906
+        ],
+        "ending": [
+          35.42052459716797,
+          31.17856216430664,
+          28.38436508178711
+        ],
+        "original_first": [
+          33.308624267578125,
+          31.945655822753906
+        ]
+      },
+      "signature": "061a8858b0e2da5b3314e276f8000c6a5e39b10b70fe3dada87848b81d5783f1",
+      "total_us": 524241
+    },
+    {
+      "candidate": "서류는 사물함에 있어요",
+      "guard": "Ok(())",
+      "id": "s02",
+      "scores": {
+        "edited_first": [
+          33.431396484375,
+          31.891542434692383
+        ],
+        "ending": [
+          35.31776428222656,
+          31.256526947021484,
+          28.320432662963867
+        ],
+        "original_first": [
+          33.19797897338867,
+          31.799907684326172
+        ]
+      },
+      "signature": "de3a99c6f9ffc0032c60c7da7d28ea34f75d58b6c27aa6c39ef5597701b7b367",
+      "total_us": 422703
+    },
+    {
+      "candidate": "새 API 키는 staging 환경에만 넣어 주세요",
+      "guard": "Ok(())",
+      "id": "s03",
+      "scores": {
+        "edited_first": [
+          33.888668060302734,
+          32.359100341796875
+        ],
+        "ending": [
+          35.511253356933594,
+          31.708263397216797,
+          28.47346305847168
+        ],
+        "original_first": [
+          33.857460021972656,
+          32.40281677246094
+        ]
+      },
+      "signature": "2ee6a165bc5f37220c573db53a1e6d3f513a643b739e9686e58180ae397f1fa0",
+      "total_us": 485481
+    },
+    {
+      "candidate": "면접은 18일에 진행합니다",
+      "guard": "Ok(())",
+      "id": "s04",
+      "scores": {
+        "edited_first": [
+          33.642730712890625,
+          32.691162109375
+        ],
+        "ending": [
+          35.67585372924805,
+          31.59303092956543,
+          28.481826782226562
+        ],
+        "original_first": [
+          33.26975631713867,
+          32.454864501953125
+        ]
+      },
+      "signature": "2ee4e3af4e49a079c71ae69f03d6801e24312eefe294807e65f1e2b22c9e8e47",
+      "total_us": 437501
+    },
+    {
+      "candidate": "담당자는 다은 씨입니다",
+      "guard": "Ok(())",
+      "id": "s05",
+      "scores": {
+        "edited_first": [
+          33.4361572265625,
+          32.016746520996094
+        ],
+        "ending": [
+          34.82267379760742,
+          30.77102279663086,
+          28.13714599609375
+        ],
+        "original_first": [
+          33.10447311401367,
+          31.61876106262207
+        ]
+      },
+      "signature": "09a41fcf1462d57209c24c14762cf77516df78ca53db43791ff3360075fb5e55",
+      "total_us": 420358
+    },
+    {
+      "candidate": "수령인은 김 박 서연 씨예요",
+      "guard": "Ok(())",
+      "id": "s06",
+      "scores": {
+        "edited_first": [
+          32.55560302734375,
+          32.348026275634766
+        ],
+        "ending": [
+          34.550750732421875,
+          30.854713439941406,
+          27.985929489135742
+        ],
+        "original_first": [
+          32.76301574707031,
+          32.040611267089844
+        ]
+      },
+      "signature": "fefa3b9b12b218253d5c16126349d93f02665a13226c88b21498a2544a2d5b91",
+      "total_us": 486432
+    },
+    {
+      "candidate": "오늘 못 간다고 답장 써 줘",
+      "guard": "Ok(())",
+      "id": "s07",
+      "scores": {
+        "ending": [
+          35.629913330078125,
+          31.677127838134766,
+          28.35348892211914
+        ]
+      },
+      "signature": "13984e92593ac078c40f3e3436e9db6a5fe1599bc80156504531455f5e855ef0",
+      "total_us": 107517
+    },
+    {
+      "candidate": "부산행 첫 기차는 몇 시에 출발해",
+      "guard": "Ok(())",
+      "id": "s08",
+      "scores": {
+        "ending": [
+          35.55152130126953,
+          31.88511085510254,
+          28.473031997680664
+        ]
+      },
+      "signature": "d5c5355b94582fdf6c8ec8d35f89873d2a8e058965687e4264a94cdcf4dcf300",
+      "total_us": 109335
+    },
+    {
+      "candidate": "정말 고마웠어요",
+      "guard": "Ok(())",
+      "id": "s09",
+      "scores": {
+        "edited_first": [
+          33.290496826171875,
+          31.73336410522461
+        ],
+        "ending": [
+          34.54381561279297,
+          30.889888763427734,
+          27.986417770385742
+        ],
+        "original_first": [
+          33.15477752685547,
+          31.60578727722168
+        ]
+      },
+      "signature": "0689ab6f987cee507aa5f93206e32112b3922a58aefb421dd7b1a0d7e2475711",
+      "total_us": 402066
+    },
+    {
+      "candidate": "악보의 A-12.5 구간에서 하나만 올려 줘",
+      "guard": "Ok(())",
+      "id": "s10",
+      "scores": {
+        "edited_first": [
+          34.24324417114258,
+          32.36384963989258
+        ],
+        "ending": [
+          35.19985580444336,
+          30.181045532226562,
+          27.786165237426758
+        ],
+        "original_first": [
+          33.97864532470703,
+          31.97545623779297
+        ]
+      },
+      "signature": "925df9ed0ff6a1f5d558680f5b28f81721530a7f3ac8d96728d3effb63b197df",
+      "total_us": 504134
+    },
+    {
+      "candidate": "We should reschedule the interview",
+      "guard": "Ok(())",
+      "id": "s11",
+      "scores": {
+        "edited_first": [
+          33.59326171875,
+          32.5559196472168
+        ],
+        "ending": [
+          35.636775970458984,
+          32.12962341308594,
+          28.985193252563477
+        ],
+        "original_first": [
+          33.545719146728516,
+          33.10162353515625
+        ]
+      },
+      "signature": "c4f6e9927307a8901824449c6f5dae75cd10645f5994ce5b40c53e7cc65556da",
+      "total_us": 399878
+    },
+    {
+      "candidate": "Please put the keys on the desk",
+      "guard": "Ok(())",
+      "id": "s12",
+      "scores": {
+        "edited_first": [
+          34.13794708251953,
+          32.517974853515625
+        ],
+        "ending": [
+          35.61497497558594,
+          31.56298065185547,
+          28.497970581054688
+        ],
+        "original_first": [
+          33.99407196044922,
+          32.651573181152344
+        ]
+      },
+      "signature": "8a3e2167aa48196426b15b1c7dc86666634f219e3c3211024d40d758fab522b1",
+      "total_us": 410912
+    },
+    {
+      "candidate": "Send the invoice to 東京 before lunch",
+      "guard": "Ok(())",
+      "id": "s13",
+      "scores": {
+        "edited_first": [
+          33.36859130859375,
+          32.2462272644043
+        ],
+        "ending": [
+          35.31652069091797,
+          31.268875122070312,
+          28.355249404907227
+        ],
+        "original_first": [
+          33.561370849609375,
+          32.31940460205078
+        ]
+      },
+      "signature": "8a58dfe202a6e28398dbe7a5eaacd967e457cb9a0962ac1415d004b9505b3ef6",
+      "total_us": 415098
+    },
+    {
+      "candidate": "The exhibition opens on Wednesday afternoon",
+      "guard": "Ok(())",
+      "id": "s14",
+      "scores": {
+        "edited_first": [
+          32.68719482421875,
+          32.13795471191406
+        ],
+        "ending": [
+          35.42353439331055,
+          31.781837463378906,
+          28.857025146484375
+        ],
+        "original_first": [
+          32.95958709716797,
+          32.54153823852539
+        ]
+      },
+      "signature": "13985bc7e492d3ba1640119a51a40ad065e053ba026941f148e2e05c9c69f95b",
+      "total_us": 411968
+    },
+    {
+      "candidate": "Please call Mira tonight",
+      "guard": "Ok(())",
+      "id": "s15",
+      "scores": {
+        "edited_first": [
+          34.05799102783203,
+          32.46075439453125
+        ],
+        "ending": [
+          35.56281280517578,
+          31.665538787841797,
+          28.79114532470703
+        ],
+        "original_first": [
+          33.917015075683594,
+          32.39600372314453
+        ]
+      },
+      "signature": "f7ab5ea488197df8d67c58dc64bbc95fa8958dfbb61b7fe282a2da7cee808eb2",
+      "total_us": 400035
+    },
+    {
+      "candidate": "The host is Luis Alex Chen this week",
+      "guard": "Ok(())",
+      "id": "s16",
+      "scores": {
+        "edited_first": [
+          33.58314514160156,
+          33.030662536621094
+        ],
+        "ending": [
+          36.16130447387695,
+          32.062957763671875,
+          29.144861221313477
+        ],
+        "original_first": [
+          34.07829666137695,
+          32.852813720703125
+        ]
+      },
+      "signature": "b11fb1c2485958affba84b6c816246133fb0bfd3ef4c870feee79f09c1729650",
+      "total_us": 416536
+    },
+    {
+      "candidate": "Write an apology saying the train was delayed",
+      "guard": "Ok(())",
+      "id": "s17",
+      "scores": {
+        "ending": [
+          35.40052795410156,
+          31.634857177734375,
+          28.72634506225586
+        ]
+      },
+      "signature": "6ab521b3aab64824748a2b9d42c83ea97f628c975b1f1c0e791b66ed480303ba",
+      "total_us": 104112
+    },
+    {
+      "candidate": "How many hours are in a week",
+      "guard": "Ok(())",
+      "id": "s18",
+      "scores": {
+        "ending": [
+          35.00490951538086,
+          31.269927978515625,
+          28.303680419921875
+        ]
+      },
+      "signature": "66c01ea872aa53e06804a32f9006e9a8fa38bdae7bd93e24a320a80d9c5671ce",
+      "total_us": 103850
+    },
+    {
+      "candidate": "It was a very small apartment",
+      "guard": "Ok(())",
+      "id": "s19",
+      "scores": {
+        "edited_first": [
+          33.593299865722656,
+          32.464378356933594
+        ],
+        "ending": [
+          35.38460159301758,
+          31.72003936767578,
+          28.67105484008789
+        ],
+        "original_first": [
+          33.53193283081055,
+          32.32753372192383
+        ]
+      },
+      "signature": "31f5d6ec2d3c7046a867f5179bdfebed5123d8f755e36d44faf88ba38239fbf7",
+      "total_us": 432347
+    },
+    {
+      "candidate": "Keep the part number Ab-12.50 and say no twice",
+      "guard": "Ok(())",
+      "id": "s20",
+      "scores": {
+        "ending": [
+          36.13361358642578,
+          32.11203384399414,
+          28.95783805847168
+        ]
+      },
+      "signature": "38267ab9d99054061f0da6b5ecd4a3e924e17d7b51cfdebb25c54b8ffb165aa1",
+      "total_us": 110231
+    },
+    {
+      "candidate": "次の駅で降ります",
+      "guard": "Ok(())",
+      "id": "s21",
+      "scores": {
+        "edited_first": [
+          32.05722427368164,
+          31.21894073486328
+        ],
+        "ending": [
+          34.0634880065918,
+          30.145496368408203,
+          27.711261749267578
+        ],
+        "original_first": [
+          32.08318328857422,
+          31.01251983642578
+        ]
+      },
+      "signature": "31021f79746c06e28ae78052adbb3079fddf2a783ea945d205015cd97b77c73d",
+      "total_us": 412934
+    },
+    {
+      "candidate": "来月から大阪で働きます",
+      "guard": "Ok(())",
+      "id": "s22",
+      "scores": {
+        "edited_first": [
+          32.852783203125,
+          32.015220642089844
+        ],
+        "ending": [
+          34.60808563232422,
+          30.51077651977539,
+          27.782434463500977
+        ],
+        "original_first": [
+          32.88039779663086,
+          32.075862884521484
+        ]
+      },
+      "signature": "aa023eb648cbdebbd350267d22e3fc4aaa8b402046273900abedeb10c7ebff88",
+      "total_us": 421237
+    },
+    {
+      "candidate": "次はRustのAPIを確認します",
+      "guard": "Ok(())",
+      "id": "s23",
+      "scores": {
+        "edited_first": [
+          33.467533111572266,
+          32.25053787231445
+        ],
+        "ending": [
+          35.337486267089844,
+          31.265708923339844,
+          28.61382293701172
+        ],
+        "original_first": [
+          33.24985885620117,
+          32.16558074951172
+        ]
+      },
+      "signature": "aa0f67ca9045ac8349fb488cd29fc886884482d775d47bf0f7abef90f940e8a4",
+      "total_us": 424105
+    },
+    {
+      "candidate": "予約は15日に変更します",
+      "guard": "Ok(())",
+      "id": "s24",
+      "scores": {
+        "edited_first": [
+          32.455810546875,
+          31.55575180053711
+        ],
+        "ending": [
+          34.306396484375,
+          30.505569458007812,
+          27.57357406616211
+        ],
+        "original_first": [
+          32.49864196777344,
+          31.293331146240234
+        ]
+      },
+      "signature": "68578c544a3b4572728e92e902ec06448017375267227b0b23481224198d9909",
+      "total_us": 437073
+    },
+    {
+      "candidate": "案内役はサキです",
+      "guard": "Ok(())",
+      "id": "s25",
+      "scores": {
+        "edited_first": [
+          32.887001037597656,
+          32.92662811279297
+        ],
+        "ending": [
+          34.83490753173828,
+          30.551605224609375,
+          28.254528045654297
+        ],
+        "original_first": [
+          32.94316101074219,
+          31.816490173339844
+        ]
+      },
+      "signature": "4d91a36edab06cdcc83aebb2b8c699180e1aaff0594c38cb383dad0a3569b27e",
+      "total_us": 412653
+    },
+    {
+      "candidate": "宛名は田中一郎じゃなくて鈴木花子です",
+      "guard": "Ok(())",
+      "id": "s26",
+      "scores": {
+        "ending": [
+          35.28310012817383,
+          31.091814041137695,
+          28.156089782714844
+        ]
+      },
+      "signature": "a4fea8d98872275499e03b16598d8251e27a1ebee9415f66fb58526e0b0c0f5a",
+      "total_us": 111903
+    },
+    {
+      "candidate": "遅れますと書いて返信して",
+      "guard": "Ok(())",
+      "id": "s27",
+      "scores": {
+        "ending": [
+          33.67925262451172,
+          29.935821533203125,
+          27.43702507019043
+        ]
+      },
+      "signature": "880785c206672e5a78632b1e9f6916c3d0d5cae387a6007ce7fe638b5199f5a8",
+      "total_us": 103229
+    },
+    {
+      "candidate": "一番近い郵便局はどこですか",
+      "guard": "Ok(())",
+      "id": "s28",
+      "scores": {
+        "ending": [
+          34.107208251953125,
+          30.138427734375,
+          27.60492706298828
+        ]
+      },
+      "signature": "c0f9ed986d6fdfdccf48ed836a7960e5b27a401cce41250799be58c8a410c963",
+      "total_us": 106334
+    },
+    {
+      "candidate": "本当に助かりました",
+      "guard": "Ok(())",
+      "id": "s29",
+      "scores": {
+        "edited_first": [
+          32.6934814453125,
+          31.400314331054688
+        ],
+        "ending": [
+          34.06925964355469,
+          30.01628875732422,
+          27.458709716796875
+        ],
+        "original_first": [
+          32.67569351196289,
+          31.16031265258789
+        ]
+      },
+      "signature": "e49a78522cdbc123f45e1e4af716f2500b36653c8f649d2d98c06dcb8f28a9f7",
+      "total_us": 389206
+    },
+    {
+      "candidate": "型番はX-01.2で値は-5です",
+      "guard": "Ok(())",
+      "id": "s30",
+      "scores": {
+        "ending": [
+          34.68209457397461,
+          30.38884735107422,
+          27.713422775268555
+        ]
+      },
+      "signature": "cb82f214441bc832784d2e6ca1df7de6b5bfe14e87a5f4ce87cb8f22241c3e55",
+      "total_us": 109092
+    },
+    {
+      "candidate": "今天先去图书馆",
+      "guard": "Ok(())",
+      "id": "s31",
+      "scores": {
+        "edited_first": [
+          33.955078125,
+          32.133575439453125
+        ],
+        "ending": [
+          35.354957580566406,
+          31.468856811523438,
+          28.300981521606445
+        ],
+        "original_first": [
+          33.59417724609375,
+          32.112525939941406
+        ]
+      },
+      "signature": "f7bd9d316e0477b1df89a4829de5a63b4903f0f86de7e01dc96412797cd59f10",
+      "total_us": 405170
+    },
+    {
+      "candidate": "我们准备坐高铁",
+      "guard": "Ok(())",
+      "id": "s32",
+      "scores": {
+        "edited_first": [
+          33.45747375488281,
+          32.023101806640625
+        ],
+        "ending": [
+          34.604705810546875,
+          30.92351531982422,
+          27.69263458251953
+        ],
+        "original_first": [
+          33.2122802734375,
+          32.27489471435547
+        ]
+      },
+      "signature": "3412571b1bfbe45227f89762013b0391e10dcbe86ec389edf13625bbfb9f6650",
+      "total_us": 396623
+    },
+    {
+      "candidate": "请检查一下Python版本",
+      "guard": "Ok(())",
+      "id": "s33",
+      "scores": {
+        "edited_first": [
+          34.61072540283203,
+          33.076171875
+        ],
+        "ending": [
+          35.65342712402344,
+          32.18000793457031,
+          28.997026443481445
+        ],
+        "original_first": [
+          34.2855224609375,
+          32.87571334838867
+        ]
+      },
+      "signature": "a8af36cec9b5d25067e4380b5cd299779469acb0129604a1ff8d468e2f0aacaa",
+      "total_us": 407878
+    },
+    {
+      "candidate": "面试是周三下午",
+      "guard": "Ok(())",
+      "id": "s34",
+      "scores": {
+        "edited_first": [
+          32.74901580810547,
+          32.80982208251953
+        ],
+        "ending": [
+          35.02035903930664,
+          31.46477699279785,
+          28.67809295654297
+        ],
+        "original_first": [
+          33.54345703125,
+          32.32854461669922
+        ]
+      },
+      "signature": "a65504057eea491be2377b4bdcae89bab6131f5c64819393fd789bd6de8428ce",
+      "total_us": 407780
+    },
+    {
+      "candidate": "请联系Emma取票",
+      "guard": "Ok(())",
+      "id": "s35",
+      "scores": {
+        "edited_first": [
+          33.324913024902344,
+          33.53483963012695
+        ],
+        "ending": [
+          35.3262825012207,
+          31.654640197753906,
+          28.570728302001953
+        ],
+        "original_first": [
+          34.02573776245117,
+          32.383113861083984
+        ]
+      },
+      "signature": "a684cbf4853ee74ca76a43b467dc9cadd4321a52a929373920e94e779b38f10f",
+      "total_us": 408618
+    },
+    {
+      "candidate": "负责人是张明不对李文静老师",
+      "guard": "Ok(())",
+      "id": "s36",
+      "scores": {
+        "ending": [
+          35.79961395263672,
+          31.770401000976562,
+          28.866376876831055
+        ]
+      },
+      "signature": "cefb2352448eb7620dcb9ec8de780baae480a9be1eb521e778617377bf8a51d1",
+      "total_us": 110492
+    },
+    {
+      "candidate": "把这句话翻译成日语",
+      "guard": "Ok(())",
+      "id": "s37",
+      "scores": {
+        "ending": [
+          32.48756790161133,
+          29.938308715820312,
+          25.705801010131836
+        ]
+      },
+      "signature": "070682390f5d06acaf7d1ed555e26b85371043a66eefd6edeebc0d0453043ee4",
+      "total_us": 108703
+    },
+    {
+      "candidate": "从上海到杭州有多远",
+      "guard": "Ok(())",
+      "id": "s38",
+      "scores": {
+        "ending": [
+          34.4766845703125,
+          30.928091049194336,
+          27.808826446533203
+        ]
+      },
+      "signature": "ff5d7b5097c5f64bfe418ce54474d4eb14c99f9e939167b85cda76bf83941fc3",
+      "total_us": 111482
+    },
+    {
+      "candidate": "谢谢大家的支持",
+      "guard": "Ok(())",
+      "id": "s39",
+      "scores": {
+        "edited_first": [
+          34.301170349121094,
+          32.33142852783203
+        ],
+        "ending": [
+          35.381919860839844,
+          31.489036560058594,
+          28.066434860229492
+        ],
+        "original_first": [
+          34.129844665527344,
+          32.23151779174805
+        ]
+      },
+      "signature": "2029f13612992c44dfa4d7698d0fcdc8276013c77efa34181e9c6209b0582a86",
+      "total_us": 356702
+    },
+    {
+      "candidate": "请保留版本号v2.0和温度-8度",
+      "guard": "Ok(())",
+      "id": "s40",
+      "scores": {
+        "ending": [
+          35.173828125,
+          31.465858459472656,
+          28.042091369628906
+        ]
+      },
+      "signature": "073a31c8a50653c6badc66f88ec640e5c519942546e21eeaee54d833959ea73f",
+      "total_us": 113304
+    },
+    {
+      "candidate": "Tengo dos entradas para el concierto",
+      "guard": "Ok(())",
+      "id": "s41",
+      "scores": {
+        "edited_first": [
+          33.562660217285156,
+          31.870895385742188
+        ],
+        "ending": [
+          35.260528564453125,
+          31.339147567749023,
+          28.54285430908203
+        ],
+        "original_first": [
+          33.5953254699707,
+          32.227935791015625
+        ]
+      },
+      "signature": "08d5ebc78cbece38a2d012838a98996887edc55037345780cf3ecdcb95bed2b5",
+      "total_us": 442409
+    },
+    {
+      "candidate": "En la sala hay tres ventanas",
+      "guard": "Ok(())",
+      "id": "s42",
+      "scores": {
+        "edited_first": [
+          32.59790802001953,
+          31.497915267944336
+        ],
+        "ending": [
+          34.872413635253906,
+          30.76293182373047,
+          27.714601516723633
+        ],
+        "original_first": [
+          32.668514251708984,
+          31.58173942565918
+        ]
+      },
+      "signature": "97fc82c2086df4940c04b41e2f6ce76221139c686108ddcf974fa279e6a34d3b",
+      "total_us": 423623
+    },
+    {
+      "candidate": "La rama feature-X ya está en GitHub",
+      "guard": "Ok(())",
+      "id": "s43",
+      "scores": {
+        "edited_first": [
+          34.25678253173828,
+          32.47795104980469
+        ],
+        "ending": [
+          35.403892517089844,
+          31.15083122253418,
+          28.487592697143555
+        ],
+        "original_first": [
+          34.314369201660156,
+          32.673500061035156
+        ]
+      },
+      "signature": "0a28b396109a5195483c3686f31fbb5247a9c7d7b03ee9aa41b9645e1fc8f4c4",
+      "total_us": 430582
+    },
+    {
+      "candidate": "El examen es el martes por la tarde",
+      "guard": "Ok(())",
+      "id": "s44",
+      "scores": {
+        "edited_first": [
+          32.948726654052734,
+          31.80512237548828
+        ],
+        "ending": [
+          35.617774963378906,
+          31.918224334716797,
+          28.572858810424805
+        ],
+        "original_first": [
+          32.90460205078125,
+          31.504985809326172
+        ]
+      },
+      "signature": "2e85bc7e8578e8d979258127d8f3696267d9c71959ac2973e91f0e490fc9212d",
+      "total_us": 442504
+    },
+    {
+      "candidate": "La médica es Lucía este mes",
+      "guard": "Ok(())",
+      "id": "s45",
+      "scores": {
+        "edited_first": [
+          33.00661849975586,
+          32.535804748535156
+        ],
+        "ending": [
+          35.48633575439453,
+          31.606647491455078,
+          28.615642547607422
+        ],
+        "original_first": [
+          33.384666442871094,
+          31.958858489990234
+        ]
+      },
+      "signature": "3a6d7b05bbf042459510e5abaf3ddc947549ff5eb61e96778331631231135955",
+      "total_us": 426947
+    },
+    {
+      "candidate": "Invita a Clara Inés Vidal al ensayo",
+      "guard": "Ok(())",
+      "id": "s46",
+      "scores": {
+        "edited_first": [
+          33.5264778137207,
+          32.15571212768555
+        ],
+        "ending": [
+          35.420379638671875,
+          31.794921875,
+          28.340599060058594
+        ],
+        "original_first": [
+          33.967586517333984,
+          31.92615509033203
+        ]
+      },
+      "signature": "9930943a193384c2bb51c84dd428c11fef0c4c3b54c89838a3f0561016912b02",
+      "total_us": 445460
+    },
+    {
+      "candidate": "Escribe una disculpa por el retraso",
+      "guard": "Ok(())",
+      "id": "s47",
+      "scores": {
+        "ending": [
+          35.2276725769043,
+          31.146228790283203,
+          27.92330551147461
+        ]
+      },
+      "signature": "6531ca78f7ddb941ad4c0fde1372a970623f1d263bcbd27586428d6c760c7734",
+      "total_us": 109471
+    },
+    {
+      "candidate": "Cuánto cuesta el billete a Sevilla",
+      "guard": "Ok(())",
+      "id": "s48",
+      "scores": {
+        "ending": [
+          34.90377426147461,
+          30.530960083007812,
+          27.70109748840332
+        ]
+      },
+      "signature": "dbe8df4b4fdc57c6ab84c7acaed8341f2d02cb9e48d75781ec4e7721e1643293",
+      "total_us": 123470
+    },
+    {
+      "candidate": "El agua está muy fría",
+      "guard": "Ok(())",
+      "id": "s49",
+      "scores": {
+        "edited_first": [
+          33.727455139160156,
+          32.323062896728516
+        ],
+        "ending": [
+          34.422447204589844,
+          31.001102447509766,
+          28.0880126953125
+        ],
+        "original_first": [
+          33.76405334472656,
+          32.1906852722168
+        ]
+      },
+      "signature": "990049882597008735d2b75d80c038621bdda97eaa137cb079246bf227aa7ba7",
+      "total_us": 514322
+    },
+    {
+      "candidate": "El saldo es -3,50 y el código es AB-17",
+      "guard": "Ok(())",
+      "id": "s50",
+      "scores": {
+        "ending": [
+          34.74107360839844,
+          30.590087890625,
+          27.60037612915039
+        ]
+      },
+      "signature": "1f18f59bdb918120eaa94d638824c4faca85ae552f837d4a1297a3daacad9288",
+      "total_us": 109928
+    },
+    {
+      "candidate": "Wir treffen uns vor der Bibliothek",
+      "guard": "Ok(())",
+      "id": "s51",
+      "scores": {
+        "edited_first": [
+          33.20829391479492,
+          31.53196907043457
+        ],
+        "ending": [
+          35.4739990234375,
+          31.154598236083984,
+          28.19074249267578
+        ],
+        "original_first": [
+          33.319053649902344,
+          31.99839210510254
+        ]
+      },
+      "signature": "a1c201f6afc6670325eba297090869d399e21ff82df93f6f20e0a1cdacf1fd31",
+      "total_us": 479428
+    },
+    {
+      "candidate": "Ich brauche den roten Ordner",
+      "guard": "Ok(())",
+      "id": "s52",
+      "scores": {
+        "edited_first": [
+          33.328304290771484,
+          31.606670379638672
+        ],
+        "ending": [
+          34.90399169921875,
+          30.615901947021484,
+          27.851173400878906
+        ],
+        "original_first": [
+          33.285179138183594,
+          31.87245750427246
+        ]
+      },
+      "signature": "a45f094fdf49638662d9fc208f098f621460a341ad82dcdd072478c243f59e9c",
+      "total_us": 433491
+    },
+    {
+      "candidate": "Bitte öffne den Pull Request in GitHub",
+      "guard": "Ok(())",
+      "id": "s53",
+      "scores": {
+        "edited_first": [
+          33.11798858642578,
+          31.521434783935547
+        ],
+        "ending": [
+          35.37187194824219,
+          31.343059539794922,
+          28.472211837768555
+        ],
+        "original_first": [
+          33.116783142089844,
+          31.801128387451172
+        ]
+      },
+      "signature": "917eb6c4132fcefb7771e6b2adacbcb37b41ccd195828bf41da33a9b472e8f33",
+      "total_us": 448835
+    },
+    {
+      "candidate": "Der Kurs startet am Freitag um neun",
+      "guard": "Ok(())",
+      "id": "s54",
+      "scores": {
+        "edited_first": [
+          32.58177185058594,
+          31.870418548583984
+        ],
+        "ending": [
+          35.29889678955078,
+          31.263351440429688,
+          28.07554054260254
+        ],
+        "original_first": [
+          33.13642120361328,
+          31.549922943115234
+        ]
+      },
+      "signature": "950390183b7816132dc8f6bdf5f96ba4b4d8ed2b19bfaacb6be369b960d1defe",
+      "total_us": 488126
+    },
+    {
+      "candidate": "Bitte frag Nina nach dem Schlüssel",
+      "guard": "Ok(())",
+      "id": "s55",
+      "scores": {
+        "edited_first": [
+          32.90386962890625,
+          31.503265380859375
+        ],
+        "ending": [
+          35.249664306640625,
+          31.42230987548828,
+          28.766578674316406
+        ],
+        "original_first": [
+          32.94640350341797,
+          31.386890411376953
+        ]
+      },
+      "signature": "5e107bcd3ac31752b500560a69d097e7a85dcb3edac632ecb665d7aaa3423171",
+      "total_us": 445675
+    },
+    {
+      "candidate": "Helga Anna Wolf leitet den Kurs",
+      "guard": "Ok(())",
+      "id": "s56",
+      "scores": {
+        "edited_first": [
+          33.517208099365234,
+          32.306419372558594
+        ],
+        "ending": [
+          35.32731628417969,
+          31.479700088500977,
+          28.611228942871094
+        ],
+        "original_first": [
+          33.49513626098633,
+          32.195518493652344
+        ]
+      },
+      "signature": "3f9a2f1acb56bcf80ef8033513c0515bed317297589d57912eceaceeb858cff5",
+      "total_us": 464856
+    },
+    {
+      "candidate": "Schreib mir eine kurze Absage",
+      "guard": "Ok(())",
+      "id": "s57",
+      "scores": {
+        "ending": [
+          34.67332077026367,
+          30.59013557434082,
+          27.715389251708984
+        ]
+      },
+      "signature": "cbfbce110b4a9c6258efa2e206565f2596a87b611cd9b75191cf40274b14719d",
+      "total_us": 117526
+    },
+    {
+      "candidate": "Wie lange dauert die Fahrt nach Wien",
+      "guard": "Ok(())",
+      "id": "s58",
+      "scores": {
+        "ending": [
+          34.214393615722656,
+          30.48112678527832,
+          27.529369354248047
+        ]
+      },
+      "signature": "7e59652f02f2fc56a7da58853904741d6a4a3da7227758091caf658cbc6a3319",
+      "total_us": 107748
+    },
+    {
+      "candidate": "Das war sehr knapp",
+      "guard": "Ok(())",
+      "id": "s59",
+      "scores": {
+        "edited_first": [
+          33.98896408081055,
+          32.75471496582031
+        ],
+        "ending": [
+          34.80176544189453,
+          31.040773391723633,
+          28.03348159790039
+        ],
+        "original_first": [
+          33.91850280761719,
+          32.555755615234375
+        ]
+      },
+      "signature": "f6e42591e2653853851de54710ef9d09387af8a80eb500926609e2fba515e616",
+      "total_us": 415099
+    },
+    {
+      "candidate": "Die Temperatur ist -4,5 Grad um 08:30 Uhr",
+      "guard": "Ok(())",
+      "id": "s60",
+      "scores": {
+        "ending": [
+          35.836326599121094,
+          31.516132354736328,
+          28.301944732666016
+        ]
+      },
+      "signature": "8326275be85d42be8b02957e0b321525f839c08310c8f7fa5277e226c2d0bae8",
+      "total_us": 114399
+    },
+    {
+      "candidate": "On attend le dernier bus",
+      "guard": "Ok(())",
+      "id": "s61",
+      "scores": {
+        "edited_first": [
+          33.58799743652344,
+          32.13554000854492
+        ],
+        "ending": [
+          34.931644439697266,
+          31.302095413208008,
+          28.33318328857422
+        ],
+        "original_first": [
+          33.84159851074219,
+          32.43220901489258
+        ]
+      },
+      "signature": "3e5014b9ebb8404d33e59626202d43a44eace759a51b6a63cabb217e83ff510e",
+      "total_us": 427395
+    },
+    {
+      "candidate": "Le dossier est sur la table",
+      "guard": "Ok(())",
+      "id": "s62",
+      "scores": {
+        "edited_first": [
+          33.28788375854492,
+          31.998741149902344
+        ],
+        "ending": [
+          34.926055908203125,
+          31.183876037597656,
+          28.01165771484375
+        ],
+        "original_first": [
+          33.293182373046875,
+          32.10907745361328
+        ]
+      },
+      "signature": "ce23acaacfa74d8e647ccaeeea41ea4a2c71a4c5ddd8d3e09809c135d3b107e4",
+      "total_us": 422768
+    },
+    {
+      "candidate": "Vérifie la version de Node.js sur Linux",
+      "guard": "Ok(())",
+      "id": "s63",
+      "scores": {
+        "edited_first": [
+          34.28990936279297,
+          32.59881591796875
+        ],
+        "ending": [
+          35.29096984863281,
+          31.76643180847168,
+          28.640050888061523
+        ],
+        "original_first": [
+          34.12342834472656,
+          32.79515075683594
+        ]
+      },
+      "signature": "3f964daefa01706aed979ff349cc94de969884beeca173dcc732173c4f582ecf",
+      "total_us": 451019
+    },
+    {
+      "candidate": "Le musée ouvre jeudi à midi",
+      "guard": "Ok(())",
+      "id": "s64",
+      "scores": {
+        "edited_first": [
+          33.36865234375,
+          32.0978889465332
+        ],
+        "ending": [
+          35.29438400268555,
+          31.68547248840332,
+          28.284793853759766
+        ],
+        "original_first": [
+          33.24124526977539,
+          31.89720916748047
+        ]
+      },
+      "signature": "c25f2db15d1eba234f485e68bd9e316d93f613e27333e38b026e1fac26f7c54f",
+      "total_us": 460439
+    },
+    {
+      "candidate": "Préviens Léa avant demain",
+      "guard": "Ok(())",
+      "id": "s65",
+      "scores": {
+        "edited_first": [
+          32.974571228027344,
+          31.716079711914062
+        ],
+        "ending": [
+          35.431915283203125,
+          31.676898956298828,
+          28.313077926635742
+        ],
+        "original_first": [
+          32.684898376464844,
+          31.06235122680664
+        ]
+      },
+      "signature": "52f95a44975744ef144dc063f547b570febf346d42e561340f96c1893852ab9e",
+      "total_us": 446119
+    },
+    {
+      "candidate": "Le guide est Paul Jules Roy ce soir",
+      "guard": "Ok(())",
+      "id": "s66",
+      "scores": {
+        "edited_first": [
+          32.51424789428711,
+          31.823261260986328
+        ],
+        "ending": [
+          35.375450134277344,
+          31.69963264465332,
+          28.592945098876953
+        ],
+        "original_first": [
+          32.79115676879883,
+          31.97312355041504
+        ]
+      },
+      "signature": "1b6e3902e3b526c3fd388c517342c356e9d09a06367588337f8374af481ee7ec",
+      "total_us": 457272
+    },
+    {
+      "candidate": "Traduis cette phrase en espagnol",
+      "guard": "Ok(())",
+      "id": "s67",
+      "scores": {
+        "ending": [
+          33.085052490234375,
+          28.92202377319336,
+          24.875442504882812
+        ]
+      },
+      "signature": "c910e9ef31b95f002365d0fea4e66759a40b7956264b9d0ab00db96cf57667d5",
+      "total_us": 105545
+    },
+    {
+      "candidate": "Quel est le prix du trajet pour Lyon",
+      "guard": "Ok(())",
+      "id": "s68",
+      "scores": {
+        "ending": [
+          35.21175003051758,
+          30.69260597229004,
+          27.808082580566406
+        ]
+      },
+      "signature": "285daa470e8f5c9effc567d0f052bc62b603a57e83598362544efb76d249733e",
+      "total_us": 105874
+    },
+    {
+      "candidate": "Le café est très chaud",
+      "guard": "Ok(())",
+      "id": "s69",
+      "scores": {
+        "edited_first": [
+          33.995689392089844,
+          32.76380920410156
+        ],
+        "ending": [
+          34.740745544433594,
+          31.187028884887695,
+          28.24530029296875
+        ],
+        "original_first": [
+          34.13531494140625,
+          32.59955596923828
+        ]
+      },
+      "signature": "4493a36adfc881341828006d7c5ce64eed2977de8ea629d62fe1cbb6a32f3fbc",
+      "total_us": 422858
+    },
+    {
+      "candidate": "La facture A-13 indique -6,25 euros",
+      "guard": "Ok(())",
+      "id": "s70",
+      "scores": {
+        "ending": [
+          35.97673797607422,
+          31.804447174072266,
+          28.205310821533203
+        ]
+      },
+      "signature": "8cee0d376f3ac61a3f856c84565c64c9738880a4cb5587328fdf1cf80837fac8",
+      "total_us": 122423
+    }
+  ],
+  "tokens": [
+    32,
+    33,
+    34
+  ]
+}

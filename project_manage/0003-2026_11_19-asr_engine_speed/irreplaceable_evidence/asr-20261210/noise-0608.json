@@ -1,0 +1,67 @@
+{
+  "published_Singlate_everyday_noise": {
+    "source": "https://huggingface.co/Singlate/Singlate-ASR-Korean-LongDistance-1.7B/raw/4f7a9b433a2f14c898f6c89af83a3103db9c8e9b/README.md",
+    "columns": [
+      "Qwen base CER %",
+      "fine-tuned CER %",
+      "fine-tuned minus base in percentage points"
+    ],
+    "values": {
+      "Construction site": [
+        "8.53",
+        "5.57",
+        "-2.96"
+      ],
+      "Street / roadside": [
+        "22.92",
+        "18.30",
+        "-4.62"
+      ],
+      "Cafe / restaurant": [
+        "28.19",
+        "22.48",
+        "-5.71"
+      ],
+      "Subway / bus / train interior": [
+        "2.52",
+        "3.44",
+        "0.92"
+      ],
+      "Mixed (two or more noise sources)": [
+        "24.90",
+        "26.78",
+        "1.88"
+      ],
+      "Same recordings, clean source signal": [
+        "5.14",
+        "3.88",
+        "-1.26"
+      ]
+    }
+  },
+  "published_JASK_table4_full": {
+    "source": "https://www.jask.or.kr/articles/xml/wJay/",
+    "columns": [
+      "1.7B CER no spaces %",
+      "0.6B CER no spaces %",
+      "0.6B minus 1.7B in percentage points"
+    ],
+    "values": {
+      "Meeting": [
+        "11.51",
+        "13.53",
+        "2.02"
+      ],
+      "Foreigner": [
+        "8.31",
+        "10.49",
+        "2.18"
+      ],
+      "LowQCall": [
+        "16.12",
+        "21.18",
+        "5.06"
+      ]
+    }
+  }
+}

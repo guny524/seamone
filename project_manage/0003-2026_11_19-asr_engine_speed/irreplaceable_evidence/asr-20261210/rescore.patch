@@ -1,0 +1,121 @@
+diff --git a/.tmp/conductor/2026-12-10-asr-15h/rescore-1008.py b/.tmp/conductor/2026-12-10-asr-15h/rescore-1008.py
+new file mode 100644
+index 0000000..bcf17d4
+--- /dev/null
++++ b/.tmp/conductor/2026-12-10-asr-15h/rescore-1008.py
+@@ -0,0 +1,115 @@
++"""Score only archived transcriptions, without running an ASR model."""
++import hashlib
++import json
++import unicodedata
++from pathlib import Path
++
++root = Path(__file__).resolve().parents[3]
++hyp = root / '.tmp/worktree-evidence/2-start-model-cer/research/hyp'
++run = Path(__file__).parent
++qwen = 'qwen3-asr-1.7b'
++small_qwen = 'qwen3-asr-0.6b'
++turbo = 'whisper-large-v3-turbo'
++models = (qwen, turbo, 'whisper-small', 'whisper-base', small_qwen)
++spec = json.loads((root / 'model_eval/data/eval_ids.json').read_text())['sets']
++hashes = {}
++
++def read_rows(model, corpus):
++    path = hyp / model / (corpus + '.jsonl')
++    source = path.read_bytes()
++    hashes[str(path.relative_to(hyp))] = hashlib.sha256(source).hexdigest()
++    rows = [json.loads(line) for line in source.splitlines()]
++    ids = [row['id'] for row in rows]
++    assert ids == spec[corpus]['ids'][:len(rows)] and len(set(ids)) == len(ids)
++    return {row['id']: row for row in rows}
++
++def transform(text, keep_spaces, keep_punct):
++    kept = []
++    for ch in unicodedata.normalize('NFC', text).lower():
++        cat = unicodedata.category(ch)
++        if cat in ('Cc','Cf') or (cat.startswith('P') and not keep_punct) or (cat.startswith('Z') and not keep_spaces):
++            continue
++        kept.append(ch)
++    return ''.join(kept)
++
++def edits(reference, transcript):
++    prev = list(range(len(transcript) + 1))
++    for i, a in enumerate(reference, 1):
++        row = [i]
++        for j, b in enumerate(transcript, 1):
++            row.append(min(prev[j]+1, row[-1]+1, prev[j-1]+(a!=b)))
++        prev = row
++    return prev[-1]
++
++assert edits('가나','가나다') == 1 and edits('','안녕') == 2
++assert transform('안 녕! A₩3',False,False) == '안녕a₩3'
++assert transform('안 녕! A₩3',True,True) == '안 녕! a₩3'
++corpora = ('fleurs_ko','zeroth_ko')
++records = {corpus:{m:read_rows(m,corpus) for m in models} for corpus in corpora}
++variants = {'neither':(False,False),'spaces':(True,False),'punctuation':(False,True),'both':(True,True)}
++out = {}
++for label, group in [('matched_4', models[:4]), ('matched_5', models)]:
++    result = {}
++    for corpus, corpus_rows in records.items():
++        ids = sorted(set.intersection(*(set(corpus_rows[m]) for m in group)))
++        references = [corpus_rows[group[0]][i]['ref'] for i in ids]
++        assert all(corpus_rows[m][i]['ref'] == ref for i, ref in zip(ids,references,strict=True) for m in group)
++        result[corpus] = {
++            'utterances':len(ids),
++            'references_with_punct':sum(any(unicodedata.category(c).startswith('P') for c in ref) for ref in references),
++            'variants':{}
++        }
++        for v, switches in variants.items():
++            refs = [transform(t,*switches) for t in references]
++            errors = {m:sum(edits(ref, transform(corpus_rows[m][i]['hyp'], *switches)) for i,ref in zip(ids,refs,strict=True)) for m in group}
++            result[corpus]['variants'][v] = {'ref_chars':sum(map(len,refs)),'edits':errors}
++    result['total'] = {'utterances':sum(result[c]['utterances'] for c in corpora), 'variants':{}}
++    for v in variants:
++        n = sum(result[c]['variants'][v]['ref_chars'] for c in corpora)
++        sums = {m:sum(result[c]['variants'][v]['edits'][m] for c in corpora) for m in group}
++        result['total']['variants'][v] = {'ref_chars':n,'edits':sums}
++    for corpus, table in result.items():
++        for v, cell in table['variants'].items():
++            cell['cer_percent'] = {m:round(e/cell['ref_chars']*100,3) for m,e in cell['edits'].items()}
++    out[label] = result
++base = json.loads((run/'first-check.json').read_text())
++assert out['matched_4']['total']['variants']['neither']['edits'] == base['edit_errors']
++assert out['matched_4']['total']['variants']['neither']['ref_chars'] == base['reference_characters']
++assert out['matched_4']['total']['utterances']==64 and out['matched_5']['total']['utterances']==27
++(run/'normalization-1008.json').write_text(json.dumps({'sha256':hashes,'results':out},ensure_ascii=False,indent=2)+'\n')
++for label, result in out.items():
++    for corpus, part in result.items():
++        print(label,corpus,part['utterances'],'refs with punctuation',part.get('references_with_punct'))
++        for v,cell in part['variants'].items():
++            print(v,cell['ref_chars'],list(cell['cer_percent'].values()))
++
++# Reuse the same resampled utterances for both models and every spelling rule.
++from random import Random
++
++rng = Random(20261210)
++paired = {}
++strata = []
++for corpus in corpora:
++    ids = sorted(set.intersection(*(set(records[corpus][m]) for m in models)))
++    strata.append([
++        {v: (len(ref),edits(ref,transform(records[corpus][small_qwen][i]['hyp'],*switches))
++                        - edits(ref,transform(records[corpus][turbo][i]['hyp'],*switches)))
++         for v,switches in variants.items()
++         for ref in [transform(records[corpus][qwen][i]['ref'],*switches)]}
++        for i in ids
++    ])
++replicates = 10000
++draws = {v:[] for v in variants}
++for _ in range(replicates):
++    sample = [row for rows in strata for row in rng.choices(rows,k=len(rows))]
++    for v in variants:
++        den = sum(row[v][0] for row in sample)
++        draws[v].append(100*sum(row[v][1] for row in sample)/den)
++for v, values in draws.items():
++    values.sort()
++    paired[v] = [round(values[249],3),round(values[9749],3)]
++saved_path = run/'normalization-1008.json'
++saved = json.loads(saved_path.read_text())
++saved['paired_bootstrap'] = {'models':[small_qwen,turbo],'difference':'first_minus_second_pp','strata':list(corpora),'unit':'utterance','draws':replicates,'seed':20261210,'percentile_interval_95':paired}
++saved_path.write_text(json.dumps(saved,ensure_ascii=False,indent=2)+'\n')
++print('paired intervals in pp',paired)

@@ -147,9 +147,9 @@
   - 실행(커밋 24ff6d2, 2026-11-19 06:09 에 메인이 push 하고 draft PR 을 열었다): `ci` push 44398448917 과 pull_request 44398471687 의 `lint-test`(4분 38초)가 성공했고, `build` pull_request 44398471809 의 `desktop (macos-arm64)`, `desktop (macos-x86_64)`, `desktop (windows-x86_64)`, `desktop (linux-x86_64)`, `android`, `ios` 여섯 job 이 모두 첫 시도에서 성공했다(4분 9초 ~ 6분 44초), 실패한 job 이 없어 고칠 로그 오류 줄도 없다
   - artifact(`gh run download 44398471809` 로 받은 파일의 이름과 바이트): `seamone-macos-arm64/dmg/seamone_0.1.0_aarch64.dmg` 2,227,221, `seamone-macos-x86_64/dmg/seamone_0.1.0_x64.dmg` 2,378,247, `seamone-windows-x86_64/nsis/seamone_0.1.0_x64-setup.exe` 1,477,948 과 `seamone-windows-x86_64/msi/seamone_0.1.0_x64_en-US.msi` 2,162,688, `seamone-linux-x86_64/deb/seamone_0.1.0_amd64.deb` 2,092,248 과 `seamone-linux-x86_64/appimage/seamone_0.1.0_amd64.AppImage` 80,640,504, `seamone-android-apk/universal/debug/app-universal-debug.apk` 52,237,431(artifact 압축본 16,460,514), `seamone-ios-simulator/seamone-ios-simulator.zip` 15,257,495
   - 내용 확인: APK 의 `lib/` 는 `arm64-v8a/libseamone_lib.so` 하나, iOS zip 의 `seamone.app/seamone` 은 Mach-O arm64 에 `platform IOSSIMULATOR`(minos 15.0)이고, macOS dmg 의 `.app` 은 `CFBundleIdentifier io.github.guny524.seamone`, 버전 0.1.0, ad-hoc 서명, 5.0MB 다, 로그의 경고는 실패가 아니다(iOS 의 `No code signing certificates found` 는 `--no-sign` 때문이고 Android 의 `source value 8 is obsolete` 는 Tauri 가 만든 `gen/android` 템플릿의 Java 8 설정이다)
-  - 첫 화면 확인: CI 가 만든 macOS arm64 dmg 의 `.app` 을 이 노트북에서 실행해 창을 맨 앞으로 올리고 캡처하니 `seamone` 과 `seamone 0.1.0` 이 보인다(7-16, 캡처는 이슈 폴더 `.tmp/macos-arm64-app-window.png`), macOS x86_64, Windows, Linux, Android 의 설치 파일은 이 노트북에서 실행하지 못했다(사람 시험)
+  - 첫 화면 확인: CI 가 만든 macOS arm64 dmg 의 `.app` 을 이 노트북에서 실행해 창을 맨 앞으로 올리고 캡처하니 `seamone` 과 `seamone 0.1.0` 이 보인다(7-16, 캡처는 이슈 폴더 [macOS 첫 화면](irreplaceable_evidence/macos-arm64-app-window.png)), macOS x86_64, Windows, Linux, Android 의 설치 파일은 이 노트북에서 실행하지 못했다(사람 시험)
 - [ ] 7-11. 8절 수정 요약을 쓰고 마지막 보고를 쓴다
-(아래 7-12 ~ 7-15 는 Codex Sol high 의 읽기 전용 검토(06:25 시작 06:30 끝, 대상은 커밋 24ff6d2 하나)가 낸 지적 네 개를 메인이 원문으로 확인해 만든 칸이다, 검토자는 clippy 와 시험을 sandbox 의 쓰기 거부로 돌리지 못했고 서식 검사는 통과했다고 보고했다, 출처는 이슈 폴더 `.tmp/review-cells-1.md`)
+(아래 7-12 ~ 7-15 는 Codex Sol high 의 읽기 전용 검토(06:25 시작 06:30 끝, 대상은 커밋 24ff6d2 하나)가 낸 지적 네 개를 메인이 원문으로 확인해 만든 칸이다, 검토자는 clippy 와 시험을 sandbox 의 쓰기 거부로 돌리지 못했고 서식 검사는 통과했다고 보고했다, 지적과 수정 결과는 아래 각 항목에 적었다)
 - [ ] 7-12. [낮음, 방향 검토] CI 와 Makefile 의 설치 파일 빌드 명령이 둘이고 로컬 설치 파일 빌드를 안내해 프로젝트 결정 PD4(설치 파일은 GitHub Actions 에서만 만든다)와 어긋난다 / 무엇이: `.github/workflows/build.yml:77` 은 `cargo tauri build --target ... --bundles ...` 를 직접 부르고 `Makefile:34-35` 의 `build` target 은 CI 가 쓰지 않는다, README 3-2 는 "`make build`: 지금 OS 의 설치 파일을 만든다" 라고 안내한다 / 고칠 방향: desktop job 의 그 단계가 `make build TAURI_BUILD_ARGS="--target ${{ matrix.target }} --bundles ${{ matrix.bundles }}"` 를 부르게 해 Makefile 을 설치 파일 빌드 명령의 유일한 정의로 두고, README 3-2 의 `make build` 줄을 "CI 가 설치 파일을 만드는 명령이다, 이 프로젝트는 로컬에서 설치 파일을 만들지 않는다(PD4)" 로 바꾼다, Windows runner 에 `make` 가 없어 실패하면 그 단계 앞에 `if: runner.os == 'Windows'` 로 `choco install make -y` 를 더한다 / 검증: CI 의 desktop 네 job 이 통과하고 artifact 네 개가 그대로 올라온다
   - 고친 것(CI 확인 대기): `.github/workflows/build.yml:83-85` 의 단계 `Build the installers` 가 `make build TAURI_BUILD_ARGS="--target ${{ matrix.target }} --bundles ${{ matrix.bundles }}"` 를 `shell: bash` 로 부른다(전: `cargo tauri build --target ... --bundles ...` 를 직접 불렀다), `:65-67` 에 Windows 전용 단계 `choco install make --version=4.4.1 -y --no-progress` 를 더했다(Chocolatey 커뮤니티 feed 의 `make` 최신 판이 4.4.1 이다, Windows runner 이미지 목록에 make 가 없다), `README.md:45` 의 `make build` 줄을 "CI 가 설치 파일을 만드는 명령이고 이 프로젝트는 노트북에서 설치 파일을 만들지 않는다" 로 바꿨다(전: "지금 OS 의 설치 파일을 만든다, macOS 에서는 `target/release/bundle/` 아래 `.app` 과 `.dmg` 가 나온다")
   - 남은 검증: CI 의 desktop 네 job 이 통과하고 artifact 네 개가 그대로 올라오는지(push 뒤, Windows 에서 `make` 가 잡히는지가 불확실하다)
@@ -167,7 +167,7 @@
   - 남은 검증: CI 의 `make test`(ubuntu-22.04)에서 같은 시험이 통과하는지(push 뒤)
 (아래 7-16 은 worker 가 7-10 의 설치 파일 확인 중 직접 찾은 결함이다)
 - [x] 7-16. [높음, 실행 확인] CI 가 만든 macOS 앱의 창이 비어 있다(제목 줄 `seamone` 만 보이고 화면 글자가 없다) / 무엇이: CI 의 `desktop (macos-arm64)`(실행 44398471809)가 올린 dmg(`seamone_0.1.0_aarch64.dmg`)의 `.app` 을 이 노트북에서 `open -n` 으로 실행하면 800x600 창이 뜨지만 안쪽이 CSS 배경색(`#f8fafc`, 캡처 픽셀 (248,250,252))만 칠해지고 `h1` 과 `seamone 0.1.0` 이 없다, 같은 코드의 debug 화면 산출물은 WKWebView 에서(`window.__TAURI__.core.invoke` 를 흉내 내) `seamone` 과 `seamone 0.1.0` 을 그린다 / 원인: 아직 모른다, 아래 4-2 에 확인 과정을 적는다 / 고칠 방향: 원인을 찾은 뒤 적는다 / 검증: 고친 코드로 만든 `.app` 을 같은 방법(`open -n` 과 창 캡처)으로 열어 `seamone 0.1.0` 이 보인다
-  - 결과(결함이 아니었다): 처음 빈 창은 창이 맨 앞이 아니어서 WebKit 이 DOM 갱신을 그리지 않은 것이다, 같은 `.app` 을 `open -n` 으로 띄우고 `open` 으로 한 번 더 열어 맨 앞으로 올린 뒤 캡처하면 큰 글씨 `seamone` 과 `seamone 0.1.0` 이 보인다, `0.1.0` 은 화면이 Tauri command `get_app_info` 를 실제 IPC 로 불러 받은 값이라 창, 화면(WASM), IPC, command, core 한 줄기가 릴리스 앱에서 통한다(캡처 `.tmp/macos-arm64-app-window.png`)
+  - 결과(결함이 아니었다): 처음 빈 창은 창이 맨 앞이 아니어서 WebKit 이 DOM 갱신을 그리지 않은 것이다, 같은 `.app` 을 `open -n` 으로 띄우고 `open` 으로 한 번 더 열어 맨 앞으로 올린 뒤 캡처하면 큰 글씨 `seamone` 과 `seamone 0.1.0` 이 보인다, `0.1.0` 은 화면이 Tauri command `get_app_info` 를 실제 IPC 로 불러 받은 값이라 창, 화면(WASM), IPC, command, core 한 줄기가 릴리스 앱에서 통한다(캡처 [macOS 첫 화면](irreplaceable_evidence/macos-arm64-app-window.png))
   - 근거: (1) 같은 코드의 debug 와 release 화면 산출물을 WKWebView 로 열면 http 와 `tauri://` 흉내(Tauri 의 응답 헤더 `Content-Type`, `Access-Control-Allow-Origin` 과 같게, `window.__TAURI__` 는 흉내) 모두 `seamone` 과 `seamone 0.1.0` 을 그린다(release wasm 140,942바이트), (2) 내가 띄운 보이는 창(맨 앞으로 올림)의 캡처에는 글씨가 담긴다, (3) 이 세션은 사용자 입력이 3시간 넘게(HID 대기 11,799초) 없었고 `UserIsActive 0` 이라, `open -n` 만으로 띄운 창은 가려진 것으로 취급됐다고 추측한다(화면 잠금인지는 확인하지 못했다)
   - 고칠 것: 없다, 사람 시험에서 창이 비어 보이면 창을 한 번 눌러 맨 앞으로 올린다
 
@@ -227,13 +227,13 @@ main의 `Makefile`, `app/src-tauri/`, `app/ui/`, `.github/workflows/{ci,build}.y
 
 ## 9. 지금 상태
 - 메인이 직접 확인한 것: 브랜치가 main 에 merge 됐다(merge 커밋 8f7e917, 2026-11-19 08:36), 마지막 CI 는 `ci` 둘과 `build` 의 job 6개가 모두 성공이고 Android job 의 로그에 `committed keystore: 'true'` 와 레포 키와 같은 sha256 이 찍혔다, 설치 파일 여덟 개의 형식을 받아 `file` 로 확인했다(첫 CI 기준), 로컬 `make lint` 와 `make test` 는 두 번 EXIT=0
-- worker 주장(아직 확인 전): CI 가 만든 macOS 앱을 노트북에서 실행해 첫 화면(`seamone`, `seamone 0.1.0`)이 뜬다(캡처 `.tmp/macos-arm64-app-window.png`, 처음 창이 비어 보인 것은 창이 맨 앞이 아니어서로 추측)
+- worker 주장(아직 확인 전): CI 가 만든 macOS 앱을 노트북에서 실행해 첫 화면(`seamone`, `seamone 0.1.0`)이 뜬다(캡처 [macOS 첫 화면](irreplaceable_evidence/macos-arm64-app-window.png), 처음 창이 비어 보인 것은 창이 맨 앞이 아니어서로 추측)
 - 남은 것: 사람 시험(10-4), 이슈 마무리 코멘트와 끝내기 승인(사람 시험 뒤)
 - 판단거리: 앱 identifier(D4)와 임시 아이콘은 사용자 확인 대기(추천 그대로), 새 이슈 후보는 프로젝트 board 5-4
 
 ## 10. Closing
 ### 10-1. 검토
-- Codex Sol(`gpt-6.1-sol`) high 읽기 전용 두 번: 첫 검토(06:25, 지적 네 개: 낮음 둘, 중간 둘)는 모두 원문을 열어 맞다고 확인해 받아 고쳤다(커밋 4c4d2e4), 두 번째 검토(08:07 시작 08:13 끝)는 이전 지적 네 개를 고쳐짐 셋과 일부 하나(Android 키가 캐시 하나에만 기대는 것)로 판정하고 새 지적 둘(낮음: README 가 모바일 빌드도 `make build` 로 설명, 중간: 캐시만으로는 Android 키가 보존되지 않는 경로)을 냈다, 둘 다 원문으로 확인해 받아 고쳤다(c2c9e91 는 README 와 workflow, 2337513 는 레포에 시험용 키를 두는 것), 검토 반복은 두 번에서 멈추는 규칙(review skill 4절)이라 세 번째 검토 대신 CI 로 확인했다, 해당 없음으로 둔 지적은 없다, 원문은 `.tmp/review/codex-1.md`, `codex-3.md`
+- Codex Sol(`gpt-6.1-sol`) high 읽기 전용 두 번: 첫 검토(06:25, 지적 네 개: 낮음 둘, 중간 둘)는 모두 원문을 열어 맞다고 확인해 받아 고쳤다(커밋 4c4d2e4), 두 번째 검토(08:07 시작 08:13 끝)는 이전 지적 네 개를 고쳐짐 셋과 일부 하나(Android 키가 캐시 하나에만 기대는 것)로 판정하고 새 지적 둘(낮음: README 가 모바일 빌드도 `make build` 로 설명, 중간: 캐시만으로는 Android 키가 보존되지 않는 경로)을 냈다, 둘 다 원문으로 확인해 받아 고쳤다(c2c9e91 는 README 와 workflow, 2337513 는 레포에 시험용 키를 두는 것), 검토 반복은 두 번에서 멈추는 규칙(review skill 4절)이라 세 번째 검토 대신 CI 로 확인했다, 해당 없음으로 둔 지적은 없다
 ### 10-2. 커밋 직전 증거 대조
 - 검증한 판본: 이슈 브랜치 2337513, 그때의 기준 브랜치 0ef6953
 - 마지막 수정 뒤 시험: 2337513 는 CI 로 확인했다(`ci` push, `ci` pull_request, `build` pull_request 모두 success, `build` 의 Android job 에서 레포 키 사용 확인), 로컬 시험은 4c4d2e4 에서 `make lint`, `make test` EXIT=0(시험 4개)
@@ -247,7 +247,7 @@ main의 `Makefile`, `app/src-tauri/`, `app/ui/`, `.github/workflows/{ci,build}.y
 ### 10-4. 사람 시험
 - 설치 파일을 받아 실행하면 첫 화면이 뜨는지: macOS 는 worker 가 CI 앱을 실행해 확인했다고 보고했다(메인 미확인), Windows, Linux, Android 는 대기, 방법은 README 3-3과 3-4
 ### 10-5. 자원
-- 받은 CI 설치 파일 사본을 지웠다. 이 경로를 이어 쓴 받아쓰기 엔진 공통 코드가 `develop`에 들어간 뒤 2026-11-22에 Orca 작업 사본을 정리했다. 이슈 폴더 `.tmp/`의 확인 도구와 캡처는 설치 시험 뒤 이슈를 닫을 때 지운다
+- 받은 CI 설치 파일 사본을 지웠다. 이 경로를 이어 쓴 받아쓰기 엔진 공통 코드가 `develop`에 들어간 뒤 2026-11-22에 Orca 작업 사본을 정리했다. [macOS 설치 확인 화면](irreplaceable_evidence/macos-arm64-app-window.png)과 [시험 보고](issue_log.md)를 보관한다
 ### 10-6. 이슈 마무리 코멘트
 - 상태: 사람 시험 뒤에 쓴다(진행 요약은 이슈에 올렸다)
 - 관련 MR: https://github.com/guny524/seamone/pull/6 (merge 됨)

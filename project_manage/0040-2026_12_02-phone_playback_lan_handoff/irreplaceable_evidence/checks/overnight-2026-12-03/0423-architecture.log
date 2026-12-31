@@ -1,0 +1,79 @@
+/Library/Developer/CommandLineTools/usr/bin/make -k check-lint-policy check-research-deletions test-architecture
+python3 scripts/check_comments.py
+python3 scripts/check_crate_boundaries.py
+python3 scripts/check_lint_exceptions.py
+python3 scripts/check_runtime_api.py
+python3 scripts/check_playback_boundary.py
+python3 scripts/check_unsafe_files.py
+python3 scripts/check_review_writes.py
+python3 scripts/check_research_deletions.py
+python3 scripts/test_research_deletions.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.012s
+
+OK
+python3 scripts/test_crate_boundaries.py
+.........................................
+----------------------------------------------------------------------
+Ran 41 tests in 6.618s
+
+OK
+python3 scripts/test_lint_exceptions.py
+..........................
+----------------------------------------------------------------------
+Ran 26 tests in 4.936s
+
+OK
+python3 scripts/test_runtime_api.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.025s
+
+OK
+python3 scripts/test_playback_boundary.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.987s
+
+OK
+python3 scripts/test_unsafe_files.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.902s
+
+OK
+python3 scripts/test_snapshot_baselines.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 1.170s
+
+OK
+python3 scripts/test_review_writes.py
+.....................
+----------------------------------------------------------------------
+Ran 21 tests in 0.162s
+
+OK
+python3 scripts/test_guard_integrity.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 3.358s
+
+OK
+python3 scripts/test_lint_execution.py
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 3.177s
+
+OK
+python3 scripts/test_comments.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.585s
+
+OK
+cargo fmt --all --check
+node --check app/ui/tests/review.mjs
+node --check app/ui/tests/fixture.mjs
+node --check app/ui/tests/fixture.test.mjs

@@ -24,13 +24,14 @@
       }
     ],
     "security": {
-      "capabilities": ["default", "capture"],
+      "capabilities": ["default", "capture", "status"],
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
       "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'"
     }
   },
   "bundle": {
     "active": true,
+    "resources": { "../../crates/seamone-asr/Silero-LICENSE.txt": "licenses/Silero-LICENSE.txt" },
     "targets": "all",
     "icon": [
       "icons/32x32.png",

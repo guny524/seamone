@@ -4,7 +4,7 @@ use super::{
     tests::{review, train, trained},
     *,
 };
-use crate::store_tests::Fixture;
+use crate::store_tests::{Fixture, system_entropy};
 use seamone_client::{
     LocalUpdate, ModelKey, Offer, RoundKey,
     evaluation::{Evaluator, Measurement, Metric, Unavailable},
@@ -66,7 +66,7 @@ fn stopped(fixture: &Fixture) -> (Segment, Vec<u8>) {
                 .unwrap()
                 .evaluate(&[0.0], &[[5; 32]], &[[6; 32]], &mut SameAnswers)
                 .unwrap();
-            outbox.sample_once(update, 1).unwrap();
+            outbox.sample_once(update, 1, system_entropy).unwrap();
             outbox.seal(REQUEST, 1).unwrap();
             Ok(())
         })

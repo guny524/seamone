@@ -1,9 +1,14 @@
 use crate::{audio::canonical_spec, playback_evidence::mutate_after_playback, store::Store};
 use seamone_asr::FakeTranscriber;
-use seamone_core::error_marks::ErrorMark;
+use seamone_core::error_marks::{ErrorMark, ErrorMarkBatch, SpeakerLine, SpeakerRanges};
 use seamone_core::review::{Action, LabelSource, Request, SampleRange, Segment, Verdict};
+use seamone_core::speech::{Language, LanguageChoice};
 use std::{fs, io::Cursor, path::PathBuf};
 use uuid::Uuid;
+
+pub(crate) fn system_entropy(bytes: &mut [u8]) -> std::io::Result<()> {
+    getrandom::fill(bytes).map_err(std::io::Error::other)
+}
 
 pub(crate) struct Fixture {
     pub(crate) root: PathBuf,
@@ -31,7 +36,13 @@ impl Fixture {
         let info = store.import(&self.source).unwrap();
         let mut engine = FakeTranscriber::new().with_texts(vec!["네 안녕하세요".into()]);
         let segments = store
-            .transcribe(&info.id, &mut engine, "test", "fixture-v1")
+            .transcribe(
+                &info.id,
+                &mut engine,
+                &LanguageChoice::Auto,
+                "test",
+                "fixture-v1",
+            )
             .unwrap();
         (store, segments[0].clone())
     }
@@ -74,6 +85,7 @@ fn saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling() 
                 .collect(),
             "test",
             "fixture-v1",
+            Language::parse("ko").ok(),
         )
         .unwrap();
     let checked = mutate_after_playback(
@@ -105,6 +117,7 @@ fn saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling() 
             start: 4500,
             end: 6500,
         },
+        speaker: None,
     };
     let mut second_connection = f.store();
     let barrier = std::sync::Barrier::new(2);
@@ -158,8 +171,6 @@ fn saved_error_marks_reopen_and_flag_only_overlapping_rows_without_relabeling() 
 
 #[test]
 fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
-    use seamone_core::error_marks::ErrorMarkBatch;
-
     let f = Fixture::new();
     let (mut store, segment) = f.transcribed();
     let checked = mutate_after_playback(
@@ -185,6 +196,8 @@ fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
         recording_id: checked.recording_id.clone(),
         recording_revision: checked.recording_revision,
         ranges: vec![four, zero_and_one, four],
+        speaker: None,
+        others: Vec::new(),
     };
     let db = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_second BEFORE INSERT ON error_marks WHEN NEW.start_sample=8000 BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
@@ -252,8 +265,6 @@ fn batch_rolls_back_all_ranges_and_same_id_retries_once() {
 
 #[test]
 fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
-    use seamone_core::error_marks::ErrorMarkBatch;
-
     let f = Fixture::new();
     let (mut store, segment) = f.transcribed();
     let zero_and_one = SampleRange {
@@ -269,6 +280,8 @@ fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
         recording_id: segment.recording_id.clone(),
         recording_revision: segment.recording_revision,
         ranges: vec![zero_and_one, four],
+        speaker: None,
+        others: Vec::new(),
     };
     store.save_error_marks(&batch).unwrap();
     let marked = store.segment(&segment.id).unwrap();
@@ -329,6 +342,490 @@ fn remarking_dismissed_audio_refreshes_review_without_duplicate_sample_rows() {
     );
 }
 
+fn speaker_lines(f: &Fixture) -> (Store, Vec<Segment>) {
+    let mut store = f.store();
+    let info = store.import(&f.source).unwrap();
+    let segments = store
+        .commit_transcription(
+            &info,
+            [
+                (100, 800, Some(" A ")),
+                (200, 900, Some("B")),
+                (200, 700, Some("  ")),
+            ]
+            .into_iter()
+            .map(
+                |(start_ms, end_ms, speaker)| seamone_core::TranscriptSegment {
+                    start_ms,
+                    end_ms,
+                    text: "같은 때 한 말".into(),
+                    speaker: speaker.map(str::to_owned),
+                    timing: None,
+                },
+            )
+            .collect(),
+            "test",
+            "speakers",
+            Language::parse("ko").ok(),
+        )
+        .unwrap();
+    (store, segments)
+}
+
+#[test]
+fn speakers_survive_reopening_while_blank_names_stay_unknown_and_long_names_are_rejected() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let info = store.import(&f.source).unwrap();
+    let mut unnamed = seamone_core::TranscriptSegment {
+        start_ms: 0,
+        end_ms: 100,
+        text: "글".into(),
+        speaker: Some("가".repeat(43)),
+        timing: None,
+    };
+    for rejected in [true, false] {
+        let result = store.commit_transcription(
+            &info,
+            vec![unnamed.clone()],
+            "test",
+            "long-name",
+            Language::parse("ko").ok(),
+        );
+        assert_eq!(result.is_err(), rejected);
+        unnamed.speaker = None;
+    }
+    drop(store);
+    let reopened = f.store().segments(&saved[0].recording_id).unwrap();
+    assert_eq!(reopened, saved);
+    assert_eq!(
+        reopened
+            .iter()
+            .map(|segment| segment.speaker.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("A"), Some("B"), None]
+    );
+}
+
+#[test]
+fn marking_one_speaker_keeps_the_overlapping_speakers_confirmed_until_they_are_marked() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let checked = confirm_all(&mut store, &saved);
+    let id = &saved[0].recording_id;
+    let range = SampleRange {
+        start: 4_800,
+        end: 8_000,
+    };
+    let batch = |name: &str, speaker: Option<SpeakerLine>| ErrorMarkBatch {
+        id: name.into(),
+        recording_id: id.clone(),
+        recording_revision: 1,
+        ranges: vec![range],
+        speaker,
+        others: Vec::new(),
+    };
+    let confirmed = |store: &Store| {
+        store
+            .segments(id)
+            .unwrap()
+            .iter()
+            .map(|segment| segment.verified.is_some())
+            .collect::<Vec<_>>()
+    };
+    let named = |name: &str| Some(SpeakerLine::Named(name.into()));
+
+    assert!(
+        store
+            .save_error_marks(&batch("absent", named("C")))
+            .is_err()
+    );
+    assert_eq!(confirmed(&store), [true, true, true]);
+    assert_eq!(store.library(false).unwrap().pending_training, 3);
+
+    store.save_error_marks(&batch("a", named("A"))).unwrap();
+    store.save_error_marks(&batch("a", named("A"))).unwrap();
+    assert!(store.save_error_marks(&batch("a", named("B"))).is_err());
+    assert_eq!(confirmed(&store), [false, true, true]);
+    assert_eq!(store.segments(id).unwrap()[1..], checked[1..]);
+    assert_eq!(store.library(false).unwrap().pending_training, 2);
+
+    store
+        .save_error_marks(&batch("unknown", Some(SpeakerLine::Unknown)))
+        .unwrap();
+    assert_eq!(confirmed(&store), [false, true, false]);
+    store.save_error_marks(&batch("all", None)).unwrap();
+    assert_eq!(confirmed(&store), [false, false, false]);
+    store.save_error_marks(&batch("again", named("B"))).unwrap();
+    assert_eq!(store.library(false).unwrap().pending_training, 0);
+    drop(store);
+
+    let marks = f.store().error_mark_page(id, 0).unwrap().marks;
+    assert!(marks.iter().all(|mark| mark.range == range));
+    assert_eq!(
+        marks
+            .into_iter()
+            .map(|mark| mark.speaker)
+            .collect::<Vec<_>>(),
+        [named("A"), Some(SpeakerLine::Unknown), None, named("B")]
+    );
+}
+
+fn confirm_all(store: &mut Store, segments: &[Segment]) -> Vec<Segment> {
+    segments
+        .iter()
+        .map(|segment| {
+            mutate_after_playback(
+                store,
+                &request(
+                    segment,
+                    Action::Judge {
+                        verdict: Verdict::Yes,
+                    },
+                ),
+            )
+            .unwrap()
+        })
+        .collect()
+}
+
+fn marks_for_a_and_b(recording_id: &str) -> ErrorMarkBatch {
+    ErrorMarkBatch {
+        id: "a and b".into(),
+        recording_id: recording_id.into(),
+        recording_revision: 1,
+        ranges: vec![SampleRange {
+            start: 4_800,
+            end: 8_000,
+        }],
+        speaker: Some(SpeakerLine::Named("A".into())),
+        others: vec![SpeakerRanges {
+            ranges: vec![SampleRange {
+                start: 9_600,
+                end: 11_200,
+            }],
+            speaker: Some(SpeakerLine::Named("B".into())),
+        }],
+    }
+}
+
+fn assert_nothing_marked(store: &Store, confirmed: &[Segment]) {
+    let id = &confirmed[0].recording_id;
+    assert_eq!(store.segments(id).unwrap(), confirmed);
+    assert_eq!(
+        u64::try_from(confirmed.len()),
+        Ok(store.library(false).unwrap().pending_training)
+    );
+    assert_eq!(store.error_mark_page(id, 0).unwrap().marks, []);
+}
+
+#[test]
+fn marks_for_several_speakers_are_saved_together_or_not_at_all() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let checked = confirm_all(&mut store, &saved);
+    let id = &saved[0].recording_id;
+    let batch = marks_for_a_and_b(id);
+
+    let db = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_second_speaker BEFORE INSERT ON error_marks WHEN NEW.start_sample=9600 BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
+    assert_eq!(store.save_error_marks(&batch).unwrap_err(), "test failure");
+    assert_nothing_marked(&store, &checked);
+    db.execute_batch("DROP TRIGGER fail_second_speaker;")
+        .unwrap();
+
+    store.save_error_marks(&batch).unwrap();
+    store.save_error_marks(&batch).unwrap();
+    let conflicting = ErrorMarkBatch {
+        others: Vec::new(),
+        ..batch.clone()
+    };
+    assert!(store.save_error_marks(&conflicting).is_err());
+    let after = store.segments(id).unwrap();
+    for (before, now) in checked.iter().zip(&after).take(2) {
+        assert_eq!(now.verified, None);
+        assert_eq!(now.revision, before.revision + 1);
+        assert_eq!(now.error_marked_text.as_ref(), Some(&before.text));
+    }
+    assert_eq!(after[2], checked[2]);
+    assert_eq!(store.library(false).unwrap().pending_training, 1);
+
+    let [first, second] = [batch.ranges[0], batch.others[0].ranges[0]];
+    let named = |name: &str| Some(SpeakerLine::Named(name.into()));
+    let everyone = ErrorMarkBatch {
+        id: "everyone and a".into(),
+        speaker: None,
+        others: vec![SpeakerRanges {
+            ranges: vec![first],
+            speaker: named("A"),
+        }],
+        ..batch
+    };
+    store.save_error_marks(&everyone).unwrap();
+    for (before, now) in after.iter().zip(store.segments(id).unwrap()) {
+        assert_eq!(now.revision, before.revision + 1);
+    }
+    drop(store);
+    assert_eq!(
+        f.store()
+            .error_mark_page(id, 0)
+            .unwrap()
+            .marks
+            .into_iter()
+            .map(|mark| (mark.speaker, mark.range))
+            .collect::<Vec<_>>(),
+        [(named("A"), first), (named("B"), second), (None, first)]
+    );
+}
+
+#[test]
+fn one_invalid_speaker_rejects_the_marks_of_every_speaker() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let checked = confirm_all(&mut store, &saved);
+    let batch = marks_for_a_and_b(&saved[0].recording_id);
+    let valid = &batch.others[0];
+    let absent = SpeakerRanges {
+        speaker: Some(SpeakerLine::Named("C".into())),
+        ..valid.clone()
+    };
+    let outside = SpeakerRanges {
+        ranges: vec![SampleRange {
+            start: 15_999,
+            end: 16_001,
+        }],
+        ..valid.clone()
+    };
+    let empty = SpeakerRanges {
+        ranges: Vec::new(),
+        ..valid.clone()
+    };
+    for others in [
+        vec![absent],
+        vec![outside],
+        vec![empty],
+        vec![valid.clone(); 256],
+    ] {
+        let request = ErrorMarkBatch {
+            others,
+            ..batch.clone()
+        };
+        assert!(store.save_error_marks(&request).is_err());
+        assert_nothing_marked(&store, &checked);
+    }
+}
+
+#[test]
+fn a_speaker_mark_is_kept_on_top_of_a_mark_for_every_speaker() {
+    let f = Fixture::new();
+    let (mut store, saved) = speaker_lines(&f);
+    let id = &saved[0].recording_id;
+    let named = |name: &str| Some(SpeakerLine::Named(name.into()));
+    let range = |start, end| SampleRange { start, end };
+    let mut save = |name: &str, speaker, range| {
+        store
+            .save_error_marks(&ErrorMarkBatch {
+                id: name.into(),
+                recording_id: id.clone(),
+                recording_revision: 1,
+                ranges: vec![range],
+                speaker,
+                others: Vec::new(),
+            })
+            .unwrap();
+    };
+    save("everyone", None, range(0, 16_000));
+    save("b", named("B"), range(4_000, 8_000));
+    save("b again", named("B"), range(5_000, 9_000));
+    save("unknown", Some(SpeakerLine::Unknown), range(4_000, 8_000));
+    save("everyone again", None, range(4_000, 8_000));
+    drop(store);
+    assert_eq!(
+        f.store()
+            .error_mark_page(id, 0)
+            .unwrap()
+            .marks
+            .into_iter()
+            .map(|mark| (mark.speaker, mark.range))
+            .collect::<Vec<_>>(),
+        [
+            (None, range(0, 16_000)),
+            (named("B"), range(4_000, 8_000)),
+            (named("B"), range(8_000, 9_000)),
+            (Some(SpeakerLine::Unknown), range(4_000, 8_000)),
+        ]
+    );
+}
+
+#[test]
+fn version_four_library_marks_only_transcribed_recordings_korean_and_keeps_korean_setting() {
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    let pending = store.import(&f.source).unwrap();
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         UPDATE recordings SET info=json_remove(info,'$.language'); DELETE FROM settings WHERE key='language'; ALTER TABLE error_marks DROP COLUMN speaker; PRAGMA user_version = 4;",
+    )
+    .unwrap();
+    drop(old);
+
+    let store = f.store();
+    let korean = Language::parse("ko").unwrap();
+    assert_eq!(
+        store.recording(&segment.recording_id).unwrap().language,
+        Some(korean.clone())
+    );
+    assert_eq!(store.recording(&pending.id).unwrap().language, None);
+    assert_eq!(
+        store.chosen_language().unwrap(),
+        Some(LanguageChoice::Fixed(korean))
+    );
+    assert_eq!(f.store().chosen_language(), store.chosen_language());
+}
+
+#[test]
+fn version_five_keeps_originals_and_pending_jobs_without_guessing_recording_details() {
+    use seamone_core::review::{LabelState, RecordingKind};
+
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    store
+        .set_setting(
+            LanguageChoice::SETTING_KEY,
+            LanguageChoice::Auto.setting_value(),
+        )
+        .unwrap();
+    let verified = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    let saved = store.recording(&segment.recording_id).unwrap();
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         ALTER TABLE error_marks DROP COLUMN speaker; PRAGMA user_version = 5;",
+    )
+    .unwrap();
+    drop(old);
+
+    let mut store = f.store();
+    let library = store.library(false).unwrap();
+    let summary = &library.summaries[&saved.id];
+    assert_eq!(summary.kind, RecordingKind::Existing);
+    assert_eq!(summary.original, LabelState::Confirmed);
+    assert!(summary.saved_at.is_none() && summary.target_app.is_none());
+    assert!(summary.preview.is_none() && summary.cleanup.is_none());
+    assert!(store.cleanup_label(&saved.id).is_err());
+    assert_eq!(store.chosen_language().unwrap(), Some(LanguageChoice::Auto));
+    assert_eq!(store.recording(&saved.id).unwrap(), saved);
+    assert_eq!(store.segment(&verified.id).unwrap(), verified);
+    assert_eq!(library.pending_training, 1);
+    assert!(store.eligible(&verified.id, verified.revision).is_ok());
+    let imported = store.import(&f.source).unwrap();
+    drop(store);
+    let library = f.store().library(false).unwrap();
+    assert_eq!(library.summaries[&saved.id], *summary);
+    assert_eq!(library.summaries[&imported.id].kind, RecordingKind::File);
+    assert!(library.summaries[&imported.id].saved_at.is_some());
+    assert_eq!(library.pending_training, 1);
+}
+
+#[test]
+fn automatic_language_is_detected_once_and_stored_while_fixed_language_skips_detection() {
+    let f = Fixture::new();
+    let mut store = f.store();
+    assert_eq!(store.chosen_language().unwrap(), None);
+    let english = Language::parse("en").unwrap();
+
+    let detected = store.import(&f.source).unwrap();
+    let mut engine = FakeTranscriber::new().with_detected_language(Some("en"));
+    let segments = store
+        .transcribe(
+            &detected.id,
+            &mut engine,
+            &LanguageChoice::Auto,
+            "test",
+            "auto",
+        )
+        .unwrap();
+    assert_ne!(segments, Vec::<Segment>::new());
+    assert_eq!(
+        store.recording(&detected.id).unwrap().language,
+        Some(english.clone())
+    );
+
+    let silent = store.import(&f.source).unwrap();
+    let mut quiet = FakeTranscriber::new().with_detected_language(None);
+    let segments = store
+        .transcribe(
+            &silent.id,
+            &mut quiet,
+            &LanguageChoice::Auto,
+            "test",
+            "quiet",
+        )
+        .unwrap();
+    assert_eq!(segments, Vec::<Segment>::new());
+    assert_eq!(store.recording(&silent.id).unwrap().language, None);
+    assert!(store.prepare_transcription(&silent.id).is_err());
+
+    let fixed = store.import(&f.source).unwrap();
+    let mut korean_detector = FakeTranscriber::new();
+    store
+        .transcribe(
+            &fixed.id,
+            &mut korean_detector,
+            &LanguageChoice::Fixed(english.clone()),
+            "test",
+            "fixed",
+        )
+        .unwrap();
+    assert_eq!(store.recording(&fixed.id).unwrap().language, Some(english));
+}
+
+#[test]
+fn training_eligibility_carries_the_recording_language_and_rejects_an_unknown_one() {
+    let f = Fixture::new();
+    let (mut store, segment) = f.transcribed();
+    let checked = mutate_after_playback(
+        &mut store,
+        &request(
+            &segment,
+            Action::Judge {
+                verdict: Verdict::Yes,
+            },
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        store
+            .eligible(&checked.id, checked.revision)
+            .unwrap()
+            .language()
+            .code(),
+        "ko"
+    );
+    drop(store);
+    let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
+    old.execute_batch("UPDATE recordings SET info=json_remove(info,'$.language')")
+        .unwrap();
+    drop(old);
+
+    let store = f.store();
+    let error = store.eligible(&checked.id, checked.revision).unwrap_err();
+    assert!(error.contains("언어"), "{error}");
+    assert!(store.next_job().unwrap().is_none());
+}
+
 #[test]
 fn reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing() {
     let f = Fixture::new();
@@ -338,13 +835,17 @@ fn reopening_version_three_keeps_marks_and_transcript_rows_without_token_timing(
         recording_id: segment.recording_id.clone(),
         recording_revision: segment.recording_revision,
         range: SampleRange { start: 16, end: 32 },
+        speaker: None,
     };
     store.save_error_mark(&legacy_mark).unwrap();
     let marked = store.segment(&segment.id).unwrap();
     drop(store);
     let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
-    old.execute_batch("DROP TABLE error_mark_batches; PRAGMA user_version = 3;")
-        .unwrap();
+    old.execute_batch(
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+        DROP TABLE error_mark_batches; ALTER TABLE error_marks DROP COLUMN speaker; PRAGMA user_version = 3;",
+    )
+    .unwrap();
     drop(old);
 
     let store = f.store();
@@ -378,7 +879,8 @@ fn mark_migration_preserves_verified_data_and_rejects_stale_or_invalid_inputs() 
     drop(store);
     let old = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
     old.execute_batch(
-        "DROP TABLE error_mark_batches; DROP TABLE error_marks; PRAGMA user_version = 2;",
+        "DROP TABLE cleanup_sources; DROP TABLE cleanup_labels; DROP TABLE recording_context;
+         DROP TABLE error_mark_batches; DROP TABLE error_marks; PRAGMA user_version = 2;",
     )
     .unwrap();
     drop(old);
@@ -391,6 +893,7 @@ fn mark_migration_preserves_verified_data_and_rejects_stale_or_invalid_inputs() 
         recording_id: segment.recording_id.clone(),
         recording_revision: segment.recording_revision,
         range: segment.range,
+        speaker: None,
     };
     for invalid in [
         ErrorMark {
@@ -443,6 +946,7 @@ fn error_mark_blocks_unchanged_latest_text_after_draft_save_and_reopen() {
             start: edited.range.start,
             end: edited.range.start + 16,
         },
+        speaker: None,
     };
     store.save_error_mark(&mark).unwrap();
     let marked = store.segment(&edited.id).unwrap();
@@ -513,6 +1017,7 @@ fn dismissing_a_repeated_error_mark_preserves_draft_and_original_ranges() {
             start: segment.range.start,
             end: segment.range.start + 16,
         },
+        speaker: None,
     };
     store.save_error_mark(&first).unwrap();
     let marked = store.segment(&segment.id).unwrap();
@@ -581,6 +1086,7 @@ fn a_failed_mark_write_rolls_back_correction_and_allows_retry() {
             start: segment.range.start,
             end: segment.range.start + 1,
         },
+        speaker: None,
     };
     let db = rusqlite::Connection::open(f.root.join("app/seamone.sqlite3")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_mark BEFORE INSERT ON error_marks BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
@@ -1140,6 +1646,106 @@ fn concurrent_updates_and_replayed_events_use_durable_cas() {
 }
 
 #[test]
+fn a_retry_after_reopening_preserves_other_drafts_and_the_pending_wav() {
+    let fixture = Fixture::new();
+    let (store, first) = fixture.transcribed();
+    let service = crate::LibraryService::new(store);
+    let draft = service
+        .review(
+            &request(
+                &first,
+                Action::SaveDraft {
+                    text: "첫 회의 수정 초안".into(),
+                },
+            ),
+            None,
+        )
+        .unwrap();
+    drop(service);
+
+    let mut store = fixture.store();
+    let second = store.import(&fixture.source).unwrap();
+    assert_ne!(second.id, first.recording_id);
+    let path = store.audio.existing_path(&second.id).unwrap();
+    let original = crate::audio::digest(&path).unwrap();
+    let mut missing = FakeTranscriber::new().with_unavailable_model("시험 모델 누락");
+    let error = store
+        .transcribe(
+            &second.id,
+            &mut missing,
+            &LanguageChoice::Auto,
+            "test",
+            "missing",
+        )
+        .unwrap_err();
+    assert!(error.contains("시험 모델 누락"), "{error}");
+    drop(store);
+
+    let mut reopened = fixture.store();
+    assert_eq!(reopened.recording(&second.id).unwrap(), second);
+    assert_eq!(
+        reopened.segments(&second.id).unwrap(),
+        Vec::<Segment>::new()
+    );
+    assert_eq!(reopened.segment(&first.id).unwrap(), draft);
+    let mut ready = FakeTranscriber::new().with_texts(vec!["둘째 회의".into()]);
+    let result = reopened
+        .transcribe(
+            &second.id,
+            &mut ready,
+            &LanguageChoice::Auto,
+            "test",
+            "ready",
+        )
+        .unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].text, "둘째 회의");
+    drop(reopened);
+
+    let saved = fixture.store();
+    assert_eq!(crate::audio::digest(&path).unwrap(), original);
+    assert_eq!(saved.segments(&second.id).unwrap(), result);
+    assert!(saved.prepare_transcription(&second.id).is_err());
+    assert!(saved.prepare_transcription(&first.recording_id).is_err());
+    assert_eq!(saved.segment(&first.id).unwrap(), draft);
+    assert_eq!(draft.machine_text, first.machine_text);
+    assert_eq!(draft.text, "첫 회의 수정 초안");
+    assert!(draft.verified.is_none());
+    assert!(result[0].verified.is_none());
+    let page = saved.library(true).unwrap();
+    assert_eq!(page.recordings.len(), 2);
+    assert_eq!(page.pending_training, 0);
+    assert!(saved.eligible(&draft.id, draft.revision).is_err());
+    assert!(saved.eligible(&result[0].id, result[0].revision).is_err());
+    let service = crate::LibraryService::new(saved);
+    let accept = request(
+        &result[0],
+        Action::Judge {
+            verdict: Verdict::Yes,
+        },
+    );
+    assert!(service.review(&accept, None).is_err());
+    let playback = service.playback(&result[0].id, result[0].revision).unwrap();
+    assert!(service.review(&accept, Some(&playback.session)).is_err());
+    assert_eq!(
+        service
+            .store()
+            .unwrap()
+            .library(true)
+            .unwrap()
+            .pending_training,
+        0
+    );
+    service.listening.finish(&playback.session).unwrap();
+    let confirmed = service.review(&accept, Some(&playback.session)).unwrap();
+    drop(service);
+    let reopened = fixture.store();
+    assert_eq!(reopened.library(true).unwrap().pending_training, 1);
+    assert!(reopened.eligible(&confirmed.id, confirmed.revision).is_ok());
+    assert!(reopened.eligible(&draft.id, draft.revision).is_err());
+}
+
+#[test]
 fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
     let f = Fixture::new();
     let mut first = f.store();
@@ -1148,7 +1754,13 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
     let (started_first, _) = first.prepare_transcription(&info.id).unwrap();
     let (started_second, _) = second.prepare_transcription(&info.id).unwrap();
     first
-        .commit_transcription(&started_first, Vec::new(), "test", "silent")
+        .commit_transcription(
+            &started_first,
+            Vec::new(),
+            "test",
+            "silent",
+            Language::parse("ko").ok(),
+        )
         .unwrap();
     assert!(
         second
@@ -1156,7 +1768,8 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
                 &started_second,
                 vec![seamone_core::TranscriptSegment::new(0, 100, "중복")],
                 "test",
-                "duplicate"
+                "duplicate",
+                Language::parse("ko").ok()
             )
             .is_err()
     );
@@ -1171,11 +1784,18 @@ fn inference_commit_is_atomic_even_for_a_silent_zero_segment_result() {
             vec![seamone_core::TranscriptSegment::new(0, 100, "한 번만")],
             "test",
             "fixture",
+            Language::parse("ko").ok(),
         )
         .unwrap();
     assert!(
         second
-            .commit_transcription(&two, Vec::new(), "test", "duplicate")
+            .commit_transcription(
+                &two,
+                Vec::new(),
+                "test",
+                "duplicate",
+                Language::parse("ko").ok()
+            )
             .is_err()
     );
     assert_eq!(first.segments(&info.id).unwrap().len(), 1);
@@ -1405,6 +2025,8 @@ fn real_desktop_path() {
     let state = LibraryService::new(store);
     inference::select(&state, &model).unwrap();
     let segments = inference::transcribe(&state, &info.id).unwrap();
+    let language = state.store().unwrap().recording(&info.id).unwrap().language;
+    assert_eq!(language.as_ref().map(Language::code), Some("ko"));
     assert_ne!(segments, Vec::<Segment>::new());
     assert!(segments.iter().all(|s| !s.machine_text.trim().is_empty()));
     let s = segments
@@ -1422,6 +2044,7 @@ fn real_desktop_path() {
             start: s.range.start,
             end: middle,
         },
+        speaker: None,
     };
     let marked = {
         let mut store = state.store().unwrap();
@@ -1485,16 +2108,24 @@ fn real_desktop_path() {
     );
 
     #[cfg(unix)]
-    {
-        let selected = f.root.join("selected-model.bin");
-        std::os::unix::fs::symlink(&model, &selected).unwrap();
-        let state = LibraryService::new(f.store());
-        inference::select(&state, &selected).unwrap();
-        fs::remove_file(&selected).unwrap();
-        fs::write(&selected, b"replaced model bytes").unwrap();
-        let error = inference::transcribe(&state, &info.id).unwrap_err();
-        assert!(error.contains("SHA-256"));
-    }
+    assert_replaced_model_is_rejected(&f, &model, &info.id);
+}
+
+#[cfg(all(
+    unix,
+    feature = "desktop-whisper",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+fn assert_replaced_model_is_rejected(f: &Fixture, model: &std::path::Path, recording_id: &str) {
+    use crate::{LibraryService, inference};
+    let selected = f.root.join("selected-model.bin");
+    std::os::unix::fs::symlink(model, &selected).unwrap();
+    let state = LibraryService::new(f.store());
+    inference::select(&state, &selected).unwrap();
+    fs::remove_file(&selected).unwrap();
+    fs::write(&selected, b"replaced model bytes").unwrap();
+    let error = inference::transcribe(&state, recording_id).unwrap_err();
+    assert!(error.contains("SHA-256"));
 }
 
 #[test]
@@ -1636,6 +2267,7 @@ fn run_fleurs(secure_round: bool) {
             }],
             "fixture",
             seamone_asr::SMALL_SHA256,
+            Language::parse("ko").ok(),
         )
         .unwrap()
         .remove(0);
@@ -1872,6 +2504,7 @@ fn public_replica(
             }],
             "fixture",
             seamone_asr::SMALL_SHA256,
+            Language::parse("ko").ok(),
         )
         .unwrap()
         .remove(0);
@@ -1950,6 +2583,7 @@ fn two_retries(fixture: &Fixture) -> (Store, Segment, Segment) {
         .transcribe(
             &second_info.id,
             &mut FakeTranscriber::new().with_texts(vec!["두번째".into()]),
+            &LanguageChoice::Auto,
             "test",
             "fixture-v1",
         )
@@ -2101,7 +2735,8 @@ fn renewal_requires_the_current_owner_and_revision() {
 }
 
 #[test]
-fn training_reads_exactly_the_confirmed_samples_and_checks_the_entire_source() {
+fn training_reads_exactly_the_confirmed_samples_in_the_recording_language_and_checks_the_entire_source()
+ {
     use crate::training::{Foreground, run_candidate};
     use std::sync::Mutex;
     let fixture = Fixture::new();
@@ -2119,6 +2754,7 @@ fn training_reads_exactly_the_confirmed_samples_and_checks_the_entire_source() {
             }],
             "test",
             "fixture-v1",
+            Language::parse("ja").ok(),
         )
         .unwrap()
         .remove(0);
@@ -2135,7 +2771,8 @@ fn training_reads_exactly_the_confirmed_samples_and_checks_the_entire_source() {
     let store = Mutex::new(store);
     let foreground = Foreground::default();
     assert!(
-        run_candidate(&store, &foreground, |_, audio, _| {
+        run_candidate(&store, &foreground, |example, audio, _| {
+            assert_eq!(example.language().code(), "ja");
             assert_eq!(audio.len(), 4000);
             let expected: Vec<_> = (4000_i16..8000).map(|v| f32::from(v) / 32_768.0).collect();
             assert_eq!(audio, expected);

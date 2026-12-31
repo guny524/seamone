@@ -148,7 +148,8 @@ impl Gradient {
 }
 
 impl WhisperTranscriber {
-    /// Train B once from a complete confirmed segment by teacher forcing on the CPU.
+    /// Train B once from a complete confirmed segment by teacher forcing on the CPU,
+    /// prompting the decoder with the language of its recording.
     /// A foreground interruption discards this example before the next decoder step.
     /// Returns no update on interruption or when the entire verified pair cannot fit.
     /// # Errors
@@ -157,9 +158,9 @@ impl WhisperTranscriber {
         &self,
         example: &EligibleExample,
         audio: &[f32],
-        language: &str,
         interrupted: impl Fn() -> bool,
     ) -> Result<Option<OutputAdapter>, String> {
+        let language = example.language().code();
         check_input(audio, Some(language)).map_err(|e| e.to_string())?;
         let segment = example.segment();
         if audio.len() > 30 * 16_000 || segment.text.contains('\0') {

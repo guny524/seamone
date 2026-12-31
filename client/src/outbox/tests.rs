@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     LocalUpdate, Rejection, RoundKey,
     evaluation::{Evaluator, Measurement, Metric, Unavailable},
+    fresh_bytes,
 };
 use std::{
     collections::BTreeSet,
@@ -63,7 +64,7 @@ impl Fixture {
         let fixture = Self::new();
         let outbox = fixture.begin(1).unwrap();
         outbox
-            .sample_once(evaluated(MODEL, &[1.0, 1.0]), 1)
+            .sample_once(evaluated(MODEL, &[1.0, 1.0]), 1, fresh_bytes)
             .unwrap();
         fixture
     }
@@ -126,14 +127,21 @@ fn a_restarted_device_gets_the_same_noise_and_the_same_request() {
     let first = fixture.begin(1).unwrap();
     assert!(first.sampled(1).unwrap().is_none());
     assert_eq!(first.sealed(1), Ok(None));
-    let drawn = values(first.sample_once(evaluated(MODEL, &[1.0, 1.0]), 1).unwrap());
+    let drawn = values(
+        first
+            .sample_once(evaluated(MODEL, &[1.0, 1.0]), 1, fresh_bytes)
+            .unwrap(),
+    );
     assert_eq!(first.seal(b"first request", 1).unwrap(), b"first request");
     drop(first);
 
     let restarted = fixture.begin(99).unwrap();
     assert_eq!(values(restarted.sampled(2).unwrap().unwrap()), drawn);
     let retrained = evaluated(MODEL, &[-1.0, 0.5]);
-    assert_eq!(values(restarted.sample_once(retrained, 2).unwrap()), drawn);
+    assert_eq!(
+        values(restarted.sample_once(retrained, 2, fresh_bytes).unwrap()),
+        drawn
+    );
     assert_eq!(restarted.sealed(2).unwrap().unwrap(), b"first request");
     assert_eq!(restarted.seal(b"other", 2).unwrap(), b"first request");
 }
@@ -147,7 +155,7 @@ fn simultaneous_restarts_draw_noise_once() {
                 scope.spawn(|| {
                     let outbox = fixture.begin(1).unwrap();
                     let update = evaluated(MODEL, &[1.0, 1.0]);
-                    values(outbox.sample_once(update, 1).unwrap())
+                    values(outbox.sample_once(update, 1, fresh_bytes).unwrap())
                 })
             })
             .collect();
@@ -256,7 +264,9 @@ fn an_update_for_another_adapter_or_without_company_stores_nothing() {
     };
     let outbox = fixture.begin(1).unwrap();
     assert_eq!(
-        outbox.sample_once(evaluated(other, &[1.0, 1.0]), 1).err(),
+        outbox
+            .sample_once(evaluated(other, &[1.0, 1.0]), 1, fresh_bytes)
+            .err(),
         Some(Refusal::Update(Failure::Update(Rejection::Scope)))
     );
     assert_eq!(fixture.files(), names(["active"]));
@@ -269,7 +279,9 @@ fn an_update_for_another_adapter_or_without_company_stores_nothing() {
     let seat = Seat { slot: 0, ..SEAT };
     let outbox = Outbox::begin(&alone.0, MODEL, offer, seat, EVIDENCE, 1).unwrap();
     assert_eq!(
-        outbox.sample_once(evaluated(MODEL, &[1.0, 1.0]), 1).err(),
+        outbox
+            .sample_once(evaluated(MODEL, &[1.0, 1.0]), 1, fresh_bytes)
+            .err(),
         Some(Refusal::Update(Failure::Cohort))
     );
     assert_eq!(alone.files(), names(["active"]));
@@ -327,7 +339,7 @@ fn lost_noise_after_a_request_ends_the_round_instead_of_drawing_again() {
     let outbox = fixture.begin(1).unwrap();
     let lost = Some(Refusal::Storage(io::ErrorKind::InvalidData));
     let update = || evaluated(MODEL, &[1.0, 1.0]);
-    assert_eq!(outbox.sample_once(update(), 1).err(), lost);
+    assert_eq!(outbox.sample_once(update(), 1, fresh_bytes).err(), lost);
     assert_eq!(outbox.sampled(1).err(), lost);
     assert_eq!(outbox.seal(b"other", 1).err(), lost);
     assert_eq!(outbox.sealed(1).err(), lost);
@@ -346,7 +358,7 @@ fn noise_lost_before_the_first_request_is_never_drawn_again() {
             drop(outbox);
             outbox = fixture.begin(1).unwrap();
         }
-        assert_eq!(outbox.sample_once(update(), 1).err(), lost);
+        assert_eq!(outbox.sample_once(update(), 1, fresh_bytes).err(), lost);
         assert_eq!(outbox.sampled(1).err(), lost);
         assert_eq!(outbox.seal(b"request", 1).err(), lost);
         assert_eq!(outbox.sealed(1).err(), lost);
@@ -357,7 +369,7 @@ fn noise_lost_before_the_first_request_is_never_drawn_again() {
         next.key.round = 9;
         let outbox = Outbox::begin(&fixture.0, MODEL, next, SEAT, EVIDENCE, 1).unwrap();
         assert_eq!(fixture.files(), names(["active"]));
-        assert!(outbox.sample_once(update(), 1).is_ok());
+        assert!(outbox.sample_once(update(), 1, fresh_bytes).is_ok());
     }
 }
 
@@ -368,7 +380,7 @@ fn noise_without_its_mark_is_a_damaged_record() {
     let outbox = fixture.begin(1).unwrap();
     let damaged = Some(Refusal::Storage(io::ErrorKind::InvalidData));
     let update = evaluated(MODEL, &[1.0, 1.0]);
-    assert_eq!(outbox.sample_once(update, 1).err(), damaged);
+    assert_eq!(outbox.sample_once(update, 1, fresh_bytes).err(), damaged);
     assert_eq!(outbox.seal(b"request", 1).err(), damaged);
     assert_eq!(fixture.files(), names(["active", "8.sample"]));
 }
@@ -382,7 +394,9 @@ fn damaged_records_stop_the_round_instead_of_drawing_noise_again() {
         fs::write(fixture.0.join("8.sample"), &damaged).unwrap();
         let outbox = fixture.begin(1).unwrap();
         assert_eq!(
-            outbox.sample_once(evaluated(MODEL, &[1.0, 1.0]), 1).err(),
+            outbox
+                .sample_once(evaluated(MODEL, &[1.0, 1.0]), 1, fresh_bytes)
+                .err(),
             Some(Refusal::Storage(io::ErrorKind::InvalidData))
         );
         assert_eq!(fs::read(fixture.0.join("8.sample")).unwrap(), damaged);

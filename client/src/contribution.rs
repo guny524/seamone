@@ -1,8 +1,8 @@
 //! Local, fixed-point input to a future secure sum. Public-data experiment only.
 //! Neither a wire format nor a calibrated differential privacy guarantee.
 use crate::{AcceptedRound, Offer, PendingProtection, Rejection, evaluation::EvaluatedUpdate};
-use num_traits::ToPrimitive;
 pub use seamone_fl_contract::{NOISE_BOUND, RADIUS, UNITS};
+use std::io;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -22,10 +22,11 @@ impl AcceptedRound {
         evaluated: EvaluatedUpdate<'_>,
         slot: u32,
         now: u64,
+        entropy: impl FnMut(&mut [u8]) -> io::Result<()>,
     ) -> Result<NoisyUpdate, Failure> {
         self.prepare(self.0, evaluated.update, now)
             .map_err(Failure::Update)?
-            .sample(slot, now)
+            .sample(slot, now, entropy)
     }
 }
 
@@ -69,18 +70,12 @@ impl PendingProtection<'_> {
     /// Clip one complete device contribution, quantize towards zero, then
     /// add independent centered binomial noise in integer units. Rejects expired
     /// offers, singleton or overflowing sums, unrepresentable contributions and
-    /// any failure to obtain fresh operating-system randomness.
-    fn sample(self, slot: u32, now: u64) -> Result<NoisyUpdate, Failure> {
-        self.sample_with(slot, now, |bytes| {
-            getrandom::fill(bytes).map_err(|_| Failure::Entropy)
-        })
-    }
-
-    fn sample_with(
+    /// any failure of the caller's randomness.
+    fn sample(
         self,
         slot: u32,
         now: u64,
-        mut fill: impl FnMut(&mut [u8]) -> Result<(), Failure>,
+        mut entropy: impl FnMut(&mut [u8]) -> io::Result<()>,
     ) -> Result<NoisyUpdate, Failure> {
         let offer = self.offer();
         if offer.expired(now) {
@@ -94,7 +89,7 @@ impl PendingProtection<'_> {
         let mut random = [0_u8; 4096];
         for block in values.chunks_mut(random.len() / 8) {
             let bytes = &mut random[..block.len() * 8];
-            fill(bytes)?;
+            entropy(bytes).map_err(|_| Failure::Entropy)?;
             for (value, bits) in block.iter_mut().zip(bytes.as_chunks::<8>().0) {
                 let ones = u64::from_le_bytes(*bits).count_ones();
                 *value += i32::try_from(ones).map_err(|_| Failure::Entropy)? - NOISE_BOUND;
@@ -121,6 +116,24 @@ fn l2_norm(input: &[f32]) -> f64 {
     sum.sqrt()
 }
 
+/// Drop the fraction. Values outside the range of symmetric 32-bit integers have none.
+fn truncate(value: f64) -> Option<i32> {
+    const FRACTION_BITS: u32 = f64::MANTISSA_DIGITS - 1;
+    let magnitude = value.abs();
+    if magnitude < 1.0 {
+        return Some(0);
+    }
+    let bits = magnitude.to_bits();
+    let fraction_left = (1023 + u64::from(FRACTION_BITS)).checked_sub(bits >> FRACTION_BITS)?;
+    let significand = (bits & ((1 << FRACTION_BITS) - 1)) | (1 << FRACTION_BITS);
+    let whole = i32::try_from(significand >> fraction_left).ok()?;
+    Some(if value.is_sign_negative() {
+        -whole
+    } else {
+        whole
+    })
+}
+
 pub(crate) fn quantize(input: &[f32]) -> Result<Vec<i32>, Failure> {
     let norm = l2_norm(input);
     if !norm.is_finite() || norm == 0.0 {
@@ -130,9 +143,7 @@ pub(crate) fn quantize(input: &[f32]) -> Result<Vec<i32>, Failure> {
     let mut remaining = i64::from(RADIUS).pow(2);
     let mut result = Vec::with_capacity(input.len());
     for &coefficient in input {
-        let value = (f64::from(coefficient) * scale)
-            .to_i32()
-            .ok_or(Failure::Magnitude)?;
+        let value = truncate(f64::from(coefficient) * scale).ok_or(Failure::Magnitude)?;
         remaining -= i64::from(value).pow(2);
         if remaining < 0 {
             return Err(Failure::Magnitude);

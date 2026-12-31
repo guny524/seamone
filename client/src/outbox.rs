@@ -51,17 +51,23 @@ impl From<io::Error> for Refusal {
 ///
 /// ```
 /// use seamone_client::{evaluation::EvaluatedUpdate, outbox::Outbox};
+/// use std::io;
 ///
-/// fn store(outbox: &Outbox, update: EvaluatedUpdate<'_>, now: u64) {
-///     let _ = outbox.sample_once(update, now);
+/// type Entropy = fn(&mut [u8]) -> io::Result<()>;
+///
+/// fn store(outbox: &Outbox, update: EvaluatedUpdate<'_>, now: u64, entropy: Entropy) {
+///     let _ = outbox.sample_once(update, now, entropy);
 /// }
 /// ```
 ///
 /// ```compile_fail,E0308
 /// use seamone_client::{LocalUpdate, outbox::Outbox};
+/// use std::io;
 ///
-/// fn store(outbox: &Outbox, update: LocalUpdate<'_>, now: u64) {
-///     let _ = outbox.sample_once(update, now);
+/// type Entropy = fn(&mut [u8]) -> io::Result<()>;
+///
+/// fn store(outbox: &Outbox, update: LocalUpdate<'_>, now: u64, entropy: Entropy) {
+///     let _ = outbox.sample_once(update, now, entropy);
 /// }
 /// ```
 pub struct Outbox {
@@ -160,6 +166,9 @@ impl Outbox {
     /// Return the stored noisy input, or draw the noise once and store it first.
     /// The round is marked as drawn before the noise is stored. When the noise is lost
     /// at any later point, or its write fails, this device sits the round out.
+    ///
+    /// `entropy` must fill the whole slice from the operating system's cryptographic
+    /// generator. Anyone who can predict these bytes can subtract the noise.
     /// # Errors
     /// Refuses closed, expired or replaced rounds, failed sampling, damaged or lost
     /// files and storage failures.
@@ -167,6 +176,7 @@ impl Outbox {
         &self,
         evaluated: EvaluatedUpdate<'_>,
         now: u64,
+        entropy: impl FnMut(&mut [u8]) -> io::Result<()>,
     ) -> Result<NoisyUpdate, Refusal> {
         let _guard = self.enter(now)?;
         if let Some(stored) = self.stored_sample()? {
@@ -174,7 +184,7 @@ impl Outbox {
         }
         let offer = self.offer;
         let mut sample = AcceptedRound(offer)
-            .sample_update(evaluated, self.slot, now)
+            .sample_update(evaluated, self.slot, now, entropy)
             .map_err(Refusal::Update)?;
         let values = sample
             .local_input(offer, self.slot, now)

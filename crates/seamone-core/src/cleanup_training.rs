@@ -11,8 +11,8 @@ use alloc::{collections::BTreeSet, vec::Vec};
 #[cfg(test)]
 mod tests;
 
-/// Implemented on the store's validated language type. Reuse the same
-/// spacing rule that produced the saved original.
+/// Implemented on the store's validated language type with the same spacing
+/// rule that produced the saved original.
 pub trait RecordingLanguage: Eq {
     fn separates_words(&self) -> bool;
 }

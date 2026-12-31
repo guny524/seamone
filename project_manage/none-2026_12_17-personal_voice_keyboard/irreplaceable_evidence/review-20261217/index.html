@@ -1,0 +1,69 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seamone | 한국어 음성 검수</title>
+<style>
+*{box-sizing:border-box}body{max-width:760px;margin:auto;padding:4vh 18px;font:16px/1.6 system-ui,sans-serif;background:#f4f6f8;color:#162d39}
+main{background:white;padding:clamp(16px,4vw,34px);border:1px solid #dce4e8;border-radius:16px}h1{font-size:24px;margin:6px 0 14px}p{margin:.5em 0}
+header,nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header,.row{justify-content:space-between}nav{margin:16px 0}
+button,textarea{font:inherit;color:inherit;border:1px solid #bccbd0;background:white;border-radius:9px;padding:9px 14px}
+button{cursor:pointer;font-weight:600}nav button{flex:1 0 40px;padding:7px 4px}button:hover:not(:disabled){border-color:#068674}
+button.done{color:#006e5a;background:#e7faf4}button[aria-current=true],#confirm{background:#005f54;color:white}button:disabled{opacity:.45;cursor:default}
+audio,textarea{width:100%;margin:4px 0}label{display:block;font-weight:650;margin:14px 0 3px}textarea{resize:vertical;font-size:17px}
+small,footer,#hint{font-size:14px;color:#475e69}a{color:#056759}footer{margin:16px 0}#hint{min-height:24px}#export{color:#005f54}
+</style>
+<header><strong>Seamone &nbsp; / &nbsp; 한국어 음성 검수</strong><span id="progress"></span></header>
+<a href="synthetic/index.html">이전에 틀린 세 문장 듣기 (합성 음성)</a><nav aria-label="녹음 목록" id="nav"></nav>
+<main>
+<div class="row"><small id="meta"></small><a id="wav" download>WAV 저장</a></div>
+<h1>녹음을 듣고 들린 대로 적어 주세요</h1>
+<audio id="audio" controls preload="metadata"></audio>
+<div id="hint" role="status"></div>
+<small>공개 데이터의 전사 초안</small><p id="source"></p>
+<label for="raw">실제로 들린 말</label><small>반복이나 말버릇도 그대로 남깁니다</small>
+<textarea id="raw" rows="3"></textarea>
+<label for="clean">입력창에 넣을 문장 <small>선택 사항</small></label>
+<textarea id="clean" rows="2" placeholder="비워 두면 정리 문장을 확인하지 않은 것으로 기록합니다"></textarea>
+<div class="row"><button id="skip">건너뛰기</button><button id="confirm" disabled>확인하고 다음</button></div>
+</main>
+<footer><div class="row"><span id="saved"></span><button id="export" disabled>확인한 항목 저장 ↓</button></div>
+<p>JSON 파일에 확인한 항목만 저장합니다. 서버로 전송하거나 학습에 자동으로 쓰지 않습니다. 브라우저를 닫기 전에 저장해 주세요.</p>
+<p>01–04 <a href="https://huggingface.co/datasets/google/fleurs">Google FLEURS</a> · 05–08 <a href="https://www.openslr.org/40/">Zeroth Project</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · 16 kHz WAV 변환본</p></footer>
+<script>
+const clips=[{"file": "01.wav", "sha256": "a6e728d39859d2a1cefc61de8fbb1cb69284fd7f787a71ada549707e726b6d0e", "dataset": "ko_train", "uid": "10080896920516801010.wav", "role": "listen", "speaker": null, "reference": "\uc778\ud130\ub137\uacfc \uc6d4\ub4dc\uc640\uc774\ub4dc\uc6f9\uc758 \uc0ac\uc6a9\uc740 \ud559\uc2b5\uc790\uac00 \uc5b8\uc81c\ub4e0\uc9c0 \uc815\ubcf4\uc5d0 \uc811\uadfc\ud560 \uc218 \uc788\uac8c \ud574\uc90d\ub2c8\ub2e4.", "pcm_sha256": "97d975555cf9f63910a8c2f128e5aca15a9f66de9986ecee6ff7aa96eeb501e0", "seconds": 8.94}, {"file": "02.wav", "sha256": "a8820ea53729af7034391ad022cdd4d322fbd00132a0d7f6e9bcd5428ae629cb", "dataset": "ko_train", "uid": "10088875766989027928.wav", "role": "listen", "speaker": null, "reference": "\ubd80\uba54\ub791 \ub358\uc9c0\uae30\ub294 \uc778\uae30 \uc788\ub294 \uae30\uc220\ub85c, \ub9ce\uc740 \uad00\uad11\uac1d\uc774 \ubc30\uc6b0\uace0 \uc2f6\uc5b4 \ud569\ub2c8\ub2e4.", "pcm_sha256": "e41629c8e78b0db2a48d8fd2ba48b789f7157db1fdf09a8dd6391ee7f54b4a68", "seconds": 8.28}, {"file": "03.wav", "sha256": "2b455f239cb0d7e5a3e4708a9438234641d065b11b46d435d32267495ae93a0c", "dataset": "ko_train", "uid": "1015689385059633737.wav", "role": "listen", "speaker": null, "reference": "\uc18c\ub4dd\uc138\ub294 \uad6d\uac00\ubcc4\ub85c \ub2e4\ub974\uac8c \uad6c\uc131\ub418\uba70, \uc138\uc728\uacfc \uacfc\uc138 \ub4f1\uae09\uc740 \uad6d\uac00\ub9c8\ub2e4 \ud06c\uac8c \ub2e4\ub985\ub2c8\ub2e4.", "pcm_sha256": "6688352b88f6e5c851d0d565c29434a83e2c76f44f15d166a97d7abb3a57ea8b", "seconds": 6.66}, {"file": "04.wav", "sha256": "489eef779266b315f3b06918c420aa46598eb154eefc71a769a14eb31fe0d81f", "dataset": "ko_train", "uid": "1017834215527701348.wav", "role": "listen", "speaker": null, "reference": "\uc804\ud1b5\uc801\uc73c\ub85c \uc655\uc704 \uacc4\uc2b9\uc790\ub294 \ud559\uad50\ub97c \ub9c8\uce5c \ud6c4 \ubc14\ub85c \uad70\uc785\ub300\ub97c \ud588\uc2b5\ub2c8\ub2e4.", "pcm_sha256": "dbbacd635b0dc196c961d393a37c62b18a7d055e31a4624438525c60d3f81d87", "seconds": 9.66}, {"file": "05.wav", "sha256": "6d51a3973ee8e6870e9fd8cd91e420ee7714baa62a1a821539740d66779be109", "dataset": "zeroth", "uid": "187_003_0011", "role": "listen", "speaker": 187, "reference": "\uc784\uc528\ub294 \uc720\uc11c\uc5d0\uc11c \uc5f4\uc2ec\ud788 \uc77c\ud574\uc654\ub294\ub370 \uacb0\uacfc\uc801\uc73c\ub85c \uc774\ub807\uac8c \ub41c \uac83\uc774 \uc548\ud0c0\uae5d\ub2e4", "pcm_sha256": "34b6a92149078a55e54bcd7fb31e528a1a2a8f7e3d12d784283884000204c153", "seconds": 5.762875}, {"file": "06.wav", "sha256": "743b1f3dcf6703fa59358cff60d9adbce56f9131af9f6d9206a849cabe38e2f0", "dataset": "zeroth", "uid": "187_003_0013", "role": "listen", "speaker": 187, "reference": "\uba3c\uc800 \uc138\ud0c1\uc744 \ub9c8\uce5c \uc154\uce20\ub97c \uc138\ud0c1\uae30\uc5d0\uc11c \uaebc\ub0b8 \ud6c4 \ucc2c\uc7a5\ucc98\ub7fc \uc0dd\uae34 \ub7f0\ub4dc\ub85c\uc774\ub4dc\uc5d0 \ub123\uc73c\uba74 \ub05d\ub09c\ub2e4", "pcm_sha256": "59d8267f0debe91caba4070ff6ea1848abf5f435de7a843a74d7904c3f810b11", "seconds": 7.1335}, {"file": "07.wav", "sha256": "fe4b6d97eb04c115dc128152d63e4515c38df7d18fa6d494d190f0f37cb7155c", "dataset": "zeroth", "uid": "187_003_0021", "role": "listen", "speaker": 187, "reference": "\uadf8\ubc16\uc758 \uc790\uc138\ud55c \uc0ac\ud56d\uc740 \uc911\uc559\uc120\uac70\uc5ec\ub860\uc870\uc0ac\uc2ec\uc758\uc704\uc6d0\ud68c \ud648\ud398\uc774\uc9c0\ub97c \ucc38\uc870\ud558\uba74 \ub41c\ub2e4", "pcm_sha256": "283b03b6296ab2898ec5ac01dd8858bda7b470c01ab66990ca35cd58e0a214ae", "seconds": 7.19825}, {"file": "08.wav", "sha256": "312129ae243aa3f8270117b8fad9ec31627cc0d234f60e1450a5e95f1df8c0d1", "dataset": "zeroth", "uid": "187_003_0026", "role": "listen", "speaker": 187, "reference": "\ucd5c\ud0dc\ubbfc\uc528\ub294 \ube44\ub9ac\ub97c \uc800\uc9c0\ub974\uace0 \ubc15 \ub300\ud45c\ub97c \uc774\uc6a9\ud588\ub2e4\ub294 \ub9d0\uc774 \uc788\ub358\ub370\uc694", "pcm_sha256": "b4f7a8da8cbf658a740f5127d129bbc0161c6cb476872366767c828c9d2464f6", "seconds": 5.71775}], $=id=>document.getElementById(id), audio=$('audio');
+let i=0, heard=false, normal=true, persisted=true;
+const key='seamone:review:v1:'+clips.map(c=>c.sha256).join(',');
+let labels=clips.map(c=>({raw:c.reference,clean:'',ok:false}));
+try{const old=JSON.parse(localStorage.getItem(key));if(Array.isArray(old)&&old.length===clips.length&&old.every(r=>r&&typeof r.raw==='string'&&typeof r.clean==='string'&&typeof r.ok==='boolean'))labels=old}catch{persisted=false}
+function update(){
+ const count=labels.filter(r=>r.ok).length;
+ $('progress').textContent=count+' / '+clips.length+' 확인';
+ $('export').disabled=!count;
+ $('confirm').disabled=!heard||!labels[i].raw.trim()||labels[i].ok;
+ $('hint').textContent=labels[i].ok?'확인했습니다. 수정하면 다시 확인해야 합니다.':heard?'끝까지 재생했습니다. 내용을 확인해 주세요.':'처음부터 끝까지 기본 속도로 들으면 확인 버튼이 켜집니다.';
+ $('saved').textContent=persisted?'이 브라우저에 임시 저장':'현재 창에만 남습니다';
+ [...$('nav').children].forEach((b,j)=>{b.className=labels[j].ok?'done':'';b.textContent=(labels[j].ok?'✓ ':'')+(j+1);b.setAttribute('aria-current',String(i===j))});
+}
+function save(){try{localStorage.setItem(key,JSON.stringify(labels))}catch{persisted=false}update()}
+function show(j){
+ audio.pause(); i=j; heard=false; normal=true;
+ const c=clips[i];audio.src=c.file;audio.load();$('wav').href=c.file;
+ $('meta').textContent=c.file+'  /  '+(c.dataset==='zeroth'?'Zeroth':'FLEURS')+'  /  '+c.seconds.toFixed(2)+'초';
+ $('source').textContent=c.reference;for(const f of ['raw','clean'])$(f).value=labels[i][f];update();
+}
+clips.forEach((_,j)=>{const b=document.createElement('button');b.onclick=()=>show(j);$('nav').append(b)});
+for(const f of ['raw','clean'])$(f).oninput=()=>{labels[i][f]=$(f).value;labels[i].ok=false;save()};
+audio.onratechange=()=>{if(audio.playbackRate!==1) normal=false};
+audio.onended=()=>{
+ if(!audio.ended)return;
+ const t=audio.played;
+ heard=heard||(normal&&t.length===1&&t.start(0)<.04&&t.end(0)>=audio.duration-.04);
+ if(!heard){show(i);$('hint').textContent='건너뛴 부분이 있거나 속도가 달라졌습니다. 다시 들어 주세요.'}else update()
+};
+$('skip').onclick=()=>show((i+1)%clips.length);
+$('confirm').onclick=()=>{if($('confirm').disabled)return;labels[i].ok=true;save();for(let n=1;n<clips.length;n++){const j=(i+n)%clips.length;if(!labels[j].ok){show(j);break}}};
+$('export').onclick=()=>{
+ const items=clips.flatMap((c,j)=>labels[j].ok?[{file:c.file,source:c.dataset,uid:c.uid,sha256:c.sha256,verbatim:labels[j].raw.trim(),cleaned:labels[j].clean.trim()||null}]:[]);
+ const url=URL.createObjectURL(new Blob([JSON.stringify({study:'seamone-review-20261217',items},null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='seamone-labels-20261217.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+};
+show(0);
+</script></html>

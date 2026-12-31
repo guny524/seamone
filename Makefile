@@ -8,21 +8,18 @@ export TAURI_CLI_VERSION TRUNK_VERSION
 override TAURI_APP_PATH := $(CURDIR)/app/src-tauri
 export TAURI_APP_PATH
 
-# `make build TAURI_BUILD_ARGS="--bundles dmg"` 처럼 cargo tauri build 에 인자를 더한다.
 CARGO_FEATURES ?=
 PYTHON ?= $(if $(filter Windows_NT,$(OS)),python,python3)
 TEST_PATTERN ?=
-CARGO_FEATURE_ARGS = $(if $(CARGO_FEATURES),--features $(CARGO_FEATURES))
 # workspace 전체에서 feature를 직접 켜면 host -> runtime 전달 누락이 가려진다.
 WORKSPACE_FEATURE_ARGS = $(if $(CARGO_FEATURES),--features $(patsubst desktop-whisper,seamone/desktop-whisper,$(CARGO_FEATURES)))
-TAURI_BUILD_ARGS ?=
 
 # 앱 껍데기 crate 는 컴파일할 때 화면 산출물 폴더가 있어야 한다, lint 와 test 는 화면을 빌드하지 않으므로 빈 폴더만 만든다.
 UI_DIST = app/ui/dist
 
-.PHONY: check-comments check-lint-policy lint-native-code lint-ios-code lint-code lint-runtime-minimal lint-workspace-code lint-wasm-code lint-format
+.PHONY: check-lint-policy lint-native-code lint-ios-code lint-code lint-runtime-minimal lint-workspace-code lint-wasm-code lint-format
 
-.PHONY: install install-ci-tools fmt lint lint-native lint-ios check-imports check-runtime-api check-unsafe check-review-writes check-research-deletions check-architecture check-domain check-lint-exceptions test build dev clean
+.PHONY: install install-ci-tools fmt lint lint-native lint-ios check-imports check-playback-boundary check-unsafe check-review-writes check-research-deletions check-architecture check-domain check-lint-exceptions test clean
 
 install:
 	rustup toolchain install
@@ -38,14 +35,10 @@ fmt:
 check-imports:
 	$(PYTHON) scripts/check_crate_boundaries.py
 
-check-comments:
-	$(PYTHON) scripts/check_comments.py
-
 check-lint-exceptions:
 	$(PYTHON) scripts/check_lint_exceptions.py
 
-check-runtime-api:
-	$(PYTHON) scripts/check_runtime_api.py
+check-playback-boundary:
 	$(PYTHON) scripts/check_playback_boundary.py
 
 check-unsafe:
@@ -65,19 +58,16 @@ check-architecture:
 test-architecture:
 	$(PYTHON) scripts/test_crate_boundaries.py
 	$(PYTHON) scripts/test_lint_exceptions.py
-	$(PYTHON) scripts/test_runtime_api.py
 	$(PYTHON) scripts/test_playback_boundary.py
 	$(PYTHON) scripts/test_unsafe_files.py
-	$(PYTHON) scripts/test_snapshot_baselines.py
 	$(PYTHON) scripts/test_review_writes.py
 	$(PYTHON) scripts/test_guard_integrity.py
 	$(PYTHON) scripts/test_lint_execution.py
-	$(PYTHON) scripts/test_comments.py
 
 check-domain:
 	cargo check --locked -p seamone-core --lib --target wasm32v1-none
 
-check-lint-policy: check-comments check-imports check-lint-exceptions check-runtime-api check-unsafe check-review-writes
+check-lint-policy: check-imports check-lint-exceptions check-playback-boundary check-unsafe check-review-writes
 
 lint-native:
 	$(MAKE) -k check-lint-policy lint-native-code
@@ -116,11 +106,26 @@ lint-workspace-code:
 lint-wasm-code:
 	cargo clippy -p seamone-core -p seamone-ui --target wasm32-unknown-unknown -- -D warnings
 
-test:
+# CI의 lint-test runner에는 uv가 없다.
+UV_VERSION = 0.13.7
+
+.PHONY: test-uv
+test-uv:
+	command -v uv || $(PYTHON) -m pip install --quiet --target .tmp/uv uv==$(UV_VERSION)
+
+test: export PATH := $(PATH):$(CURDIR)/.tmp/uv/bin
+test: test-uv
 	mkdir -p $(UI_DIST)
 	cargo test --workspace $(WORKSPACE_FEATURE_ARGS) $(TEST_PATTERN)
 	$(MAKE) test-ui-fixture
 	FLWR_TELEMETRY_ENABLED=0 uv run --isolated --no-project --python 3.12 --with-requirements scripts/secagg-requirements.txt python -m scripts.test_secagg
+
+.PHONY: lint-fl-round test-fl-round
+lint-fl-round:
+	cargo clippy --locked -p seamone-fl-contract -p seamone-client -p seamone-server --all-targets -- -D warnings
+
+test-fl-round:
+	cargo test --locked -p seamone-fl-contract -p seamone-client -p seamone-server
 
 .PHONY: test-runtime-doc
 test-runtime-doc:
@@ -130,11 +135,8 @@ test-runtime-doc:
 check-macos-dmg:
 	$(PYTHON) scripts/check_macos_dmg.py "$(DMG_DIR)" --arch "$(MACOS_ARCH)" $(if $(filter desktop-whisper,$(CARGO_FEATURES)),--whisper)
 
-build: check-imports
-	cargo tauri build $(CARGO_FEATURE_ARGS) $(TAURI_BUILD_ARGS)
-
-dev: check-imports
-	cargo tauri dev $(CARGO_FEATURE_ARGS)
+include desktop/Makefile
+include phone/Makefile
 
 clean:
 	cargo clean
@@ -155,6 +157,11 @@ site-preview:
 desktop-proof:
 	mkdir -p $(UI_DIST)
 	cargo test -p seamone-runtime --features desktop-whisper real_desktop_path -- --ignored --nocapture
+
+.PHONY: model-download-proof
+model-download-proof:
+	mkdir -p $(UI_DIST)
+	cargo test -p seamone --features desktop-whisper the_pinned_model -- --ignored --nocapture
 
 .PHONY: playback-device-proof
 playback-device-proof:

@@ -10,6 +10,7 @@ use seamone_client::{
 };
 use std::{
     fmt::Debug,
+    fs::File,
     io::{self, Read, Write},
     path::Path,
     process::ExitCode,
@@ -141,6 +142,10 @@ impl<R: Read, W: Write> Evaluator for Remote<'_, R, W> {
     }
 }
 
+fn system_entropy(bytes: &mut [u8]) -> io::Result<()> {
+    File::open("/dev/urandom")?.read_exact(bytes)
+}
+
 /// The stored noisy integers of this device, for its own protection step only.
 fn local_input(sample: &mut NoisyUpdate, request: &Request) -> Result<Vec<u8>, Failed> {
     let values = refusal(sample.local_input(request.offer, request.seat.slot, request.now))?;
@@ -189,7 +194,7 @@ fn contribute(
     report(output, true, &evaluated.judgement().to_string())?;
     let request = Request::read(input)?;
     let outbox = request.begin(root, installed)?;
-    let mut sample = refusal(outbox.sample_once(evaluated, request.now))?;
+    let mut sample = refusal(outbox.sample_once(evaluated, request.now, system_entropy))?;
     local_input(&mut sample, &request)
 }
 

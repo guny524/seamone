@@ -1,0 +1,24 @@
+{
+  "subsets": {
+    "fleurs_ko": 56,
+    "zeroth_ko": 8
+  },
+  "reference_characters": 3052,
+  "edit_errors": {
+    "whisper-small": 228,
+    "whisper-large-v3-turbo": 166,
+    "qwen3-asr-1.7b": 128,
+    "whisper-base": 424
+  },
+  "cer_percent": {
+    "whisper-small": 7.47,
+    "whisper-large-v3-turbo": 5.44,
+    "qwen3-asr-1.7b": 4.19,
+    "whisper-base": 13.89
+  },
+  "qwen_vs_small_utterance_win_tie_loss": [
+    41,
+    18,
+    5
+  ]
+}

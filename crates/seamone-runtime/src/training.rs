@@ -168,7 +168,7 @@ fn run_device_jobs(store: &Mutex<Store>, foreground: &Foreground) -> Result<(), 
     while !interrupted()
         && run_candidate(store, foreground, |example, audio, stop| {
             model
-                .fit_output_adapter(example, audio, "ko", stop)
+                .fit_output_adapter(example, audio, stop)
                 .and_then(|result| {
                     result
                         .map(|adapter| output::Trained::new(adapter, installed))

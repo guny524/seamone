@@ -8,12 +8,19 @@
 extern crate alloc;
 
 pub mod capture;
+pub mod cleanup;
 pub mod cleanup_training;
+pub mod dictation;
 pub mod error_marks;
+pub mod insert;
 pub mod ipc;
+pub mod model;
+pub mod permission;
 pub mod playback;
 pub mod review;
 pub mod review_flow;
+pub mod setup;
+pub mod speech;
 mod transcript;
 
 pub use transcript::{TimedText, TranscriptSegment, valid_alignment};

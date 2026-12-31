@@ -1,0 +1,118 @@
+cargo clippy --locked -p seamone-fl-contract -p seamone-client -p seamone-server --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+cargo test --locked -p seamone-fl-contract -p seamone-client -p seamone-server
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/seamone_client-e418240acaaa62b3)
+
+running 2 tests
+test tests::matching_offer_binds_updates_to_the_offered_round ... ok
+test tests::rejects_different_frozen_weights_and_different_adapter_layout ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_fl_contract-9fd3c6a10ccbed81)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_server-e88f5147aa59e60f)
+
+running 1 test
+test tests::rejects_stale_rounds_and_updates_for_other_model_layouts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_client
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_fl_contract
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests seamone_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+/Library/Developer/CommandLineTools/usr/bin/make -k check-lint-policy check-research-deletions test-architecture
+python3 scripts/check_comments.py
+python3 scripts/check_crate_boundaries.py
+python3 scripts/check_lint_exceptions.py
+python3 scripts/check_runtime_api.py
+python3 scripts/check_playback_boundary.py
+python3 scripts/check_unsafe_files.py
+python3 scripts/check_review_writes.py
+python3 scripts/check_research_deletions.py
+python3 scripts/test_research_deletions.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.012s
+
+OK
+python3 scripts/test_crate_boundaries.py
+..................................................
+----------------------------------------------------------------------
+Ran 50 tests in 7.220s
+
+OK
+python3 scripts/test_lint_exceptions.py
+..........................
+----------------------------------------------------------------------
+Ran 26 tests in 4.914s
+
+OK
+python3 scripts/test_runtime_api.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.021s
+
+OK
+python3 scripts/test_playback_boundary.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.936s
+
+OK
+python3 scripts/test_unsafe_files.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 1.071s
+
+OK
+python3 scripts/test_snapshot_baselines.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 1.366s
+
+OK
+python3 scripts/test_review_writes.py
+.....................
+----------------------------------------------------------------------
+Ran 21 tests in 0.155s
+
+OK
+python3 scripts/test_guard_integrity.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 4.455s
+
+OK
+python3 scripts/test_lint_execution.py
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 2.526s
+
+OK
+python3 scripts/test_comments.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.597s
+
+OK

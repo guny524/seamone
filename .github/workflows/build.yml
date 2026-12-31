@@ -3,15 +3,12 @@ name: build
 # 서명하지 않은 설치 파일을 만들어 artifact 로 올린다, 앱 장터와 서명은 이 workflow 의 범위 밖이다.
 # uses 는 이동할 수 있는 태그가 아니라 commit SHA 로 고정하고 태그를 주석으로 적는다.
 on:
-  pull_request:
-    branches: [develop]
-    types: [closed]
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       desktop-whisper:
-        description: Include the offline Whisper small desktop engine (no bundled model)
+        description: Include the offline desktop engine with Silero VAD (Whisper small weights supplied separately)
         type: boolean
         default: false
 
@@ -19,16 +16,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
-  TAURI_APP_PATH: ${{ github.workspace }}/app/src-tauri
 
 jobs:
   desktop:
-    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     name: desktop (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -90,6 +85,34 @@ jobs:
           cargo tauri --version
           trunk --version
 
+      - name: Prepare pinned Silero model for offline desktop transcription
+        if: env.CARGO_FEATURES == 'desktop-whisper'
+        shell: python
+        run: |
+          import hashlib, os, pathlib, urllib.request
+          url = "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx"
+          with urllib.request.urlopen(url, timeout=60) as response:
+              model = response.read(2_327_525)
+          expected = pathlib.Path("crates/seamone-asr/silero-v5.1.2.sha256").read_text().strip()
+          if hashlib.sha256(model).hexdigest() != expected:
+              raise SystemExit("Silero v5.1.2 checksum mismatch")
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "silero_vad.onnx"
+          path.write_bytes(model)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"SEAMONE_BUNDLE_SILERO={path}", file=env)
+
+      - name: Test speech detection and speaker embeddings on CPU
+        if: env.CARGO_FEATURES == 'desktop-whisper' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          export SEAMONE_VAD="$SEAMONE_BUNDLE_SILERO"
+          export SEAMONE_CAMPLUS="$RUNNER_TEMP/campplus.onnx"
+          export SEAMONE_SPEECH_WAV="$RUNNER_TEMP/speech.wav"
+          curl --fail --location --retry 3 -o "$SEAMONE_CAMPLUS" https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+          curl --fail --location --retry 3 -o "$SEAMONE_SPEECH_WAV" https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.3/samples/jfk.wav
+          echo "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e  $SEAMONE_SPEECH_WAV" | sha256sum -c -
+          make -C crates/seamone-asr test-speech-models
+
       # 설치 파일을 만드는 명령은 Makefile 의 build 하나다
       - name: Build the installers
         shell: bash
@@ -126,7 +149,6 @@ jobs:
           retention-days: 7
 
   android:
-    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -171,15 +193,9 @@ jobs:
       - name: Point NDK_HOME at the NDK preinstalled on the runner
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
 
-      - name: Check crate imports before mobile packaging
-        run: make check-imports
-
-      - name: Generate the Android project
-        run: cargo tauri android init --ci --skip-targets-install
-
       # debug 로 빌드하면 Gradle 이 debug 키로 서명해 기기에 바로 설치된다, 레포에 키가 없으면 Gradle 이 만든다
       - name: Build the APK
-        run: cargo tauri android build --debug --apk --target aarch64
+        run: make phone-android-build
 
       # APK 를 올리기 전에 서명에 쓰인 키가 레포의 키와 같은지 확인한다, 다르면 APK 를 올리지 않는다
       - name: Check the debug keystore
@@ -208,7 +224,6 @@ jobs:
           retention-days: 3
 
   ios:
-    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -230,15 +245,9 @@ jobs:
       - name: Install tauri-cli and trunk
         run: make install-ci-tools
 
-      - name: Check crate imports before mobile packaging
-        run: make check-imports
-
-      - name: Generate the Xcode project
-        run: cargo tauri ios init --ci --skip-targets-install
-
       # 서명 없이 시뮬레이터용으로만 빌드한다
       - name: Build the simulator app
-        run: cargo tauri ios build --debug --target aarch64-sim --no-sign
+        run: make phone-ios-build
 
       # upload-artifact 는 실행 권한을 지키지 않아서 .app 을 zip 으로 묶어 올린다
       - name: Zip the app

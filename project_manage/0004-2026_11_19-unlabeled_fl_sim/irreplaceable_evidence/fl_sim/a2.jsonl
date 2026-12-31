@@ -1,0 +1,3 @@
+{"round": 1, "devices": [4, 5, 6, 7], "update_mb": 2.359, "trained_utterances": 24, "clients_with_update": 4, "mean_loss": 0.528411865234375, "train_seconds": 20.71, "seconds_per_utterance": 0.863, "round_seconds": 23.1}
+{"round": 2, "devices": [0, 2, 3, 6], "update_mb": 2.359, "trained_utterances": 24, "clients_with_update": 4, "mean_loss": 0.533538818359375, "train_seconds": 15.9, "seconds_per_utterance": 0.663, "round_seconds": 18.6}
+{"method": "a2", "eval_cer": {"fleurs_ko": 0.07491201608848667, "fleurs_en": 0.02590147282884713, "zeroth_ko": 0.08246289169873557}, "seconds": 139.5}

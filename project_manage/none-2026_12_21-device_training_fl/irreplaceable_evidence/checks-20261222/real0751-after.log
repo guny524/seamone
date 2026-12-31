@@ -1,0 +1,34 @@
+Compiling seamone-runtime v0.1.0 ($SEAMONE/.tmp/conductor/fl-overnight-20261222/code/crates/seamone-runtime)
+    Finished `test` profile [unoptimized] target(s) in 3.35s
+     Running unittests src/lib.rs ($SEAMONE/.tmp/conductor/fl-overnight-20261222/build/debug/deps/seamone_runtime-de92f6e8e1ccf622)
+
+running 1 test
+Local round 7: 207460 coefficients ready for protection
+Local L2: input=0.02484677 clipped=0.02484677 rounded=0.02484336 noisy_error=0.00173779
+    Finished `dev` profile [unoptimized] target(s) in 0.07s
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      aggregate_fit: received 3 results and 0 failures
+INFO :      Secure aggregation completed.
+FLEURS SecAgg+ verified success
+    Finished `dev` profile [unoptimized] target(s) in 0.06s
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+FLEURS SecAgg+ verified candidate
+    Finished `dev` profile [unoptimized] target(s) in 0.06s
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+FLEURS SecAgg+ verified source
+    Finished `dev` profile [unoptimized] target(s) in 0.06s
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+FLEURS SecAgg+ verified expiry
+    Finished `dev` profile [unoptimized] target(s) in 0.06s
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+FLEURS SecAgg+ verified revoke
+Noisy device input reused after retry, revocation blocked local handoff
+FLEURS, simulated playback, automatic CPU update in 25.132377792s, 829952 bytes, 53ab4ecd2c91650feadc6a9490b5278fa8912368d9c061d020954b3f8ecbcd23
+test store_tests::secure_fleurs_three_device_round ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 107 filtered out; finished in 26.77s

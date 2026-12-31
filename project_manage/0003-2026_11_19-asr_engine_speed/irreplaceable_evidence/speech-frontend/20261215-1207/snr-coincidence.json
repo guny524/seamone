@@ -1,0 +1,38 @@
+[
+  {
+    "trial": "snr-clock_tick-0-0-0",
+    "regained": 10,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  },
+  {
+    "trial": "snr-clock_tick-0-0--5",
+    "regained": 5,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  },
+  {
+    "trial": "snr-clock_tick-0-4000-5",
+    "regained": 1,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  },
+  {
+    "trial": "snr-clock_tick-0-4000-0",
+    "regained": 3,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  },
+  {
+    "trial": "snr-clock_tick-0-4000--5",
+    "regained": 4,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  },
+  {
+    "trial": "snr-clock_tick-0-8000--5",
+    "regained": 8,
+    "nonempty_overlap": [],
+    "newly_in_control_only": 0
+  }
+]

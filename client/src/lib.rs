@@ -20,6 +20,18 @@ pub enum Rejection {
     Expired,
 }
 
+#[cfg(all(test, any(unix, windows)))]
+fn fresh_bytes(bytes: &mut [u8]) -> std::io::Result<()> {
+    use std::{
+        hash::{BuildHasher, RandomState},
+        io::Read,
+    };
+    bytes.chunks_mut(8).try_for_each(|chunk| {
+        let word = RandomState::new().hash_one(0).to_le_bytes();
+        word.as_slice().read_exact(chunk)
+    })
+}
+
 /// A checked local factor. This type has no wire representation.
 #[derive(Debug)]
 pub struct LocalUpdate<'a> {

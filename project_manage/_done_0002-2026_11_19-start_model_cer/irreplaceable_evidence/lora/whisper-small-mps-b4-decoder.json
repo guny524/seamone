@@ -1,0 +1,25 @@
+{
+ "model": "whisper-small",
+ "device": "mps",
+ "dtype": "float16",
+ "ok": true,
+ "scope": "decoder",
+ "batch_size": 4,
+ "loss": 0.432373046875,
+ "forward_seconds": [
+  2.58,
+  2.03
+ ],
+ "backward_seconds": [
+  0.62,
+  0.6
+ ],
+ "trainable_params": 589824,
+ "total_params": 242324736,
+ "grads_finite": true,
+ "params_without_grad": 0,
+ "losses_finite": true,
+ "device_mib": 2381,
+ "process_rss_mib_peak": 1025,
+ "error": null
+}

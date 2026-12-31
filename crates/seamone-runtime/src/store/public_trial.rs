@@ -2,7 +2,7 @@
 use super::{Store, handoff::Ticket};
 use crate::{
     playback_evidence::mutate_after_playback,
-    store_tests::Fixture,
+    store_tests::{Fixture, system_entropy},
     training::output::{Trained, installed_model, installed_version},
 };
 use seamone_asr::{OutputAdapter, SMALL_SHA256};
@@ -382,7 +382,7 @@ impl Trial {
             .map_err(|e| format!("{e:?}"))?;
         let judgement = evaluated.judgement().to_string();
         let sample = Outbox::begin(device.outbox, model, offer, seat, ticket.evidence(), now)
-            .and_then(|outbox| outbox.sample_once(evaluated, now))
+            .and_then(|outbox| outbox.sample_once(evaluated, now, system_entropy))
             .map_err(|e| format!("{e:?}"))?;
         Ok(Self {
             ticket,

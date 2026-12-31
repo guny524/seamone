@@ -4,7 +4,11 @@
 //! 엔진은 cargo feature 로 켜고 끈다, 기본 feature 에는 엔진이 없고 시험용 가짜 엔진만 있다.
 #![forbid(unsafe_code)]
 
+mod cleaner;
 mod fake;
+mod recording;
+#[cfg(all(feature = "speech-analysis", not(target_arch = "wasm32")))]
+pub mod speech;
 #[cfg(all(
     feature = "whisper",
     not(any(target_os = "android", target_os = "ios"))
@@ -17,7 +21,9 @@ mod whisper;
 pub use whisper::{OutputAdapter, WhisperTranscriber};
 pub mod speed;
 
+pub use cleaner::{CleanError, Cleaner};
 pub use fake::FakeTranscriber;
+pub use recording::{MAX_WINDOW_SAMPLES, RecordingReader, SegmentSink};
 
 use std::fmt;
 
@@ -53,6 +59,41 @@ pub trait Transcriber {
         audio: &[f32],
         language: Option<&str>,
     ) -> Result<Vec<TranscriptSegment>, TranscribeError>;
+
+    /// 필요한 구간만 읽고 원본 시각으로 맞춘 조각을 순서대로 넘긴다.
+    /// 호출자는 모든 구간이 성공한 뒤에만 결과를 저장한다.
+    /// # Errors
+    /// 입력, 읽기, 전사나 조각 수신에 실패하면 즉시 멈춘다.
+    fn transcribe_recording(
+        &mut self,
+        samples: usize,
+        language: Option<&str>,
+        read: &mut RecordingReader<'_>,
+        emit: &mut SegmentSink<'_>,
+    ) -> Result<(), TranscribeError> {
+        recording::transcribe_ranges(
+            std::iter::once(0..samples),
+            read,
+            |chunk| self.transcribe(chunk, language),
+            emit,
+        )
+    }
+
+    /// 말소리가 있는 첫 구간에서 언어 코드(예: `ko`)를 한 번 감지한다, 말소리가 없으면 `None` 이다.
+    /// 호출자는 감지한 코드를 `transcribe_recording` 에 넘겨 녹음 전체를 한 언어로 받아쓴다.
+    /// # Errors
+    /// 이 엔진이 언어를 감지하지 못하거나 읽기나 감지에 실패하면 오류를 돌려준다.
+    fn detect_language(
+        &mut self,
+        samples: usize,
+        read: &mut RecordingReader<'_>,
+    ) -> Result<Option<String>, TranscribeError> {
+        let _ = (samples, read);
+        Err(TranscribeError::Failed(
+            "이 받아쓰기 엔진은 언어를 감지하지 못합니다. 설정에서 받아쓰기 언어를 고르세요."
+                .into(),
+        ))
+    }
 }
 
 /// 받아쓰기가 실패한 까닭, 호출하는 쪽이 고칠 수 있는 입력 문제와 엔진 쪽 문제를 가른다.

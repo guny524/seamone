@@ -1,0 +1,166 @@
+mkdir -p app/ui/dist
+cargo test --workspace --features seamone/desktop-whisper handoff
+   Compiling objc2-exception-helper v0.1.1
+   Compiling libsqlite3-sys v0.37.0
+   Compiling objc2 v0.6.5
+   Compiling block2 v0.6.2
+   Compiling objc2-core-foundation v0.3.2
+   Compiling dispatch2 v0.3.1
+   Compiling rusqlite v0.39.0
+   Compiling objc2-foundation v0.3.2
+   Compiling objc2-core-graphics v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-av-foundation v0.3.2
+   Compiling seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+   Compiling objc2-web-kit v0.3.2
+   Compiling tauri-runtime v2.12.4
+   Compiling wry v0.57.3
+   Compiling tao v0.37.2
+   Compiling tauri-runtime-wry v2.12.5
+   Compiling window-vibrancy v0.8.1
+   Compiling muda v0.20.0
+   Compiling arboard v3.7.0
+   Compiling rfd v0.17.2
+   Compiling tauri v2.12.7
+   Compiling tauri-plugin-fs v2.7.1
+   Compiling tauri-plugin-dialog v2.8.4
+   Compiling tauri-plugin-clipboard-manager v2.5.0
+   Compiling seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.57s
+     Running unittests src/lib.rs (target/debug/deps/seamone_lib-5a7cd20306b74413)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/seamone-cbce1063732b937d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_asr-41a66e3c06ff443c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_core-55f5ee92f6f60133)
+
+running 9 tests
+test handoff::tests::handoff_layout_calculates_wire_and_pcm_lengths_within_recording_bounds ... ok
+test handoff::tests::sender_drops_old_word_timing_when_the_saved_text_changes ... ok
+test handoff::tests::rejects_transcripts_with_ranges_or_token_timing_outside_their_source ... ok
+test handoff::tests::rejects_invalid_metadata_and_oversized_text ... ok
+test handoff::tests::sender_keeps_current_timed_text_and_omits_local_review_and_recording_fields ... ok
+test handoff::tests::sender_rejects_stale_selection_and_audio_or_transcript_from_another_snapshot ... ok
+test handoff::tests::verifies_the_audio_identity_and_preserves_the_timed_transcript ... ok
+test handoff::tests::version_one_header_round_trips_and_rejects_invalid_lengths ... ok
+test handoff::tests::rejects_review_and_learning_fields ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/seamone_runtime-7251e5440b155f42)
+
+running 19 tests
+test handoff::tests::handoff_over_loopback_leaves_no_recording_after_the_sender_ends_mid_body ... ok
+test handoff::tests::cancelled_or_corrupt_pick_keeps_recordings_and_audio_empty ... ok
+test handoff::tests::handoff_rejects_out_of_range_sample_counts_before_reading_any_audio ... ok
+test handoff::tests::handoff_rejects_invalid_transcript_metadata_before_reading_audio ... ok
+test handoff::tests::final_commit_check_still_discards_a_completely_read_bundle ... ok
+test handoff::tests::handoff_accepts_short_reads_without_seek_and_rejects_interruption_or_extra_bytes ... ok
+test handoff::tests::picked_bundle_imports_audio_and_timing_without_any_training_eligibility ... ok
+test handoff::tests::audio_changed_after_preparing_is_read_from_disk_and_never_stored ... ok
+test handoff::tests::closing_the_window_after_the_last_byte_stops_the_canonical_rewrite ... ok
+test handoff::tests::retry_reuses_audio_left_before_database_commit_only_if_the_content_matches ... ok
+test handoff::tests::handoff_streams_a_wav_from_disk_over_loopback_using_the_shared_body_length ... ok
+test handoff::tests::reopening_a_bundle_reuses_the_recording_and_keeps_different_transcripts_separate ... ok
+test handoff::tests::reopening_restores_missing_audio_without_replacing_an_altered_file ... ok
+test outgoing_handoff::tests::refuses_a_stored_wav_whose_bytes_exceed_the_transfer_layout ... ok
+test handoff::tests::closing_the_window_on_the_last_wav_byte_skips_the_trailing_read ... ok
+test handoff::tests::closing_the_window_mid_bundle_stops_at_the_next_chunk_and_saves_nothing ... ok
+test handoff::tests::simultaneous_bundle_imports_share_one_recording_and_one_audio_file ... ok
+test handoff::tests::sender_refuses_a_stale_revision_or_changed_library_audio_before_any_byte ... ok
+test handoff::tests::selected_recording_round_trips_from_library_into_a_desktop_handoff ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 89 filtered out; finished in 0.15s
+
+     Running unittests src/main.rs (target/debug/deps/seamone_ui-0cc02a4529130d21)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+/Library/Developer/CommandLineTools/usr/bin/make test-ui-fixture
+node --test app/ui/tests/fixture.test.mjs
+TAP version 13
+# Subtest: play and pause replies precede callback processing and preserve confirmed positions
+ok 1 - play and pause replies precede callback processing and preserve confirmed positions
+  ---
+  duration_ms: 2.260208
+  type: 'test'
+  ...
+# Subtest: seek is queued and stop cancels queued output without a future callback
+ok 2 - seek is queued and stop cancels queued output without a future callback
+  ---
+  duration_ms: 0.225042
+  type: 'test'
+  ...
+# Subtest: late preview response can be stopped by its exact session before another starts
+ok 3 - late preview response can be stopped by its exact session before another starts
+  ---
+  duration_ms: 0.541291
+  type: 'test'
+  ...
+# Subtest: a fully output preview remains unable to authorize review
+ok 4 - a fully output preview remains unable to authorize review
+  ---
+  duration_ms: 0.142375
+  type: 'test'
+  ...
+# Subtest: held control replies record session and intent while status queries keep running
+ok 5 - held control replies record session and intent while status queries keep running
+  ---
+  duration_ms: 0.518333
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 51.868792
+mkdir -p app/ui/dist
+cargo clippy --locked -p seamone -p seamone-runtime --all-targets --features seamone/desktop-whisper -- -D warnings
+    Checking objc2-exception-helper v0.1.1
+    Checking libsqlite3-sys v0.37.0
+    Checking objc2 v0.6.5
+    Checking rusqlite v0.39.0
+    Checking block2 v0.6.2
+    Checking objc2-core-foundation v0.3.2
+    Checking dispatch2 v0.3.1
+    Checking objc2-foundation v0.3.2
+    Checking objc2-core-graphics v0.3.2
+    Checking objc2-quartz-core v0.3.2
+    Checking objc2-av-foundation v0.3.2
+    Checking objc2-app-kit v0.3.2
+    Checking seamone-runtime v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-runtime)
+    Checking objc2-web-kit v0.3.2
+    Checking tao v0.37.2
+    Checking tauri-runtime v2.12.4
+    Checking wry v0.57.3
+    Checking window-vibrancy v0.8.1
+    Checking muda v0.20.0
+    Checking tauri-runtime-wry v2.12.5
+    Checking rfd v0.17.2
+    Checking tauri v2.12.7
+    Checking arboard v3.7.0
+    Checking tauri-plugin-fs v2.7.1
+    Checking tauri-plugin-clipboard-manager v2.5.0
+    Checking tauri-plugin-dialog v2.8.4
+    Checking seamone v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/app/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.28s

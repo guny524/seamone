@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamone — 보관함</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006a60',
+        'light-on-primary': '#ffffff',
+        'light-primary-dark': '#00524a',
+        'light-on-primary-dark': '#ffffff',
+        'light-primary-light': '#e8f3f0',
+        'light-on-primary-light': '#192c2b',
+        'light-surface': '#f8f9f7',
+        'light-on-surface': '#192c2b',
+        'light-surface-card': '#ffffff',
+        'light-on-surface-card': '#192c2b',
+        'light-on-surface-muted': '#4f5e5c',
+        'light-outline': '#d5dfdc',
+        'light-error': '#ba1a1a',
+        'light-on-error': '#ffffff',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-timer': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary-light selection:text-light-on-primary-light">
+  <div class="min-h-[1024px] w-full bg-light-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Consistent Archive Top Bar -->
+    <header class="w-full bg-light-surface-card border-b border-light-outline px-xl py-md flex items-center justify-between gap-lg">
+      <div class="flex items-center gap-lg">
+        <div class="flex items-center gap-sm" aria-label="창 제어">
+          <svg width="52" height="12" viewBox="0 0 52 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="6" cy="6" r="5.5" fill="#FF5F57" stroke="#E0443E" stroke-width="0.5"></circle>
+            <circle cx="26" cy="6" r="5.5" fill="#FEBC2E" stroke="#D89E24" stroke-width="0.5"></circle>
+            <circle cx="46" cy="6" r="5.5" fill="#28C840" stroke="#1AAB29" stroke-width="0.5"></circle>
+          </svg>
+        </div>
+        <h1 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">보관함</h1>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button type="button" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary-light border border-light-outline text-light-on-primary-light font-label text-label-sm hover:bg-light-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">lock</span>
+          <span data-design-text-token="label-sm">이 컴퓨터에만 저장</span>
+        </button>
+
+        <!-- COMPONENT: button-icon -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="설정" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-on-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Archive Content -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-2xl py-xl flex flex-col gap-lg">
+      <!-- Filter & Secondary Actions Toolbar -->
+      <div class="flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-sm" role="tablist" aria-label="기록 필터">
+          <button type="button" role="tab" aria-selected="true" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md">
+            <span data-design-text-token="label-md">전체</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="px-md py-xs rounded-sm bg-light-surface-card border border-light-outline text-light-on-surface hover:bg-light-primary-light font-label text-label-md">
+            <span data-design-text-token="label-md">라벨 안 함만</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="px-md py-xs rounded-sm bg-light-surface-card border border-light-outline text-light-on-surface hover:bg-light-primary-light font-label text-label-md">
+            <span data-design-text-token="label-md">받아쓰기만</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="px-md py-xs rounded-sm bg-light-surface-card border border-light-outline text-light-on-surface hover:bg-light-primary-light font-label text-label-md">
+            <span data-design-text-token="label-md">긴 녹음만</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-sm">
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-primary-light text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">mic</span>
+            <span data-design-text-token="label-md">긴 녹음</span>
+          </button>
+
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-surface-card border border-light-outline hover:bg-light-primary-light text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">upload_file</span>
+            <span data-design-text-token="label-md">파일 가져오기</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Local Learning Status Banner -->
+      <div class="bg-light-primary-light border border-light-outline rounded-md px-lg py-md flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">model_training</span>
+          <p class="font-body text-body-sm text-light-on-primary-light" data-design-text-token="body-sm">
+            확정한 원문 <span class="font-mono tabular-nums font-medium">12</span>개, 정리본 <span class="font-mono tabular-nums font-medium">5</span>개가 이 컴퓨터 안 학습을 기다립니다
+          </p>
+        </div>
+      </div>
+
+      <!-- Date Group: 오늘 -->
+      <section class="flex flex-col gap-sm">
+        <h2 class="font-label text-label-md text-light-on-surface-muted px-xs" data-design-text-token="label-md">오늘</h2>
+
+        <div class="bg-light-surface-card border border-light-outline rounded-md divide-y divide-light-outline overflow-hidden">
+          <!-- Column Header -->
+          <div class="grid grid-cols-12 gap-md px-lg py-sm bg-light-surface text-light-on-surface-muted items-center">
+            <span class="col-span-5 font-label text-label-sm" data-design-text-token="label-sm">내용</span>
+            <span class="col-span-1 font-label text-label-sm" data-design-text-token="label-sm">출처</span>
+            <span class="col-span-1 font-label text-label-sm" data-design-text-token="label-sm">길이</span>
+            <span class="col-span-1 font-label text-label-sm" data-design-text-token="label-sm">언어</span>
+            <span class="col-span-1 font-label text-label-sm text-center" data-design-text-token="label-sm">원문</span>
+            <span class="col-span-2 font-label text-label-sm text-center" data-design-text-token="label-sm">정리본</span>
+            <span class="col-span-1 font-label text-label-sm text-right" data-design-text-token="label-sm">복사</span>
+          </div>
+
+          <!-- Row 1: Mail Dictation (Unlabeled) -->
+          <div class="grid grid-cols-12 gap-md px-lg py-md items-center hover:bg-light-surface transition-colors duration-state-change">
+            <p class="col-span-5 font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">내일 회의는 네 시에 시작해요.</p>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">메일</span>
+            <span class="col-span-1 font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">0:19.2</span>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">한국어</span>
+            <div class="col-span-1 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">라벨 안 함</span>
+            </div>
+            <div class="col-span-2 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">라벨 안 함</span>
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" aria-label="복사" class="w-8 h-8 inline-flex items-center justify-center rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 2: Slack Dictation (Raw Draft, Cleaned Unlabeled) -->
+          <div class="grid grid-cols-12 gap-md px-lg py-md items-center hover:bg-light-surface transition-colors duration-state-change">
+            <p class="col-span-5 font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">디자인 리뷰 자료는 오후 세 시까지 공유해 드릴게요.</p>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">Slack</span>
+            <span class="col-span-1 font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">0:14.8</span>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">한국어</span>
+            <div class="col-span-1 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface whitespace-nowrap" data-design-text-token="label-sm">초안</span>
+            </div>
+            <div class="col-span-2 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-surface border border-light-outline font-label text-label-sm text-light-on-surface-muted whitespace-nowrap" data-design-text-token="label-sm">라벨 안 함</span>
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" aria-label="복사" class="w-8 h-8 inline-flex items-center justify-center rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 3: Long Recording (Raw Confirmed, Cleaned Draft) -->
+          <div class="grid grid-cols-12 gap-md px-lg py-md items-center hover:bg-light-surface transition-colors duration-state-change">
+            <p class="col-span-5 font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">주간 제품 개발 회의 녹음 · 이번 주 배포 일정 정리</p>
+            <span class="col-span-1 font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">긴 녹음</span>
+            <span class="col-span-1 font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">12:04.5</span>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">한국어</span>
+            <div class="col-span-1 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">확정</span>
+            </div>
+            <div class="col-span-2 flex justify-center">
+              <span class="font-body text-body-md text-light-on-surface-muted" aria-label="해당 없음">—</span>
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" aria-label="복사" class="w-8 h-8 inline-flex items-center justify-center rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Date Group: 어제 -->
+      <section class="flex flex-col gap-sm">
+        <h2 class="font-label text-label-md text-light-on-surface-muted px-xs" data-design-text-token="label-md">어제</h2>
+
+        <div class="bg-light-surface-card border border-light-outline rounded-md divide-y divide-light-outline overflow-hidden">
+          <!-- Row 4: Notes Dictation (Both Confirmed) -->
+          <div class="grid grid-cols-12 gap-md px-lg py-md items-center hover:bg-light-surface transition-colors duration-state-change">
+            <p class="col-span-5 font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">금요일 오전 열 시 전까지 시안 두 가지로 정리해 두기</p>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">메모</span>
+            <span class="col-span-1 font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">0:09.4</span>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">한국어</span>
+            <div class="col-span-1 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">확정</span>
+            </div>
+            <div class="col-span-2 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">확정</span>
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" aria-label="복사" class="w-8 h-8 inline-flex items-center justify-center rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 5: Imported File (Both Confirmed) -->
+          <div class="grid grid-cols-12 gap-md px-lg py-md items-center hover:bg-light-surface transition-colors duration-state-change">
+            <p class="col-span-5 font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">사용자 인터뷰 녹음_03.m4a · 단축키 입력 방식 피드백</p>
+            <span class="col-span-1 font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">파일</span>
+            <span class="col-span-1 font-mono text-mono-timer tabular-nums text-light-on-surface-muted" data-design-text-token="mono-timer">4:32.0</span>
+            <span class="col-span-1 font-label text-label-sm text-light-on-surface-muted" data-design-text-token="label-sm">한국어</span>
+            <div class="col-span-1 flex justify-center">
+              <span class="px-sm py-xs rounded-sm bg-light-primary-light border border-light-outline font-label text-label-sm text-light-primary whitespace-nowrap" data-design-text-token="label-sm">확정</span>
+            </div>
+            <div class="col-span-2 flex justify-center">
+              <span class="font-body text-body-md text-light-on-surface-muted" aria-label="해당 없음">—</span>
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" aria-label="복사" class="w-8 h-8 inline-flex items-center justify-center rounded-sm text-light-on-surface-muted hover:bg-light-primary-light hover:text-light-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

@@ -2,11 +2,12 @@
 
 mod output;
 mod player;
+mod preview;
 
 use crate::store::Store;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use seamone_core::{
-    playback::{Action, Status},
+    playback::{Action, PreviewSpeed, Status},
     review::{Error, PlaybackReply, Request, SampleRange},
 };
 use std::{io::Cursor, sync::Mutex};
@@ -103,7 +104,10 @@ impl Playbacks {
         let session = self.player.lock().map_err(|e| e.to_string())?.load(
             samples(&wav)?,
             segment.range.start,
-            Some((id.into(), revision)),
+            player::Scope::Review {
+                segment: id.into(),
+                revision,
+            },
         )?;
         Ok(PlaybackReply {
             segment_id: id.into(),
@@ -119,6 +123,7 @@ impl Playbacks {
         id: &str,
         revision: u64,
         range: SampleRange,
+        speed: PreviewSpeed,
     ) -> Result<Status, String> {
         let recording = store.recording(id)?;
         if recording.revision != revision {
@@ -126,8 +131,9 @@ impl Playbacks {
         }
         let wav = store.audio.range_wav(id, range, recording.samples)?;
         drop(store);
+        let (sound, clock) = preview::time_stretch(samples(&wav)?, range, speed)?;
         let mut player = self.player.lock().map_err(|e| e.to_string())?;
-        let session = player.load(samples(&wav)?, range.start, None)?;
+        let session = player.load(sound, range.start, player::Scope::Preview(clock))?;
         player.control(&session, Action::Play)
     }
 

@@ -1,0 +1,12 @@
+{
+  "kind": "public_human_labelled_fixture",
+  "prepared_by": "seamone_research.training_fixture",
+  "source": "google/fleurs:ko_kr",
+  "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "split": "train",
+  "utterance_id": "10080896920516801010.wav",
+  "text": "인터넷과 월드와이드웹의 사용은 학습자가 언제든지 정보에 접근할 수 있게 해줍니다.",
+  "audio": "fixture.wav",
+  "sha256": "a6e728d39859d2a1cefc61de8fbb1cb69284fd7f787a71ada549707e726b6d0e",
+  "source_tsv_sha256": "5a943f1fdbb8534c09ac8a81d94418c0f04b030d56a1485ec72f57a9a34d7a58"
+}

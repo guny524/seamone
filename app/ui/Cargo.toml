@@ -11,12 +11,13 @@ publish.workspace = true
 num-traits = "0.2.19"
 seamone-core.workspace = true
 serde = { workspace = true, features = ["std"] }
-web-sys = { version = "0.3", features = ["KeyboardEvent", "HtmlTextAreaElement", "HtmlElement", "Window", "Document", "Storage", "CanvasRenderingContext2d", "HtmlCanvasElement", "ImageData"] }
+web-sys = { version = "0.3", features = ["KeyboardEvent", "HtmlTextAreaElement", "HtmlElement", "Window", "Navigator", "Location", "Document", "Storage", "CanvasRenderingContext2d", "HtmlCanvasElement", "ImageData"] }
 base64 = "0.22"
 hound = "3.5.1"
 console_error_panic_hook = "0.1.7"
 leptos = { version = "0.8.23", features = ["csr"] }
 serde-wasm-bindgen = "0.6.5"
+unicode-segmentation = "1.13"
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 
@@ -26,3 +27,4 @@ workspace = true
 [dev-dependencies]
 any_spawner = "0.3"
 serde_json.workspace = true
+tachys = { version = "0.2.19", default-features = false, features = ["ssr"] }

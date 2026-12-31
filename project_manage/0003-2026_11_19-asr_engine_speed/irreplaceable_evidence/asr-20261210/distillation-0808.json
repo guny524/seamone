@@ -1,0 +1,117 @@
+{
+  "target_languages": [
+    "de",
+    "en",
+    "es",
+    "hi",
+    "id",
+    "ja",
+    "ko",
+    "ru",
+    "vi",
+    "zh"
+  ],
+  "models": [
+    {
+      "model": "Qwen/Qwen3-ASR-1.7B",
+      "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+      "model_card": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/raw/7278e1e70fe206f11671096ffdd38061171dd6e5/README.md",
+      "config": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/raw/7278e1e70fe206f11671096ffdd38061171dd6e5/config.json",
+      "config_sha256": "2e74a751548b8ad7d7526d29365ad8144c345d8b412b1152d25dc6698452712f",
+      "license": "apache-2.0",
+      "decoder_vocab_size": 151936,
+      "target_supported": [
+        "de",
+        "en",
+        "es",
+        "hi",
+        "id",
+        "ja",
+        "ko",
+        "ru",
+        "vi",
+        "zh"
+      ],
+      "target_missing": []
+    },
+    {
+      "model": "Qwen/Qwen3-ASR-0.6B",
+      "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "model_card": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/raw/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/README.md",
+      "config": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/raw/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/config.json",
+      "config_sha256": "76d3ae4601ce939830b2517f4a6cadb86cc51316c3900af6b020b051c21a478c",
+      "license": "apache-2.0",
+      "decoder_vocab_size": 151936,
+      "target_supported": [
+        "de",
+        "en",
+        "es",
+        "hi",
+        "id",
+        "ja",
+        "ko",
+        "ru",
+        "vi",
+        "zh"
+      ],
+      "target_missing": []
+    },
+    {
+      "model": "CohereLabs/cohere-transcribe-2.0",
+      "revision": "48365bd792a8542f8a833ee468c261106a9dc80d",
+      "model_card": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0/raw/48365bd792a8542f8a833ee468c261106a9dc80d/README.md",
+      "config": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0/raw/48365bd792a8542f8a833ee468c261106a9dc80d/config.json",
+      "config_sha256": "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68",
+      "license": "apache-2.0",
+      "decoder_vocab_size": 16384,
+      "target_supported": [
+        "de",
+        "en",
+        "es",
+        "ja",
+        "ko",
+        "vi",
+        "zh"
+      ],
+      "target_missing": [
+        "hi",
+        "id",
+        "ru"
+      ]
+    },
+    {
+      "model": "CohereLabs/cohere-transcribe-2.0-nano",
+      "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8",
+      "model_card": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/raw/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/README.md",
+      "config": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/raw/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/config.json",
+      "config_sha256": "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95",
+      "license": "apache-2.0",
+      "decoder_vocab_size": 16384,
+      "target_supported": [
+        "de",
+        "en",
+        "es",
+        "ja",
+        "ko",
+        "vi",
+        "zh"
+      ],
+      "target_missing": [
+        "hi",
+        "id",
+        "ru"
+      ]
+    }
+  ],
+  "source_lines": {
+    "https://raw.githubusercontent.com/QwenLM/Qwen3-ASR/7c6daf77a2421100f5fb066495372c00129d39ff/finetuning/qwen3_asr_sft.py": {
+      "Qwen3ASRModel.from_pretrained": 249,
+      "trainer.train()": 323
+    },
+    "https://raw.githubusercontent.com/huggingface/transformers/3117ef2dfacf2f2056474db8661944767f1f113a/src/transformers/models/cohere_asr_v2/modeling_cohere_asr_v2.py": {
+      "class CohereAsrV2ForConditionalGeneration": 1316,
+      "loss = self.loss_function(": 1384
+    }
+  },
+  "ran_training": false
+}

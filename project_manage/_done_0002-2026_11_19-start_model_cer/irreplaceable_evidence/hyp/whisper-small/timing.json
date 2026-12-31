@@ -1,0 +1,41 @@
+[
+ {
+  "set": "fleurs_ko",
+  "n": 200,
+  "audio_seconds": 2569.0,
+  "wall_seconds": 631.1,
+  "device_mib_peak": 2313,
+  "process_rss_mib_peak": 748,
+  "model": "whisper-small",
+  "device": "mps",
+  "dtype": "float16",
+  "load_seconds": 18.3,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "fleurs_en",
+  "n": 100,
+  "audio_seconds": 993.7,
+  "wall_seconds": 227.3,
+  "device_mib_peak": 2313,
+  "process_rss_mib_peak": 748,
+  "model": "whisper-small",
+  "device": "mps",
+  "dtype": "float16",
+  "load_seconds": 18.3,
+  "torch": "2.15.0"
+ },
+ {
+  "set": "zeroth_ko",
+  "n": 200,
+  "audio_seconds": 1934.7,
+  "wall_seconds": 385.9,
+  "device_mib_peak": 2313,
+  "process_rss_mib_peak": 748,
+  "model": "whisper-small",
+  "device": "mps",
+  "dtype": "float16",
+  "load_seconds": 18.3,
+  "torch": "2.15.0"
+ }
+]

@@ -1,24 +1,30 @@
 """Confine verified segment writes and queue insertion to the authorized review gate."""
 
-import hashlib
 import json
 import re
 import sqlite3
-import os
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
+from itertools import product
 from pathlib import Path
 
 from check_lint_exceptions import git
 from rust_tokens import module_path_attribute, tokens
-from snapshot_baselines import errors as baseline_errors
-from guard_integrity import base_commit
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME = ROOT / 'crates/seamone-runtime/src'
-SNAPSHOT = 'scripts/review_writes.json'
+RUNTIME = 'crates/seamone-runtime/src'
+STORE = f'{RUNTIME}/store.rs'
+GATE_MODULE = f'{RUNTIME}/write_guard.rs'
 GATE = 'WritePermit'
+DEFINITIONS = {sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_TRIGGER,
+               sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_TEMP_VIEW}
+BLOCK_KEYWORDS = r'if|for|while|loop|match|unsafe|\{|(?:pub (?:\( \) )?)?(?:async |const |unsafe )*fn|impl|mod|struct|enum|trait'
+BLOCK_CONTINUATIONS = {'else', '.', '?', '=', 'in', '|', '&'}
+SQLITE_LARGEST_INTEGER = 2**63 - 1
+SAMPLE_REVISIONS = ((1, 2), (2, 1), (SQLITE_LARGEST_INTEGER, SQLITE_LARGEST_INTEGER - 1))
 SQL_METHODS = {'execute', 'execute_batch', 'prepare', 'prepare_cached', 'prepare_with_flags', 'prepare_cached_with_flags', 'query_row', 'query_one', 'query_row_and_then'}
 
 
@@ -30,10 +36,7 @@ class Function:
     header: list
     body: list
     testing: bool = False
-
-    def digest(self):
-        canonical = json.dumps([token.text for token in self.body], ensure_ascii=False)
-        return hashlib.sha256(canonical.encode()).hexdigest()
+    attributes: tuple = ()
 
 
 def item_attributes(code, index):
@@ -69,7 +72,14 @@ def test_attribute(attributes):
     return '# [ cfg ( test ) ]' in attributes or '# [ test ]' in attributes
 
 
-def test_files(root):
+def runtime_sources(root):
+    names = git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', RUNTIME).split('\0')
+    return sorted(name for name in set(filter(None, names))
+                  if name.endswith('.rs') and (root / name).is_file())
+
+
+def module_files(root, gated):
+    """List runtime module files whose own or enclosing mod declaration passes the gate."""
     found, seen = set(), set()
     def visit(path, inherited=False):
         if path in seen or not path.is_file():
@@ -77,7 +87,7 @@ def test_files(root):
         seen.add(path)
         if inherited:
             found.add(path.relative_to(root).as_posix())
-        code = list(tokens(path.read_text(encoding='utf-8')))
+        code, _ = functions(path.read_text(encoding='utf-8'))
         directory = path.parent if path.name in {'lib.rs', 'mod.rs'} else path.parent / path.stem
         for index in range(len(code) - 2):
             if code[index].text != 'mod' or code[index + 2].text != ';':
@@ -85,13 +95,18 @@ def test_files(root):
             name = code[index + 1].text
             direct, nested = directory / (name + '.rs'), directory / name / 'mod.rs'
             child = direct if direct.is_file() else nested
-            visit(child, inherited or test_attribute(item_attributes(code, index)))
-    visit(root / 'crates/seamone-runtime/src/lib.rs')
+            visit(child, inherited or gated(item_attributes(code, index)))
+    visit(root / RUNTIME / 'lib.rs')
     return found
 
 
+def test_files(root):
+    return module_files(root, test_attribute)
+
+
+@lru_cache(maxsize=None)
 def functions(source, test_only=False):
-    code = list(tokens(source))
+    code = list(tokens(source, normalize_raw_identifiers=True))
     closing, stack = {}, []
     for index, token in enumerate(code):
         if token.text == '{':
@@ -118,18 +133,89 @@ def functions(source, test_only=False):
             label = ' '.join(item.text for item in code[index + 1:end])
         else:
             label = code[index + 1].text
-        parents = [name for start, finish, name, _ in containers if start < index < finish]
-        testing = test_only or test_attribute(item_attributes(code, index)) or any(flag for start, finish, _, flag in containers if start < index < finish)
-        name = '::'.join([*parents, label])
+        parents = [container for container in containers if container[0] < index < container[1]]
+        attributes = (*item_attributes(code, index), *(item for parent in parents for item in parent[3]))
+        testing = test_only or test_attribute(attributes)
+        name = '::'.join([*(parent[2] for parent in parents), label])
         if token.text == 'fn':
             found.append(Function(name, code[index].start, code[stop].end,
-                                  code[index:end], code[end + 1:stop], testing))
-        containers.append((end, stop, label, testing))
+                                  code[index:end], code[end + 1:stop], testing, attributes))
+        containers.append((end, stop, label, attributes))
     return code, found
 
 
+def innermost(scopes, token):
+    enclosing = [scope for scope in scopes if scope.start <= token.start < scope.end]
+    return min(enclosing, key=lambda scope: scope.end - scope.start) if enclosing else None
+
+
+def closing_brackets(code):
+    """Pair each opening bracket index with its closing index."""
+    pairs, stack = {}, []
+    for index, token in enumerate(code):
+        if token.text in {'(', '[', '{'}:
+            stack.append(index)
+        elif token.text in {')', ']', '}'} and stack:
+            pairs[stack.pop()] = index
+    return pairs
+
+
+def split_outside_brackets(code, *separator):
+    """Split tokens at every separator that no bracket encloses."""
+    closing, parts, start, index = closing_brackets(code), [], 0, 0
+    while index < len(code):
+        if tuple(token.text for token in code[index:index + len(separator)]) == separator:
+            parts.append(code[start:index])
+            start = index = index + len(separator)
+        else:
+            index = closing.get(index, index) + 1
+    return [*parts, code[start:]]
+
+
+def outline(code):
+    """Join a statement's own tokens, leaving out what its brackets enclose."""
+    closing, texts, index = closing_brackets(code), [], 0
+    while index < len(code):
+        texts.append(code[index].text)
+        if index in closing:
+            index = closing[index]
+            texts.append(code[index].text)
+        index += 1
+    return ' '.join(texts)
+
+
+def block_statements(code):
+    """Split a block body into its direct statements, each kept with the attributes that gate it."""
+    closing, found, start, index = closing_brackets(code), [], 0, 0
+    while index < len(code):
+        index = closing.get(index, index)
+        ended = code[index].text == ';'
+        if code[index].text == '}':
+            following = code[index + 1].text if index + 1 < len(code) else None
+            ended = following not in BLOCK_CONTINUATIONS and re.match(
+                r"(?:# \[ \] )*(?:' \w+ : )?(?:" + BLOCK_KEYWORDS + r')(?: |$)', outline(code[start:index + 1])) is not None
+        index += 1
+        if ended:
+            found.append(code[start:index])
+            start = index
+    return [*found, code[start:]] if start < len(code) else found
+
+
+def statements_before(code, token):
+    """List the statements that must finish before control reaches token."""
+    for statement in block_statements(code):
+        if statement[-1].end <= token.start:
+            yield statement
+            continue
+        for opening, end in sorted(closing_brackets(statement).items()):
+            if statement[opening].text == '{' and statement[opening].start < token.start < statement[end].start:
+                yield from statements_before(statement[opening + 1:end], token)
+                break
+        return
+
+
 def test_regions(code):
-    """Body ranges of test-only inline modules; their cfg attributes remain reviewed."""
+    """Body ranges of test-only inline modules."""
     regions = []
     for index, token in enumerate(code):
         if token.text != 'mod' or not test_attribute(item_attributes(code, index)):
@@ -143,13 +229,6 @@ def test_regions(code):
                 end += 1
             regions.append((token.start, code[end - 1].end))
     return regions
-
-
-def persistence_digest(source):
-    code, _ = functions(source)
-    testing = test_regions(code)
-    canonical = [token.text for token in code if not any(start <= token.start < stop for start, stop in testing)]
-    return hashlib.sha256(json.dumps(canonical, ensure_ascii=False).encode()).hexdigest()
 
 
 def string_value(token):
@@ -198,23 +277,151 @@ def sql_literal(token):
     return bool(re.match(r'(?:SELECT|INSERT|REPLACE|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|PRAGMA)\b', rough, re.I))
 
 
-def database(migrations=None):
-    db = sqlite3.connect(':memory:', cached_statements=0)
-    # These optional/newer functions need names and arities for schema preparation and EXPLAIN,
-    # not their runtime results. Override built-ins too so inspection uses the same definitions.
+def migration_include(code, index, path, owner):
+    """Name the adjacent schema file that Store::open includes at this token."""
+    if (path != STORE or owner != 'Store::open'
+            or [token.text for token in code[index:index + 3]] != ['include_str', '!', '(']
+            or index + 3 >= len(code)):
+        return None
+    name = string_value(code[index + 3])
+    return name if name is not None and re.fullmatch(r'[\w-]+\.sql', name) else None
+
+
+def migrations(root):
+    """Read schema files in the order Store::open applies them."""
+    _, scopes = functions((root / STORE).read_text(encoding='utf-8'))
+    found = []
+    for scope in scopes:
+        if scope.name == 'Store::open' and not scope.testing:
+            found.extend(filter(None, (migration_include(scope.body, index, STORE, scope.name)
+                                       for index in range(len(scope.body)))))
+    if not found:
+        raise ValueError(f'{STORE}: Store::open applies no schema migration')
+    return found
+
+
+def statements(sql):
+    partial = ''
+    for char in sql:
+        partial += char
+        if char == ';' and sqlite3.complete_statement(partial):
+            yield partial
+            partial = ''
+    if partial.strip():
+        yield partial
+
+
+def protected_write(action, table, column):
+    table, column = (table or '').lower(), (column or '').lower()
+    if action == sqlite3.SQLITE_INSERT and table in {'segments', 'training_queue'}:
+        return table
+    if action == sqlite3.SQLITE_UPDATE and (
+        (table == 'segments' and column == 'body')
+        or (table == 'training_queue' and column in {'segment_id', 'revision', 'recording_revision'})
+    ):
+        return table
+    return None
+
+
+def tables(db):
+    return {name.lower() for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def migrate(db, name, sql, replaced):
+    """Apply one schema, allowing queue rows only when copied from the queue it replaces."""
+    for statement in statements(sql):
+        written, read = set(), set()
+
+        def authorize(action, table, column, _database, _trigger):
+            if action in DEFINITIONS:
+                return sqlite3.SQLITE_DENY
+            if action == sqlite3.SQLITE_READ:
+                read.add((table or '').lower())
+            target = protected_write(action, table, column)
+            if target:
+                written.add(target)
+            return sqlite3.SQLITE_OK
+
+        before = tables(db)
+        failure = None
+        db.set_authorizer(authorize)
+        try:
+            db.execute(statement)
+        except sqlite3.Error as error:
+            failure = error
+        finally:
+            db.set_authorizer(None)
+        if 'segments' in written:
+            raise ValueError(f'{name}: migration writes segments without playback evidence')
+        if 'training_queue' in written and not (read and read <= replaced):
+            raise ValueError(f'{name}: migration adds training_queue rows that were not copied from the replaced queue')
+        if failure is not None:
+            raise ValueError(f'{name}: migration cannot be applied: {failure}') from failure
+        after = tables(db)
+        if 'training_queue' in before - after:
+            replaced |= after - before
+
+
+def json_value(document, path):
+    """Read one JSON path the way SQLite's json_extract does."""
+    if document is None:
+        return None
+    value = json.loads(document)
+    for name, position in re.findall(r'\.(\w+)|\[(\d+)\]', path):
+        try:
+            value = value[name] if name else value[int(position)]
+        except (KeyError, IndexError, TypeError):
+            return None
+    return json.dumps(value) if isinstance(value, (dict, list)) else value
+
+
+def store_sample_library(db):
+    """Fill the first schema with queued and never queued segments at both ends of the revision range."""
+    samples = product(SAMPLE_REVISIONS, ('pending', 'running', 'stale', 'complete', None))
+    for number, ((revision, recording_revision), status) in enumerate(samples, 1):
+        recording, segment = f'recording-{number}', f'segment-{number}'
+        info = {'id': recording, 'name': recording, 'samples': 16_000, 'revision': recording_revision,
+                'engine': 'whisper', 'model': 'small'}
+        body = {'id': segment, 'recording_id': recording, 'recording_revision': recording_revision,
+                'revision': revision, 'range': {'start': 0, 'end': 16_000}, 'machine_text': 'text', 'text': 'text',
+                'verdict': 'yes', 'needs_correction': False,
+                'verified': {'revision': revision, 'text': 'text', 'source': 'accepted'}}
+        db.execute('INSERT INTO recordings(id,revision,samples,sha256,info) VALUES (?,?,16000,?,?)',
+                   (recording, recording_revision, recording, json.dumps(info)))
+        db.execute('INSERT INTO segments(id,recording_id,revision,body) VALUES (?,?,?,?)',
+                   (segment, recording, revision, json.dumps(body)))
+        if status is not None:
+            db.execute('INSERT INTO training_queue(segment_id,revision,recording_revision,status,adapter_id) VALUES (?,?,?,?,?)',
+                       (segment, revision, recording_revision, status, 'adapter' if status == 'complete' else None))
+
+
+def queued_revisions(db, name):
+    try:
+        return Counter(db.execute('SELECT segment_id,revision,recording_revision FROM training_queue'))
+    except sqlite3.Error as error:
+        raise ValueError(f'{name}: migration must keep training_queue readable: {error}') from error
+
+
+def database(root=ROOT):
+    db = sqlite3.connect(':memory:', cached_statements=0, isolation_level=None)
+    # Older SQLite builds lack these functions. Override built-ins too so every host inspects with the same results.
     db.create_function('unixepoch', -1, lambda *_: 0)
-    db.create_function('json_extract', -1, lambda *_: None)
-    if migrations is None:
-        migrations = json.loads((ROOT / SNAPSHOT).read_text(encoding='utf-8'))['migrations']
-    db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action in {sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_TRIGGER, sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_TEMP_VIEW} else sqlite3.SQLITE_OK)
-    for migration in migrations:
-        path = ROOT / migration['path']
-        source = path.read_text(encoding='utf-8')
-        if hashlib.sha256(source.encode()).hexdigest() != migration['sha256']:
-            db.close()
-            raise ValueError(f"{migration['path']}: migration content differs from the reviewed hash")
-        db.executescript(source)
-    db.set_authorizer(None)
+    db.create_function('json_extract', -1, json_value)
+    replaced, queue = set(), None
+    try:
+        for name in migrations(root):
+            path = root / RUNTIME / name
+            if path.is_symlink():
+                raise ValueError(f'{name}: migration must be a regular file beside store.rs')
+            migrate(db, name, path.read_text(encoding='utf-8'), replaced)
+            if queue is None:
+                store_sample_library(db)
+                queue = queued_revisions(db, name)
+            elif queued_revisions(db, name) != queue:
+                raise ValueError(f'{name}: migration must keep every training_queue row with its segment and revisions, and add none')
+    except (OSError, ValueError, sqlite3.Error):
+        db.close()
+        raise
     return db
 
 
@@ -222,30 +429,16 @@ def writes(db, sql):
     found = set()
 
     def authorize(action, table, column, _database, _trigger):
-        table = (table or '').lower()
-        if action in {sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_TRIGGER, sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_TEMP_VIEW}:
+        if action in DEFINITIONS:
             found.add('trigger/view definition')
-        if action == sqlite3.SQLITE_INSERT and table in {'segments', 'training_queue'}:
-            found.add(table)
-        if action == sqlite3.SQLITE_UPDATE and (
-            (table == 'segments' and (column or '').lower() == 'body')
-            or (table == 'training_queue' and (column or '').lower() in {'segment_id', 'revision', 'recording_revision'})
-        ):
-            found.add(table)
+        target = protected_write(action, table, column)
+        if target:
+            found.add(target)
         return sqlite3.SQLITE_OK
 
     db.set_authorizer(authorize)
     try:
-        partial = ''
-        statements = []
-        for char in sql:
-            partial += char
-            if char == ';' and sqlite3.complete_statement(partial):
-                statements.append(partial)
-                partial = ''
-        if partial.strip():
-            statements.append(partial)
-        for statement in statements:
+        for statement in statements(sql):
             statement = re.sub(r'\A(?:\s|;|--[^\n]*(?:\n|$)|/\*.*?\*/)*', '', statement, flags=re.S)
             if not statement:
                 continue
@@ -264,14 +457,129 @@ def writes(db, sql):
     return found
 
 
+def contains(texts, *sequence):
+    return any(tuple(texts[index:index + len(sequence)]) == sequence for index in range(len(texts)))
+
+
+def refused_condition(statement):
+    """Read the condition under which an if always leaves the function with an error."""
+    last = len(statement) - 1
+    opening = next((start for start, end in closing_brackets(statement).items() if end == last), last)
+    body = block_statements(statement[opening + 1:last])
+    if statement[0].text != 'if' or not body or not re.fullmatch(r'return Err \( \)(?: ;)?', outline(body[-1])):
+        return []
+    return statement[1:opening]
+
+
+def argument_of_type(header, kind):
+    """Name the function argument declared with this type."""
+    texts = [item.text for item in header]
+    if kind not in texts:
+        return None
+    index = texts.index(kind)
+    while texts[index - 2:index] == [':', ':']:
+        index -= 3
+    return texts[index - 2] if texts[index - 1] == ':' else None
+
+
+def transcript_name(code):
+    """Name the variable an expression borrows or copies, or nothing for any other expression."""
+    named = re.fullmatch(r'(?:[&*] )*(\w+)(?: \. (?:clone|to_owned) \( \))*', ' '.join(token.text for token in code))
+    return named[1] if named else None
+
+
+def saved_transcripts(statements):
+    """Name the transcript serialized for storage and every value refused unless equal to it."""
+    saved, equal = set(), []
+    for statement in statements:
+        texts, closing = [token.text for token in statement], closing_brackets(statement)
+        saved.update(transcript_name(statement[index + 2:closing[index + 1]]) for index, text in enumerate(texts)
+                     if text == 'to_string' and index + 1 in closing)
+        for refused in split_outside_brackets(refused_condition(statement), '|', '|'):
+            compared = split_outside_brackets(refused, '!', '=')
+            if len(compared) == 2:
+                equal.append({transcript_name(side) for side in compared})
+    saved.discard(None)
+    for _ in equal:
+        saved.update(*(pair for pair in equal if None not in pair and pair & saved))
+    return saved
+
+
+def assignments(statements):
+    """Pair the pattern each let or plain assignment sets with its value."""
+    for statement in statements:
+        if re.match(r'(?:# \[ \] )*(?:let [^=]*|\w+ )= ', outline(statement)):
+            target, *values = split_outside_brackets(statement, '=')
+            yield ([token.text for token in split_outside_brackets(target, ':')[0]],
+                   ' '.join(token.text for part in values for token in part))
+
+
+def next_transcripts(statements, saved):
+    """Name every value that holds the saved transcript or a new review transition."""
+    found = set(saved)
+    for pattern, value in assignments(statements):
+        held = any(re.search(rf'\b{name}\b(?! \. (?!clone\b|to_owned\b))', value) for name in found)
+        if held or re.search(r'\. apply \(', value):
+            found.update(text for text in pattern if re.fullmatch(r'[a-z_]\w*', text))
+    return found
+
+
+def bound_once(name, header, statements):
+    """True when a name keeps the value of its only, immutable binding."""
+    signature = ' '.join(token.text for token in header)
+    patterns = [pattern for pattern, _ in assignments(statements) if name in pattern]
+    parameter = re.search(rf'\b{name} : (?!:)', signature) is not None
+    mutable = (any('mut' in pattern for pattern in patterns)
+               or re.search(rf"\bmut {name} : |\b{name} : & (?:' \w+ )?mut ", signature) is not None)
+    return len(patterns) + parameter <= 1 and not mutable
+
+
+def admits_review(statement, review, header, before):
+    """True when a review that refuses to turn the stored transcript into the saved one always leaves the function."""
+    call = rf'{review} \. admit \( \)'
+    refused = refused_condition(statement)
+    if re.fullmatch(rf'let Err \( \) = {call}|{call} \. is_err \( \)', outline(refused)):
+        code = refused
+    elif re.fullmatch(rf'{call}(?: \. map_err \( \))? \? ;', outline(statement)):
+        code = statement
+    else:
+        return False
+    opening = [token.text for token in code].index('admit') + 1
+    arguments = split_outside_brackets(code[opening + 1:closing_brackets(code)[opening]], ',')
+    names = [transcript_name(argument) for argument in arguments if argument]
+    saved = saved_transcripts(before)
+    return (len(names) == 2 and all(name is not None and bound_once(name, header, before) for name in names)
+            and names[0] not in next_transcripts(before, saved) and names[1] in saved)
+
+
+def excludes_verified(statement, header):
+    """True when verified text is cleared here or always leaves the function with an error."""
+    if re.fullmatch(r'\w+ \. verified = None ;', outline(statement)):
+        return True
+    checked = re.fullmatch(
+        r'(?:.* \| \| )?(?:(\w+) \. iter \( \) \. any \( \| (\w+) \| \2 \. verified \. is_some \( \) \)'
+        r'|\w+ \. verified \. is_some \( \))', ' '.join(item.text for item in refused_condition(statement)))
+    return checked is not None and (checked[1] is None or checked[1] in [item.text for item in header])
+
+
+def permit_error(scope, token, critical):
+    """Explain why a protected write inside the persistence module lacks authority, if it does."""
+    if scope is None or not re.match(rf'{GATE}\b[^:]*::\w+$', scope.name):
+        return 'outside the authorized review gate'
+    before = list(statements_before(scope.body, token))
+    review = argument_of_type(scope.header, 'AuthorizedReview')
+    if review is not None and any(admits_review(statement, review, scope.header, before) for statement in before):
+        return None
+    if 'training_queue' in critical:
+        return 'before admitting an AuthorizedReview that compares the stored transcript with the saved one'
+    if any(excludes_verified(statement, scope.header) for statement in before):
+        return None
+    return 'without admitting an AuthorizedReview or excluding verified text'
+
+
 def prepared_calls(code):
     """Track local prepare* bindings and their lexical block, including let shadowing."""
-    closing, stack = {}, []
-    for index, token in enumerate(code):
-        if token.text in {'(', '[', '{'}:
-            stack.append(index)
-        elif token.text in {')', ']', '}'} and stack:
-            closing[stack.pop()] = index
+    closing = closing_brackets(code)
     bindings, calls, data = [], set(), []
     for index, token in enumerate(code):
         if token.text == 'let':
@@ -303,10 +611,8 @@ def prepared_calls(code):
     return calls, data
 
 
-def violations(source, path, policy, db, test_only=False):
+def violations(source, path, db, test_only=False):
     code, scopes = functions(source, test_only)
-    reviewed_modules = {item['path']: item['sha256'] for item in policy.get('modules', [])}
-    reviewed = path in reviewed_modules and persistence_digest(source) == reviewed_modules[path]
     testing = test_regions(code)
     connections = {'Connection'}
     for index, token in enumerate(code[:-2]):
@@ -327,19 +633,12 @@ def violations(source, path, policy, db, test_only=False):
     decoded_arguments = {}
     prepared, bound_data = prepared_calls(code)
 
-    def owner(token):
-        enclosing = [scope for scope in scopes if scope.start <= token.start < scope.end]
-        return min(enclosing, key=lambda scope: scope.end - scope.start) if enclosing else None
-
     def reject(token, reason):
         line = source.count('\n', 0, token.start) + 1
         diagnostics.append(f'{path}:{line}: {reason}; use {GATE} for verified writes and training_queue insertion')
 
-    if path in reviewed_modules and not reviewed:
-        diagnostics.append(f'{path}: reviewed persistence module changed; review its private types, authority and fixed SQL')
-
     for index, token in enumerate(code):
-        scope = owner(token)
+        scope = innermost(scopes, token)
         name = scope.name if scope else '<outside function>'
         if test_only or (scope is not None and scope.testing) or any(start <= token.start < stop for start, stop in testing):
             continue
@@ -354,12 +653,12 @@ def violations(source, path, policy, db, test_only=False):
         is_open = (token.text.startswith('open') and index >= 3
                    and [item.text for item in code[index - 2:index]] == [':', ':']
                    and connection_type)
-        authority_owner = path == 'crates/seamone-runtime/src/write_guard.rs' or (path == 'crates/seamone-runtime/src/store.rs' and name == 'Store::open')
-        if token.text in {'Batch', 'raw_execute', 'raw_bind_parameter'} and not reviewed:
-            reject(token, f'{name} cannot use raw SQL API {token.text} outside the reviewed persistence module')
+        authority_owner = path == GATE_MODULE or (path == STORE and name == 'Store::open')
+        if token.text in {'Batch', 'raw_execute', 'raw_bind_parameter'}:
+            reject(token, f'{name} cannot use raw SQL API {token.text}')
         if token.text in {'authorizer', 'hooks'} and not authority_owner:
             reject(token, f'{name} cannot change SQLite authorization outside Store::open and write_guard')
-        if is_open and (path != 'crates/seamone-runtime/src/store.rs' or name != 'Store::open'):
+        if is_open and (path != STORE or name != 'Store::open'):
             reject(token, f'{name} cannot open a SQLite connection outside Store::open')
         if token.text == 'path' and index + 1 < len(code) and code[index + 1].text == '=' and module_path_attribute(code, index):
             target = index + 1
@@ -368,12 +667,8 @@ def violations(source, path, policy, db, test_only=False):
             if not test_attribute(item_attributes(code, target)):
                 reject(token, f'{name} cannot use #[path] outside test-only code')
         if token.text in {'stringify', 'include_str'} and index + 1 < len(code) and code[index + 1].text == '!':
-            migration = (token.text == 'include_str' and name == 'Store::open'
-                         and path == 'crates/seamone-runtime/src/store.rs'
-                         and index + 3 < len(code)
-                         and string_value(code[index + 3]) in {Path(item['path']).name for item in policy.get('migrations', [])})
-            if not migration:
-                reject(token, f'{name} cannot use {token.text}! outside reviewed migrations')
+            if migration_include(code, index, path, name) is None:
+                reject(token, f'{name} cannot use {token.text}! outside the schema migrations in Store::open')
         if token.text == '.' and index + 1 < len(code) and code[index + 1].text == '$':
             reject(token, f'{name} cannot dispatch a method through a macro variable')
         if (token.text in SQL_METHODS and index > 0 and code[index - 1].text in {'.', ':'}
@@ -399,10 +694,7 @@ def violations(source, path, policy, db, test_only=False):
                 reject(token, f'{name} has an unreadable SQL argument')
                 continue
             argument = code[argument_index]
-            migration = (path == 'crates/seamone-runtime/src/store.rs' and name == 'Store::open'
-                         and [item.text for item in code[index + 2:index + 5]] == ['include_str', '!', '(']
-                         and index + 5 < len(code) and string_value(code[index + 5])
-                         in {Path(item['path']).name for item in policy.get('migrations', [])})
+            migration = migration_include(code, index + 2, path, name) is not None
             try:
                 argument_sql = string_value(argument)
             except (ValueError, IndexError) as error:
@@ -431,34 +723,30 @@ def violations(source, path, policy, db, test_only=False):
         if 'trigger/view definition' in critical:
             reject(token, f'{name} defines a trigger or view that can hide verified writes')
             continue
-        if reviewed:
-            continue
-        reject(token, f'{name} writes {", ".join(sorted(critical))} outside the authorized review gate')
+        reason = permit_error(scope, token, critical) if path == GATE_MODULE else 'outside the authorized review gate'
+        if reason:
+            reject(token, f'{name} writes {", ".join(sorted(critical))} {reason}')
+    return diagnostics
+
+
+def check(root):
+    diagnostics = []
+    db = database(root)
+    try:
+        tests = test_files(root)
+        for name in runtime_sources(root):
+            source = (root / name).read_text(encoding='utf-8')
+            diagnostics.extend(violations(source, name, db, name in tests))
+    finally:
+        db.close()
     return diagnostics
 
 
 def main():
     try:
-        base_commit(ROOT, os.environ.get('LINT_BASE_REF', 'origin/develop'))
-    except (ValueError, subprocess.CalledProcessError) as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    diagnostics = baseline_errors(ROOT, SNAPSHOT)
-    try:
-        policy = json.loads((ROOT / SNAPSHOT).read_text(encoding='utf-8'))
-        names = set(filter(None, git(ROOT, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-                                    'crates/seamone-runtime/src').split('\0')))
-        db = database()
-        tests = test_files(ROOT)
-        try:
-            for name in sorted(names):
-                path = ROOT / name
-                if path.suffix == '.rs' and path.is_file():
-                    diagnostics.extend(violations(path.read_text(encoding='utf-8'), name, policy, db, name in tests))
-        finally:
-            db.close()
-    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
-        diagnostics.append(f'{SNAPSHOT}: cannot inspect review writes: {error}; use {GATE}')
+        diagnostics = check(ROOT)
+    except (OSError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as error:
+        diagnostics = [f'cannot inspect review writes: {error}; use {GATE}']
     for diagnostic in diagnostics:
         print(diagnostic, file=sys.stderr)
     return int(bool(diagnostics))

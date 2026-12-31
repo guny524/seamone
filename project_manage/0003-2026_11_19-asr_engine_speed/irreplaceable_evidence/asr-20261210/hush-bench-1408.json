@@ -1,0 +1,120 @@
+{
+  "hush_bench_revision": "f8785d3ecf6171def7f113dba555b8a963f6226f",
+  "source_hashes": {
+    "results/per_clip_full.csv": "a6ecd0d927c95c6eb97e3162d76d3fd40454af344d07d6eff12b669f2f9192f2",
+    "results/headline.csv": "d7a9bf17ccd0b70db7490257a84d86c1050bf6372c489e74582e9a98260a11ca",
+    "clips.csv": "06fdb87849b494510a6446538b34eeb8b8db56a0e8037b40d9a0a412291302ff",
+    "holdout.csv": "2159d594a2cbf0d2a2122b06738218275f5dd88f64771806c725a3d957ca191d"
+  },
+  "scored_categories": {
+    "silence": 150,
+    "noise": 296,
+    "music": 213,
+    "nonverbal": 91,
+    "speech+nonspeech": 200
+  },
+  "excluded_clip_ids": 50,
+  "n_no_voice_clip_ids": 659,
+  "n_distinct_no_voice_audio_sha256": 645,
+  "udgam_auto": {
+    "qwen3-asr-1.7b": {
+      "no_voice_with_words": 0,
+      "with_words_by_category": {
+        "silence": 0,
+        "noise": 0,
+        "music": 0
+      },
+      "speech_edge_wer_pct": 8.14
+    },
+    "qwen3-asr-1.7b + VAD": {
+      "no_voice_with_words": 0,
+      "with_words_by_category": {
+        "silence": 0,
+        "noise": 0,
+        "music": 0
+      },
+      "speech_edge_wer_pct": 10.111
+    },
+    "qwen3-asr-0.6b": {
+      "no_voice_with_words": 10,
+      "with_words_by_category": {
+        "silence": 5,
+        "noise": 0,
+        "music": 5
+      },
+      "speech_edge_wer_pct": 9.909
+    },
+    "qwen3-asr-0.6b + VAD": {
+      "no_voice_with_words": 0,
+      "with_words_by_category": {
+        "silence": 0,
+        "noise": 0,
+        "music": 0
+      },
+      "speech_edge_wer_pct": 12.487
+    },
+    "whisper-small": {
+      "no_voice_with_words": 629,
+      "with_words_by_category": {
+        "silence": 137,
+        "noise": 280,
+        "music": 212
+      },
+      "speech_edge_wer_pct": 28.817
+    },
+    "whisper-small + VAD": {
+      "no_voice_with_words": 12,
+      "with_words_by_category": {
+        "silence": 0,
+        "noise": 1,
+        "music": 11
+      },
+      "speech_edge_wer_pct": 32.963
+    },
+    "whisper-large-v3-turbo": {
+      "no_voice_with_words": 384,
+      "with_words_by_category": {
+        "silence": 70,
+        "noise": 174,
+        "music": 140
+      },
+      "speech_edge_wer_pct": 13.094
+    },
+    "whisper-large-v3-turbo + VAD": {
+      "no_voice_with_words": 12,
+      "with_words_by_category": {
+        "silence": 0,
+        "noise": 1,
+        "music": 11
+      },
+      "speech_edge_wer_pct": 13.043
+    }
+  },
+  "cohere_table18": {
+    "url": "https://raw.githubusercontent.com/Cohere-Labs/cohere-transcribe-2.0-tech-report/d01b47c68b70f90ba7725f67b82da52a177034a6/cohere_transcribe_2_0_report.pdf",
+    "pdf_sha256": "06dc547a95da3709785d340d0e6ec0aeb8d907b53d84fccad0a3e58a74297895",
+    "n_clips": 659,
+    "rates": {
+      "cohere-transcribe-2.0": {
+        "given_en_pct": 0.46,
+        "auto_pct": 0.0
+      },
+      "cohere-transcribe-2.0-nano": {
+        "given_en_pct": 0.76,
+        "auto_pct": 0.61
+      },
+      "Qwen3-ASR-1.7B": {
+        "given_en_pct": 96.97,
+        "auto_pct": 0.0
+      },
+      "Qwen3-ASR-0.6B": {
+        "given_en_pct": 85.58,
+        "auto_pct": 1.37
+      },
+      "whisper-large-v3": {
+        "given_en_pct": 32.63,
+        "auto_pct": 42.64
+      }
+    }
+  }
+}

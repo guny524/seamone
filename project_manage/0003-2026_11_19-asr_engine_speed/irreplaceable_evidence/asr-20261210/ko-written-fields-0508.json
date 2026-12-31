@@ -1,0 +1,836 @@
+{
+  "models": [
+    "qwen3-asr-1.7b",
+    "whisper-large-v3-turbo",
+    "whisper-small",
+    "whisper-base"
+  ],
+  "fields": [
+    "Arabic-digit sequences",
+    "Latin-letter sequences"
+  ],
+  "summary": {
+    "fleurs_ko": {
+      "common": 56,
+      "references": [
+        14,
+        10
+      ],
+      "matches": {
+        "qwen3-asr-1.7b": [
+          11,
+          3
+        ],
+        "whisper-large-v3-turbo": [
+          8,
+          2
+        ],
+        "whisper-small": [
+          12,
+          2
+        ],
+        "whisper-base": [
+          9,
+          1
+        ]
+      }
+    },
+    "zeroth_ko": {
+      "common": 8,
+      "references": [
+        0,
+        0
+      ],
+      "matches": {
+        "qwen3-asr-1.7b": [
+          0,
+          0
+        ],
+        "whisper-large-v3-turbo": [
+          0,
+          0
+        ],
+        "whisper-small": [
+          0,
+          0
+        ],
+        "whisper-base": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "rows": [
+    {
+      "set": "fleurs_ko",
+      "id": "10015989594226850325.wav",
+      "ref": [
+        [
+          "15",
+          "2011",
+          "8",
+          "2017",
+          "3"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "15",
+            "2011",
+            "8",
+            "2017",
+            "3"
+          ],
+          [
+            "m"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "15",
+            "2011",
+            "8",
+            "2017",
+            "3"
+          ],
+          [
+            "m"
+          ]
+        ],
+        "whisper-small": [
+          [
+            "15",
+            "2011",
+            "8",
+            "2017",
+            "3"
+          ],
+          [
+            "m"
+          ]
+        ],
+        "whisper-base": [
+          [
+            "15",
+            "2011",
+            "8",
+            "2017",
+            "3"
+          ],
+          [
+            "m"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "10137428678292478399.wav",
+      "ref": [
+        [
+          "1940",
+          "8",
+          "15"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "1940",
+            "8",
+            "15"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [
+            "1940",
+            "8",
+            "15"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "1940",
+            "8",
+            "15"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "10852246572628190537.wav",
+      "ref": [
+        [],
+        [
+          "tmz"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          [
+            "tmz"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          [
+            "tmz"
+          ]
+        ],
+        "whisper-small": [
+          [],
+          [
+            "tmg"
+          ]
+        ],
+        "whisper-base": [
+          [],
+          [
+            "tmg"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "11703874585796955974.wav",
+      "ref": [
+        [
+          "400",
+          "1100"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [
+            "400",
+            "1100"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "400",
+            "1000"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "11800040547070956694.wav",
+      "ref": [
+        [
+          "25"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "25"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [
+            "25"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "25"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "119642977652102904.wav",
+      "ref": [
+        [
+          "2007"
+        ],
+        [
+          "asus",
+          "eee",
+          "pc",
+          "it",
+          "month"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "2007"
+          ],
+          [
+            "asus",
+            "epc",
+            "it",
+            "munce"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "2007"
+          ],
+          [
+            "epc"
+          ]
+        ],
+        "whisper-small": [
+          [
+            "2007"
+          ],
+          [
+            "asus",
+            "epc",
+            "itmonth"
+          ]
+        ],
+        "whisper-base": [
+          [
+            "2007"
+          ],
+          [
+            "epc"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "12130860140913353253.wav",
+      "ref": [
+        [],
+        [
+          "usoc"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          [
+            "usoc"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          [
+            "usoc"
+          ]
+        ],
+        "whisper-small": [
+          [],
+          [
+            "usoc"
+          ]
+        ],
+        "whisper-base": [
+          [],
+          [
+            "usoc"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "12195093133167599866.wav",
+      "ref": [
+        [
+          "75.6",
+          "62.2"
+        ],
+        [
+          "cm",
+          "x",
+          "cm"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [],
+          []
+        ],
+        "whisper-base": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "12828266844174893861.wav",
+      "ref": [
+        [
+          "6"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "6"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "6"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "6"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "6"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "14474925680236221199.wav",
+      "ref": [
+        [],
+        [
+          "crust",
+          "maria"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [],
+          []
+        ],
+        "whisper-base": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "16812273331556258203.wav",
+      "ref": [
+        [],
+        [
+          "great",
+          "yarmouth",
+          "james",
+          "paget"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [],
+          []
+        ],
+        "whisper-base": [
+          [],
+          [
+            "james",
+            "page"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "16934728481000691254.wav",
+      "ref": [
+        [
+          "4"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "4"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "4"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "4"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "1783497975166363096.wav",
+      "ref": [
+        [],
+        [
+          "blogging"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [],
+          []
+        ],
+        "whisper-base": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "18372769576927296219.wav",
+      "ref": [
+        [
+          "10",
+          "11"
+        ],
+        [
+          "mdt"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "10",
+            "11"
+          ],
+          [
+            "mdt"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [
+            "10",
+            "11"
+          ],
+          [
+            "mdt"
+          ]
+        ],
+        "whisper-base": [
+          [
+            "10",
+            "11"
+          ],
+          [
+            "m",
+            "d",
+            "t"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "18405177889131253811.wav",
+      "ref": [
+        [],
+        [
+          "toginet",
+          "radio"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [],
+          []
+        ],
+        "whisper-base": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "2846561980795052910.wav",
+      "ref": [
+        [
+          "100"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "100"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "100"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "100"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "100"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "4985994795401433710.wav",
+      "ref": [
+        [
+          "80",
+          "50"
+        ],
+        [
+          "km",
+          "mi"
+        ]
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "80"
+          ],
+          [
+            "km"
+          ]
+        ],
+        "whisper-large-v3-turbo": [
+          [],
+          []
+        ],
+        "whisper-small": [
+          [
+            "80"
+          ],
+          [
+            "km"
+          ]
+        ],
+        "whisper-base": [
+          [
+            "80"
+          ],
+          [
+            "km"
+          ]
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "6194270513002106576.wav",
+      "ref": [
+        [
+          "2",
+          "20"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "2",
+            "20"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "2",
+            "20"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "2",
+            "20"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "2"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "7960082373715680556.wav",
+      "ref": [
+        [
+          "53"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "53"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "53"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "53"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "53"
+          ],
+          []
+        ]
+      }
+    },
+    {
+      "set": "fleurs_ko",
+      "id": "805573113792313816.wav",
+      "ref": [
+        [
+          "25",
+          "30"
+        ],
+        []
+      ],
+      "hyp": {
+        "qwen3-asr-1.7b": [
+          [
+            "25",
+            "30"
+          ],
+          []
+        ],
+        "whisper-large-v3-turbo": [
+          [
+            "25",
+            "30"
+          ],
+          []
+        ],
+        "whisper-small": [
+          [
+            "25",
+            "30"
+          ],
+          []
+        ],
+        "whisper-base": [
+          [
+            "25",
+            "30"
+          ],
+          []
+        ]
+      }
+    }
+  ]
+}

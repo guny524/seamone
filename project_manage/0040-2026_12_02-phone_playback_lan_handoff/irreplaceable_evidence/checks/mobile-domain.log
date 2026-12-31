@@ -1,0 +1,9 @@
+cargo check --locked -p seamone-core --lib --target wasm32v1-none
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+    Checking seamone-core v0.1.0 ($HOME/orca/workspaces/seamone/40-mobile-lan-handoff/crates/seamone-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.32s

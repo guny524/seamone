@@ -1,0 +1,24 @@
+diff --git a/app/ui/Cargo.toml b/app/ui/Cargo.toml
+index 936bc56..6b93792 100644
+--- a/app/ui/Cargo.toml
++++ b/app/ui/Cargo.toml
+@@ -26,3 +26,6 @@ workspace = true
+ 
+ [dev-dependencies]
+ any_spawner = "0.3"
++
++[target.'cfg(target_os = "ios")'.dependencies]
++engine = { package = "seamone-asr", path = "../../crates/seamone-asr", optional = true }
+diff --git a/crates/seamone-core/src/review.rs b/crates/seamone-core/src/review.rs
+index acfa105..58c3f21 100644
+--- a/crates/seamone-core/src/review.rs
++++ b/crates/seamone-core/src/review.rs
+@@ -19,6 +19,8 @@ impl SampleRange {
+     /// Convert the existing transcriber milliseconds at the native boundary. End is exclusive.
+     /// # Errors
+     /// Returns `InvalidRange` when converting either millisecond offset overflows.
++    // Keep this numeric conversion in sync with the sample rate.
++    #[expect(clippy::arithmetic_side_effects, reason = "temporary conversion")]
+     pub fn from_millis(start: u64, end: u64, samples: u64) -> Result<Self, Error> {
+         let start = start.checked_mul(16).ok_or(Error::InvalidRange)?;
+         let end = end.checked_mul(16).ok_or(Error::InvalidRange)?;

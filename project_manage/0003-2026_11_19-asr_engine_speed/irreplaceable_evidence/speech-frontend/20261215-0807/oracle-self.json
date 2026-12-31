@@ -1,0 +1,20 @@
+{
+  "False": {
+    "n": 1121,
+    "mer": 0.0,
+    "pier": 0.0,
+    "mer_nonzero": 0,
+    "pier_nonzero": 0,
+    "mer_units": 23361,
+    "pier_units": 5787
+  },
+  "True": {
+    "n": 1121,
+    "mer": 0.015382575596670155,
+    "pier": 1.2124430233261634,
+    "mer_nonzero": 3,
+    "pier_nonzero": 41,
+    "mer_units": 23125,
+    "pier_units": 5788
+  }
+}

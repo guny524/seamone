@@ -1,0 +1,471 @@
+{
+  "source": "https://research.withdavid.ai/blog/dais",
+  "subsets": {
+    "initialData": [
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 4.560413575968023
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 2.7478645362275147
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 3.3807078899719722
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "ja",
+        "score": 6.223722313278613
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "ko",
+        "score": 3.5771279268415235
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "zh",
+        "score": 4.443827993673559
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 5.224846434319876
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 3.8582802042693563
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 4.279168482156662
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 5.538225432465344
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 8.701200932066678
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 6.7564645400707315
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 5.036440297318052
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 11.937600818859686
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 8.75315766774147
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 7.246322891088127
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 14.796176460926977
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 8.85526691407365
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 11.777727802999424
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 15.842327389193787
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 17.90356694748163
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 16.25848394589806
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 18.885202196560268
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 22.75121306547638
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 19.452517334941213
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 16.042446941323345
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 21.035377590907597
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 13.881434960510038
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 22.524491545673044
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 45.64865631307655
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 22.800501882057716
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 21.707043157388096
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 35.09135430401206
+      }
+    ],
+    "publicData": [
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 4.5393985534830605
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 2.597532178135497
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 3.744904567793059
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "ja",
+        "score": 6.176246669204415
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "ko",
+        "score": 3.523796853693418
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "cpcer",
+        "channel": "mono",
+        "language": "zh",
+        "score": 4.546839879614462
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 5.344630449441496
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 3.3019241428458312
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 4.0774287358759205
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 6.056559683342076
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 7.899372624161696
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 6.562761441452608
+      },
+      {
+        "model": "mai_transcribe_20261125",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 5.808571001941168
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 16.465006253738647
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 13.013098843361185
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 8.737475713360508
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 19.821747925767394
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 8.7074722200227
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 11.420435612371634
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 18.65372693023034
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 17.492350959606885
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 15.086914758466829
+      },
+      {
+        "model": "qwen_asr",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 23.018835726018047
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ja",
+        "score": 23.806351623253033
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "ko",
+        "score": 18.84956929524063
+      },
+      {
+        "model": "whisper",
+        "metric": "cer",
+        "channel": "dual",
+        "language": "zh",
+        "score": 18.366413958626996
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "de",
+        "score": 22.108534404409394
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "en",
+        "score": 14.64090585161137
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "es",
+        "score": 20.66583865984066
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "hi",
+        "score": 45.98454861939053
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "id",
+        "score": 24.019532095064438
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "ru",
+        "score": 21.00827316952251
+      },
+      {
+        "model": "whisper",
+        "metric": "wer",
+        "channel": "dual",
+        "language": "vi",
+        "score": 34.36293436293436
+      }
+    ]
+  }
+}

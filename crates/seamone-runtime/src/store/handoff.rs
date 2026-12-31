@@ -7,7 +7,10 @@ use super::candidates::{ensure_directory, valid_id};
 ))]
 use crate::training::output::Trained;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
-use seamone_core::review::{EligibleExample, Error, Segment};
+use seamone_core::{
+    review::{EligibleExample, Error, Segment},
+    speech::Language,
+};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -55,7 +58,8 @@ impl Ticket {
     ) -> Result<Option<Self>, String> {
         let row = db
             .query_row(
-                "SELECT s.body, r.id, r.revision, r.samples, r.sha256, q.adapter_id
+                "SELECT s.body, r.id, r.revision, r.samples, r.sha256, q.adapter_id,
+                    json_extract(r.info,'$.language')
              FROM training_queue q
              JOIN segments s ON s.id=q.segment_id AND s.revision=q.revision
              JOIN recordings r ON r.id=s.recording_id AND r.revision=q.recording_revision
@@ -70,12 +74,13 @@ impl Ticket {
                         row.get::<_, u64>(3)?,
                         row.get::<_, String>(4)?,
                         row.get::<_, String>(5)?,
+                        row.get::<_, Option<String>>(6)?,
                     ))
                 },
             )
             .optional()
             .map_err(|e| e.to_string())?;
-        let Some((body, recording, version, samples, source, adapter)) = row else {
+        let Some((body, recording, version, samples, source, adapter, language)) = row else {
             return Ok(None);
         };
         let saved: Segment = super::decode(&body)?;
@@ -86,7 +91,13 @@ impl Ticket {
         {
             return Err(Error::StaleRevision.to_string());
         }
-        let verified = EligibleExample::check(&saved, samples, true).map_err(|e| e.to_string())?;
+        let language = language
+            .as_deref()
+            .map(Language::parse)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let verified = EligibleExample::check(&saved, samples, true, language.as_ref())
+            .map_err(|e| e.to_string())?;
         Self::new(&verified, source, adapter).map(Some)
     }
 

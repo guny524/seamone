@@ -1,0 +1,57 @@
+test_authentication_binds_slot_stage_and_session (__main__.TrialTests.test_authentication_binds_slot_stage_and_session) ...     Finished `dev` profile [unoptimized] target(s) in 0.11s
+ok
+test_bridge_rejects_changed_scope_and_bad_payloads (__main__.TrialTests.test_bridge_rejects_changed_scope_and_bad_payloads) ... ok
+test_changed_retry_after_lost_receipt_is_not_forwarded (__main__.TrialTests.test_changed_retry_after_lost_receipt_is_not_forwarded) ... ok
+test_closed_peer_does_not_wait_for_a_stalled_peer (__main__.TrialTests.test_closed_peer_does_not_wait_for_a_stalled_peer) ... ok
+test_device_distinguishes_a_broken_check_pipe_from_denial (__main__.TrialTests.test_device_distinguishes_a_broken_check_pipe_from_denial) ... ok
+test_expired_retry_does_not_write_again (__main__.TrialTests.test_expired_retry_does_not_write_again) ... ok
+test_expiry_on_replacement_before_last_share (__main__.TrialTests.test_expiry_on_replacement_before_last_share) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+ok
+test_library_answer_must_match_device_and_checkpoint (__main__.TrialTests.test_library_answer_must_match_device_and_checkpoint) ... ok
+test_lost_ack (__main__.TrialTests.test_lost_ack) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      aggregate_fit: received 3 results and 0 failures
+INFO :      Secure aggregation completed.
+ok
+test_missing_or_duplicate_channel (__main__.TrialTests.test_missing_or_duplicate_channel) ... ok
+test_no_extra_reply_fields (__main__.TrialTests.test_no_extra_reply_fields) ... ok
+test_no_signature_or_write_when_last_share_is_revoked (__main__.TrialTests.test_no_signature_or_write_when_last_share_is_revoked) ... ok
+test_oversized_frame_is_not_a_dropout (__main__.TrialTests.test_oversized_frame_is_not_a_dropout) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+ok
+test_participant_leaves (__main__.TrialTests.test_participant_leaves) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+ok
+test_persisted_masked_weight_and_frame (__main__.TrialTests.test_persisted_masked_weight_and_frame) ... ok
+test_public_cohort_cannot_be_reduced (__main__.TrialTests.test_public_cohort_cannot_be_reduced) ... ok
+test_reject_bad_local_inputs (__main__.TrialTests.test_reject_bad_local_inputs) ... ok
+test_reject_numbers_outside_masked_range_and_wrong_array_count (__main__.TrialTests.test_reject_numbers_outside_masked_range_and_wrong_array_count) ... ok
+test_revocation_blocks_protection_submission_retry_or_release (__main__.TrialTests.test_revocation_blocks_protection_submission_retry_or_release) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+ok
+test_revoked_retry_never_writes_the_spare (__main__.TrialTests.test_revoked_retry_never_writes_the_spare) ... ok
+test_signed_sum (__main__.TrialTests.test_signed_sum) ... INFO :      Secure aggregation commencing.
+INFO :      configure_fit: strategy sampled 3 clients (out of 3)
+INFO :      aggregate_fit: received 3 results and 0 failures
+INFO :      Secure aggregation completed.
+ok
+test_unsolicited_duplicate_is_not_another_contribution (__main__.TrialTests.test_unsolicited_duplicate_is_not_another_contribution) ... ok
+test_wrong_vector_rejected_before_summation (__main__.TrialTests.test_wrong_vector_rejected_before_summation) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 30.628s
+
+OK

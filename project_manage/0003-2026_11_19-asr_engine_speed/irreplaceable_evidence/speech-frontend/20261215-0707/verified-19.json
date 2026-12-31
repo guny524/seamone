@@ -1,0 +1,204 @@
+{
+  "set": "fleurs_ko",
+  "data_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "clips": 19,
+  "input_samples": 4432320,
+  "reference_sha256": "d7e514d6874a49c33da88cfe1292232cdd928011925f651f1b62f7826a8a88ae",
+  "models": {
+    "qwen3-asr-1.7b": {
+      "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+      "device": "mps",
+      "dtype": "float16",
+      "terms": {
+        "person": {
+          "reference": 5,
+          "matched": 5,
+          "verbatim": 3,
+          "unmatched_reference": 0,
+          "unmatched_hypothesis": 0
+        },
+        "latin_name": {
+          "reference": 3,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 3,
+          "unmatched_hypothesis": 0
+        },
+        "quantity": {
+          "reference": 6,
+          "matched": 6,
+          "verbatim": 5,
+          "unmatched_reference": 0,
+          "unmatched_hypothesis": 0
+        },
+        "note_quantity": {
+          "reference": 2,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        }
+      },
+      "uncovered_digit_runs": {
+        "reference": 0,
+        "hypothesis": 0
+      }
+    },
+    "whisper-large-v3-turbo": {
+      "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "device": "mps",
+      "dtype": "float16",
+      "terms": {
+        "person": {
+          "reference": 5,
+          "matched": 3,
+          "verbatim": 1,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        },
+        "latin_name": {
+          "reference": 3,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 3,
+          "unmatched_hypothesis": 0
+        },
+        "quantity": {
+          "reference": 6,
+          "matched": 6,
+          "verbatim": 5,
+          "unmatched_reference": 0,
+          "unmatched_hypothesis": 0
+        },
+        "note_quantity": {
+          "reference": 2,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        }
+      },
+      "uncovered_digit_runs": {
+        "reference": 0,
+        "hypothesis": 0
+      }
+    },
+    "whisper-small": {
+      "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+      "device": "mps",
+      "dtype": "float16",
+      "terms": {
+        "person": {
+          "reference": 5,
+          "matched": 2,
+          "verbatim": 0,
+          "unmatched_reference": 3,
+          "unmatched_hypothesis": 0
+        },
+        "latin_name": {
+          "reference": 3,
+          "matched": 1,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        },
+        "quantity": {
+          "reference": 6,
+          "matched": 6,
+          "verbatim": 4,
+          "unmatched_reference": 0,
+          "unmatched_hypothesis": 0
+        },
+        "note_quantity": {
+          "reference": 2,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        }
+      },
+      "uncovered_digit_runs": {
+        "reference": 0,
+        "hypothesis": 0
+      }
+    },
+    "whisper-base": {
+      "revision": "e37978b90ca9030d5170a5c07aadb050351a65bb",
+      "device": "mps",
+      "dtype": "float16",
+      "terms": {
+        "person": {
+          "reference": 5,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 5,
+          "unmatched_hypothesis": 0
+        },
+        "latin_name": {
+          "reference": 3,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 3,
+          "unmatched_hypothesis": 0
+        },
+        "quantity": {
+          "reference": 6,
+          "matched": 5,
+          "verbatim": 3,
+          "unmatched_reference": 1,
+          "unmatched_hypothesis": 0
+        },
+        "note_quantity": {
+          "reference": 2,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        }
+      },
+      "uncovered_digit_runs": {
+        "reference": 0,
+        "hypothesis": 0
+      }
+    },
+    "qwen3-asr-0.6b": {
+      "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "device": "mps",
+      "dtype": "float16",
+      "terms": {
+        "person": {
+          "reference": 5,
+          "matched": 4,
+          "verbatim": 2,
+          "unmatched_reference": 1,
+          "unmatched_hypothesis": 0
+        },
+        "latin_name": {
+          "reference": 3,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 3,
+          "unmatched_hypothesis": 0
+        },
+        "quantity": {
+          "reference": 6,
+          "matched": 5,
+          "verbatim": 3,
+          "unmatched_reference": 1,
+          "unmatched_hypothesis": 0
+        },
+        "note_quantity": {
+          "reference": 2,
+          "matched": 0,
+          "verbatim": 0,
+          "unmatched_reference": 2,
+          "unmatched_hypothesis": 0
+        }
+      },
+      "uncovered_digit_runs": {
+        "reference": 0,
+        "hypothesis": 0
+      }
+    }
+  }
+}

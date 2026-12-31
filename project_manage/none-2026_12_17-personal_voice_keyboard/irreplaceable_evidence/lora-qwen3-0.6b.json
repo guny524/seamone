@@ -1,0 +1,164 @@
+{
+  "step-cpu": {
+    "device": "Cpu",
+    "expected": "바람이 붑니다.",
+    "hidden": 1024,
+    "init_ms": 2204,
+    "intermediate": 3072,
+    "kind": "qwen3-0.6b-lora",
+    "last_layer": 27,
+    "learning_rate": 0.002,
+    "output_key": "token_embd.weight",
+    "params": 32768,
+    "prompt_tokens": 181,
+    "rank": 4,
+    "raw": "음 바람이 바람이 붑니다",
+    "steps": [
+      {
+        "elapsed_ms": 6304,
+        "frozen_loss": 1.5628654956817627,
+        "grad_norms": [
+          0.0,
+          0.25291207432746887,
+          0.0,
+          0.4039989709854126
+        ],
+        "loss": 1.5628654956817627,
+        "update": true
+      },
+      {
+        "elapsed_ms": 4089,
+        "frozen_loss": 1.5628654956817627,
+        "grad_norms": [
+          0.005851886700838804,
+          0.2529093325138092,
+          0.019544392824172974,
+          0.4039953351020813
+        ],
+        "loss": 1.5624116659164429,
+        "update": true
+      },
+      {
+        "elapsed_ms": 3686,
+        "frozen_loss": 1.5628654956817627,
+        "grad_norms": [],
+        "loss": 1.5623834133148193,
+        "update": false
+      }
+    ],
+    "target_tokens": 8,
+    "peak_memory_footprint_bytes": 2637897792
+  },
+  "control-cpu": {
+    "device": "Cpu",
+    "expected": "바람이 붑니다.",
+    "hidden": 1024,
+    "init_ms": 1634,
+    "intermediate": 3072,
+    "kind": "qwen3-0.6b-native-down-control",
+    "last_layer": 27,
+    "learning_rate": 0.002,
+    "output_key": "token_embd.weight",
+    "params": 32768,
+    "prompt_tokens": 181,
+    "rank": 4,
+    "raw": "음 바람이 바람이 붑니다",
+    "steps": [
+      {
+        "elapsed_ms": 3274,
+        "frozen_loss": 1.5628654956817627,
+        "grad_norms": [
+          0.0,
+          0.0,
+          0.0,
+          0.4039989709854126
+        ],
+        "loss": 1.5628654956817627,
+        "update": false
+      }
+    ],
+    "target_tokens": 8,
+    "peak_memory_footprint_bytes": 2582487040
+  },
+  "step-metal": {
+    "device": "Metal(MetalDevice(DeviceId(1)))",
+    "expected": "바람이 붑니다.",
+    "hidden": 1024,
+    "init_ms": 2167,
+    "intermediate": 3072,
+    "kind": "qwen3-0.6b-lora",
+    "last_layer": 27,
+    "learning_rate": 0.002,
+    "output_key": "token_embd.weight",
+    "params": 32768,
+    "prompt_tokens": 181,
+    "rank": 4,
+    "raw": "음 바람이 바람이 붑니다",
+    "steps": [
+      {
+        "elapsed_ms": 2028,
+        "frozen_loss": 1.5479758977890015,
+        "grad_norms": [
+          0.0,
+          0.2588987648487091,
+          0.0,
+          0.40908312797546387
+        ],
+        "loss": 1.5479755401611328,
+        "update": true
+      },
+      {
+        "elapsed_ms": 757,
+        "frozen_loss": 1.5479758977890015,
+        "grad_norms": [
+          0.006038864608854055,
+          0.25889256596565247,
+          0.019395975396037102,
+          0.4090764820575714
+        ],
+        "loss": 1.5475035905838013,
+        "update": true
+      },
+      {
+        "elapsed_ms": 268,
+        "frozen_loss": 1.5479758977890015,
+        "grad_norms": [],
+        "loss": 1.5470329523086548,
+        "update": false
+      }
+    ],
+    "target_tokens": 8,
+    "peak_memory_footprint_bytes": 3212483968
+  },
+  "control-metal": {
+    "device": "Metal(MetalDevice(DeviceId(1)))",
+    "expected": "바람이 붑니다.",
+    "hidden": 1024,
+    "init_ms": 4119,
+    "intermediate": 3072,
+    "kind": "qwen3-0.6b-native-down-control",
+    "last_layer": 27,
+    "learning_rate": 0.002,
+    "output_key": "token_embd.weight",
+    "params": 32768,
+    "prompt_tokens": 181,
+    "rank": 4,
+    "raw": "음 바람이 바람이 붑니다",
+    "steps": [
+      {
+        "elapsed_ms": 1587,
+        "frozen_loss": 1.5479758977890015,
+        "grad_norms": [
+          0.0,
+          0.0,
+          0.0,
+          0.40908312797546387
+        ],
+        "loss": 1.5479755401611328,
+        "update": false
+      }
+    ],
+    "target_tokens": 8,
+    "peak_memory_footprint_bytes": 3160071424
+  }
+}

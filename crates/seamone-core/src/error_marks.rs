@@ -1,6 +1,29 @@
-use crate::review::{SAMPLE_RATE, SampleRange};
+use crate::review::{SAMPLE_RATE, SampleRange, Segment};
 use alloc::{string::String, vec, vec::Vec};
 use serde::{Deserialize, Serialize};
+
+/// 오류를 표시한 화자 줄, 표시에 이 값이 없으면 같은 시각의 모든 줄을 뜻한다
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeakerLine {
+    Named(String),
+    Unknown,
+}
+
+impl SpeakerLine {
+    #[must_use]
+    pub fn of(segment: &Segment) -> Self {
+        segment.speaker.clone().map_or(Self::Unknown, Self::Named)
+    }
+
+    #[must_use]
+    pub fn contains(&self, segment: &Segment) -> bool {
+        match self {
+            Self::Named(name) => segment.speaker.as_ref() == Some(name),
+            Self::Unknown => segment.speaker.is_none(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorMark {
@@ -8,6 +31,22 @@ pub struct ErrorMark {
     pub recording_id: String,
     pub recording_revision: u64,
     pub range: SampleRange,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<SpeakerLine>,
+}
+
+impl ErrorMark {
+    /// 같은 녹음 버전에서 시각이 겹치고, 화자를 골라 표시했으면 그 화자의 줄일 때만 참이다
+    #[must_use]
+    pub fn applies_to(&self, segment: &Segment) -> bool {
+        self.recording_id == segment.recording_id
+            && self.recording_revision == segment.recording_revision
+            && overlaps(self.range, segment.range)
+            && self
+                .speaker
+                .as_ref()
+                .is_none_or(|speaker| speaker.contains(segment))
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -47,12 +86,36 @@ pub enum Half {
 /// Both sides must be long enough to listen to (a quarter second each).
 pub const MIN_PREVIEW_SAMPLES: u64 = SAMPLE_RATE / 4;
 
+/// 한 화자 줄에 표시할 구간들, 화자가 없으면 같은 시각의 모든 줄을 뜻한다
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeakerRanges {
+    pub ranges: Vec<SampleRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<SpeakerLine>,
+}
+
+/// 한 번에 저장하는 오류 표시 요청, `others` 에 든 다른 화자의 표시까지 모두 저장하거나 하나도 저장하지 않는다
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorMarkBatch {
     pub id: String,
     pub recording_id: String,
     pub recording_revision: u64,
     pub ranges: Vec<SampleRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<SpeakerLine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<SpeakerRanges>,
+}
+
+impl ErrorMarkBatch {
+    /// 요청에 든 화자별 구간을 적힌 순서대로 돌려준다
+    pub fn targets(&self) -> impl Iterator<Item = (Option<&SpeakerLine>, &[SampleRange])> {
+        core::iter::once((self.speaker.as_ref(), self.ranges.as_slice())).chain(
+            self.others
+                .iter()
+                .map(|other| (other.speaker.as_ref(), other.ranges.as_slice())),
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,6 +274,59 @@ impl Narrowing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(speaker: Option<&str>, range: SampleRange) -> Segment {
+        Segment {
+            id: "s".into(),
+            recording_id: "r".into(),
+            recording_revision: 2,
+            revision: 1,
+            range,
+            speaker: speaker.map(Into::into),
+            machine_text: "글".into(),
+            machine_timing: None,
+            text: "글".into(),
+            verdict: None,
+            needs_correction: false,
+            error_marked_text: None,
+            verified: None,
+        }
+    }
+
+    #[test]
+    fn a_mark_reaches_only_the_chosen_speaker_and_an_unspecified_mark_reaches_every_line() {
+        let speakers = [Some("A"), Some("B"), None];
+        let mark = |speaker| ErrorMark {
+            id: "m".into(),
+            recording_id: "r".into(),
+            recording_revision: 2,
+            range: units(2, 4),
+            speaker,
+        };
+        for (speaker, expected) in [
+            (None, [true, true, true]),
+            (Some(SpeakerLine::Named("A".into())), [true, false, false]),
+            (Some(SpeakerLine::Named("B".into())), [false, true, false]),
+            (Some(SpeakerLine::Unknown), [false, false, true]),
+        ] {
+            let mark = mark(speaker);
+            assert_eq!(
+                speakers.map(|name| mark.applies_to(&line(name, units(3, 6)))),
+                expected
+            );
+            assert_eq!(
+                speakers.map(|name| mark.applies_to(&line(name, units(4, 6)))),
+                [false; 3]
+            );
+        }
+        let mut other = line(Some("A"), units(3, 6));
+        other.recording_revision = 1;
+        assert!(!mark(None).applies_to(&other));
+        assert_eq!(
+            SpeakerLine::of(&line(None, units(0, 1))),
+            SpeakerLine::Unknown
+        );
+    }
 
     #[test]
     fn candidate_uses_only_recent_audio_actually_played_including_prior_line_context() {
