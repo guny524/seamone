@@ -73,6 +73,24 @@ def batched(items: Sequence[Utterance], size: int) -> Iterator[Sequence[Utteranc
         yield items[start : start + size]
 
 
+def encode_batch(batch: Sequence[Utterance], texts: object) -> str:
+    """Validate the complete model response before saving any row from this batch."""
+    if not isinstance(texts, list):
+        message = "transcriber response must be a list of strings"
+        raise ValueError(message)
+    if len(texts) != len(batch):
+        message = f"transcriber returned {len(texts)} texts for {len(batch)} utterances"
+        raise ValueError(message)
+    for index, text in enumerate(texts):
+        if not isinstance(text, str):
+            message = f"transcriber response at batch index {index} must be a string"
+            raise ValueError(message)
+    return "".join(
+        encode_row(utterance.id, utterance.reference, text, utterance.seconds)
+        for utterance, text in zip(batch, texts, strict=True)
+    )
+
+
 def append_timing(model: str, record: dict) -> None:
     path = hypothesis_dir(model) / "timing.json"
     runs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
@@ -142,8 +160,7 @@ def measure_set(
     with path.open("a", encoding="utf-8") as out:
         for batch in batched(todo, spec.batch_size):
             texts = transcriber.transcribe([read_audio(u) for u in batch], language)
-            for utterance, text in zip(batch, texts, strict=True):
-                out.write(encode_row(utterance.id, utterance.reference, text, utterance.seconds))
+            out.write(encode_batch(batch, texts))
             out.flush()
             finished += len(batch)
             peak_device = max(peak_device, device_allocated_mib(device))
