@@ -2,10 +2,12 @@
 
 import gc
 import resource
+import sys
 
 import torch
 
-BYTES_PER_MIB = 1024 * 1024
+KIB_PER_MIB = 1024
+BYTES_PER_MIB = 1024 * KIB_PER_MIB
 AUTOMATIC_DEVICE_MAPS = frozenset({"auto", "balanced", "balanced_low_0", "sequential"})
 
 
@@ -25,8 +27,15 @@ def release_memory(device: str) -> None:
 
 
 def peak_process_mib() -> float:
-    # macOS 의 ru_maxrss 는 byte 단위다
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / BYTES_PER_MIB
+    # Linux 는 KiB, macOS 는 byte 단위로 ru_maxrss 를 반환한다
+    if sys.platform == "linux":
+        units_per_mib = KIB_PER_MIB
+    elif sys.platform == "darwin":
+        units_per_mib = BYTES_PER_MIB
+    else:
+        msg = f"unsupported RSS units on {sys.platform}"
+        raise RuntimeError(msg)
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / units_per_mib
 
 
 def device_allocated_mib(device: str) -> float:
