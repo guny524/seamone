@@ -40,6 +40,12 @@ def add_noise(
     return (wave + noise * np.sqrt(power / 10 ** (snr_db / 10))).astype(np.float32)
 
 
+def _mask_span(rng: np.random.Generator, available: int, max_width: int) -> slice:
+    width = int(rng.integers(0, min(available, max_width) + 1))
+    start = int(rng.integers(0, available - width + 1))
+    return slice(start, start + width)
+
+
 def spec_augment(
     features: torch.Tensor, rng: np.random.Generator, valid_frames: Sequence[int]
 ) -> torch.Tensor:
@@ -48,13 +54,10 @@ def spec_augment(
     for row, frames in zip(out, valid_frames, strict=True):
         fill = row.mean()
         for _ in range(FREQ_MASKS):
-            width = int(rng.integers(0, FREQ_WIDTH + 1))
-            start = int(rng.integers(0, row.shape[0] - width + 1))
-            row[start : start + width, :] = fill
+            row[_mask_span(rng, row.shape[0], FREQ_WIDTH), :] = fill
+        available = max(0, min(frames, row.shape[1]))
         for _ in range(TIME_MASKS):
-            width = int(rng.integers(0, TIME_WIDTH + 1))
-            start = int(rng.integers(0, max(1, min(frames, row.shape[1]) - width + 1)))
-            row[:, start : start + width] = fill
+            row[:, _mask_span(rng, available, TIME_WIDTH)] = fill
     return out
 
 
