@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from seamone_research.fl_train import add_noise, spec_augment
+from seamone_research.fl_train import Student, add_noise, spec_augment
 
 
 def test_add_noise_keeps_length_and_adds_noise_at_the_asked_level():
@@ -33,3 +33,64 @@ def test_spec_augment_time_masks_stay_inside_the_audio():
     changed = spec_augment(features, rng, [100]) != features
     after_audio = changed[0, :, 100:]
     assert bool((after_audio == after_audio[:, :1]).all())
+
+
+def make_student():
+    student = Student.__new__(Student)
+    student.params = {
+        "lora_a": torch.nn.Parameter(torch.full((2, 2), 1.0)),
+        "lora_b": torch.nn.Parameter(torch.full((2,), 2.0, dtype=torch.float16)),
+    }
+    return student
+
+
+@pytest.mark.parametrize(
+    "fault", ["missing", "extra", "broadcast", "wrong_shape", "nan", "overflow", "integer"]
+)
+def test_invalid_adapter_state_never_changes_any_parameter(fault):
+    student = make_student()
+    before = student.lora_state()
+    incoming = {"lora_a": torch.full((2, 2), 3.0), "lora_b": torch.full((2,), 4.0)}
+    if fault == "missing":
+        del incoming["lora_b"]
+    elif fault == "extra":
+        incoming["lora_extra"] = torch.ones(1)
+    elif fault == "broadcast":
+        incoming["lora_b"] = torch.tensor(5.0)
+    elif fault == "wrong_shape":
+        incoming["lora_b"] = torch.ones(3)
+    elif fault == "nan":
+        incoming["lora_b"] = torch.full((2,), float("nan"))
+    elif fault == "overflow":
+        incoming["lora_b"] = torch.full((2,), 100_000.0)
+    else:
+        incoming["lora_b"] = torch.ones(2, dtype=torch.int64)
+    failure = None
+    try:
+        student.load_lora_state(incoming)
+    except (ValueError, KeyError, RuntimeError) as error:
+        failure = error
+    assert all(torch.equal(student.lora_state()[name], value) for name, value in before.items())
+    assert isinstance(failure, ValueError)
+
+
+def test_valid_adapter_state_loads_all_parameters_without_owning_source():
+    student = make_student()
+    incoming = {"lora_a": torch.full((2, 2), 3.0), "lora_b": torch.full((2,), 4.0)}
+    student.load_lora_state(incoming)
+    assert all(torch.equal(student.lora_state()[name], value) for name, value in incoming.items())
+    assert student.params["lora_b"].dtype == torch.float16
+    incoming["lora_b"].zero_()
+    assert torch.equal(student.lora_state()["lora_b"], torch.full((2,), 4.0))
+
+
+def test_state_is_staged_before_copying_aliases():
+    student = make_student()
+    student.params["lora_b"] = torch.nn.Parameter(torch.full((2, 2), 2.0))
+    before = student.lora_state()
+    student.load_lora_state(
+        {"lora_a": student.params["lora_b"], "lora_b": student.params["lora_a"]}
+    )
+    after = student.lora_state()
+    assert torch.equal(after["lora_a"], before["lora_b"])
+    assert torch.equal(after["lora_b"], before["lora_a"])

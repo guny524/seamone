@@ -1,0 +1,6 @@
+## 2027-01-02 00:41 KST dot (Codex)
+- 기준 develop a5eb925dfcaaf6fd71db4c39a4c58ffe7bb66c0d. #80 head 9f8cfef1 Claude review 8284093859 및 merge. 실제 CI 53157249356 4 jobs 전체 성공, checkout 통합 SHA 각 로그 확인: domain 164609542845 9 steps, Linux 164609543115 22, research 164609543159 9(957 passed), macOS 164609543214 13. #72 data.py 별개, #9 legacy research/fl_train.py 미수정.
+- Student.load_lora_state 기존 순차 copy_: 후행 이름 누락/일반 shape 오류 전에 앞 텐서 변경, 추가 이름 무시, broadcast scalar/정수/NaN 및 float32→float16 Inf를 성공으로 처리. 별칭 교환은 두 값이 같은 값으로 바뀌었다. 실제 PyTorch 합성 CPU 텐서, 기존 8 fail/4 pass. 환부는 연구 model_eval 경로만.
+- 정확한 전체 이름, tensor shape, 실수 dense dtype 검사 및 대상 device/dtype의 유한성 검사. 모든 독립 복사를 먼저 준비한 다음 parameter copy_. 입구 실패 시 어떤 parameter도 쓰지 않는다. valid dtype 변환, 독립 소유, 별칭 교환 보존. 적용 단계 자체 장치 오류의 rollback/동시 writer/aggregation 알고리즘 보증 아님.
+- 실제 focused fl_train/fl_sim/fedavg 59/59, make -C model_eval test 966/966, Ruff 및 삭제 정책 19/19, make check-architecture 157+19, make check-domain locked wasm32v1-none, git diff --check 통과. UV_OFFLINE=1 UV_NO_SYNC=1 HF_HUB_OFFLINE=1(네트워크 namespace 미사용). 실제 모델 다운로드/학습/CER/GPU/기기/사용자 데이터/제품 학습 미실행, 기존 측정 결과 변경 없음.
+- CI는 develop push 및 수동, build는 main push 및 수동 유지. Draft 교차 리뷰만, self merge/ready/수동 CI 없음.
