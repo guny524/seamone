@@ -95,7 +95,7 @@ def append_timing(model: str, record: dict) -> None:
     path = hypothesis_dir(model) / "timing.json"
     runs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     runs.append(record)
-    path.write_text(json.dumps(runs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    _write_json_atomically(path, runs)
 
 
 def ensure_same_config(path: Path, config: dict, has_rows: bool) -> None:
