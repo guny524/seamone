@@ -94,3 +94,36 @@ def test_state_is_staged_before_copying_aliases():
     after = student.lora_state()
     assert torch.equal(after["lora_a"], before["lora_b"])
     assert torch.equal(after["lora_b"], before["lora_a"])
+
+
+@pytest.mark.parametrize("frames", [0, 1, 5, 12])
+def test_short_utterance_time_masks_never_touch_the_padded_tail(frames):
+    features = torch.arange(80 * 100, dtype=torch.float32).reshape(1, 80, 100)
+    before = features.clone()
+    changed = spec_augment(features, np.random.default_rng(1), [frames]) != features
+    padding = changed[0, :, frames:]
+    assert bool((padding == padding[:, :1]).all())
+    if frames:
+        assert bool((changed[0, :, :frames] != padding[:, :1]).any())
+    assert torch.equal(features, before)
+
+
+def test_frequency_masks_fit_a_small_feature_axis():
+    features = torch.arange(4 * 100, dtype=torch.float32).reshape(1, 4, 100)
+    before = features.clone()
+    out = spec_augment(features, np.random.default_rng(1), [100])
+    assert out.shape == features.shape
+    assert torch.equal(features, before)
+    assert bool((out != features).any())
+
+
+def test_normal_seeded_masks_keep_their_existing_spans():
+    features = torch.arange(80 * 100, dtype=torch.float32).reshape(1, 80, 100)
+    expected = features.clone()
+    fill = features.mean()
+    expected[:, 38:43, :] = fill
+    expected[:, 69:77, :] = fill
+    expected[:, :, 14:15] = fill
+    expected[:, :, 56:97] = fill
+    result = spec_augment(features, np.random.default_rng(1), [100])
+    assert torch.equal(result, expected)

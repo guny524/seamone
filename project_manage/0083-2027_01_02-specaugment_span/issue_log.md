@@ -1,0 +1,6 @@
+## 2027-01-02 04:41 KST dot (Codex)
+- 기준 develop a58a98522bc165a8eb53d901832b09a90917aa3a. #82 head ac8229e9 Claude review 8288919177·merge, 실제 CI 53186886717 네 job/전 단계 성공, exact integration SHA 로그 확인: domain 164703091502 9, Linux 164703091715 22, macOS 164703091780 13, research 164703092099 9 (966 passed). #72 data.py 별개, #9 legacy research/fl_train.py 미수정.
+- A3 연구 spec_augment의 time mask 폭을 0..50에서 고른 뒤 시작 위치만 clamp하면 유효 feature frame 0/1/5/12에서 padding까지 가림. mel 축 4의 경우 frequency width>axis로 numpy high<=0. 실제 synthetic CPU tensor 기존 5 fail/12 pass.
+- 공용 _mask_span에서 실제 가용 axis로 폭 제한한 뒤 그 폭과 시작을 함께 선택; 0 frame은 길이 0 slice, padding에는 기존 frequency mask만. 신규 고정 길이 제한 없음. 정상 80×100 seed1 기존 네 mask 정확 유지, 짧은 case에서 실제 time mask가 살아 있고 padding 넘어가지 않음, input tensor 불변. 짧은 case의 seed 순서/마스크는 수정 후 달라질 수 있으므로 이전 CER 결과를 재측정한 것으로 보지 않는다.
+- 집중 fl_train/fl_sim 52/52, 실제 make -C model_eval test 972/972, Ruff 및 삭제 정책19, make check-architecture 157+19, locked make check-domain wasm32v1-none, git diff --check 통과. UV_OFFLINE=1 UV_NO_SYNC=1 HF_HUB_OFFLINE=1 (네트워크 namespace 미사용). 실제 데이터/다운로드한 모델/실제 학습/CER/GPU/기기/제품 변경 없음.
+- 기존 CI develop push / build main push 및 수동 조건 유지. Draft 교차 리뷰, no Ready/self merge/manual CI.
