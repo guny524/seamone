@@ -79,9 +79,28 @@ class Student:
         return {n: p.detach().to("cpu", torch.float32).clone() for n, p in self.params.items()}
 
     def load_lora_state(self, state: Mapping[str, torch.Tensor]) -> None:
+        if set(state) != set(self.params):
+            message = "LoRA 가중치 이름이 일치하지 않습니다"
+            raise ValueError(message)
         with torch.no_grad():
+            prepared = {}
             for name, param in self.params.items():
-                param.copy_(state[name].to(param.device, param.dtype))
+                tensor = state[name]
+                if (
+                    not isinstance(tensor, torch.Tensor)
+                    or tensor.shape != param.shape
+                    or not tensor.is_floating_point()
+                    or tensor.layout != torch.strided
+                ):
+                    message = f"LoRA 가중치 {name}의 형태 또는 자료형이 잘못됐습니다"
+                    raise ValueError(message)
+                converted = tensor.to(param.device, param.dtype, copy=True)
+                if not bool(torch.isfinite(converted).all()):
+                    message = f"LoRA 가중치 {name}은 대상 자료형에서 유한해야 합니다"
+                    raise ValueError(message)
+                prepared[name] = converted
+            for name, param in self.params.items():
+                param.copy_(prepared[name])
 
     def _features(self, waves: Sequence[np.ndarray]) -> torch.Tensor:
         extractor = self.processor.feature_extractor
