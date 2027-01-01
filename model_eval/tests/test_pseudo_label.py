@@ -115,3 +115,64 @@ def test_labels_of_another_or_unknown_revision_are_refused(monkeypatch, utteranc
     config_path.write_text(json.dumps(saved | changed) if changed else "", encoding="utf-8")
     with pytest.raises(ValueError, match="config"):
         load_teacher_labels(TEACHER, utterances)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        '{"u0":null}',
+        '{"u0":42}',
+        '{"u0":["가"]}',
+        '{"u0":"가","unused":false}',
+        '{"u0":"가","":"나"}',
+        '{"u0":"가","u0":"나"}',
+        '["u0"]',
+    ],
+)
+def test_invalid_teacher_cache_is_rejected_before_training_or_resume(
+    monkeypatch, utterances, document
+):
+    use_teacher(monkeypatch, ["가"])
+    label_with_teacher(TEACHER, utterances[:1])
+    path = teacher_labels_path(TEACHER)
+    path.write_text(document, encoding="utf-8")
+
+    def unexpected_teacher(*args):
+        pytest.fail("invalid cached labels must be rejected before model load")
+
+    monkeypatch.setattr(pseudo_label, "build_transcriber", unexpected_teacher)
+    with pytest.raises(ValueError, match=r"a2-.*\.json"):
+        load_teacher_labels(TEACHER, utterances[:1])
+    with pytest.raises(ValueError, match=r"a2-.*\.json"):
+        label_with_teacher(TEACHER, utterances[:2])
+    assert path.read_text(encoding="utf-8") == document
+
+
+@pytest.mark.parametrize("response", ["가", ("가",), [None], [12], [], ["가", "나"]])
+def test_invalid_teacher_batch_preserves_completed_cache(monkeypatch, utterances, response):
+    use_teacher(monkeypatch, [""])
+    label_with_teacher(TEACHER, utterances[:1])
+    path = teacher_labels_path(TEACHER)
+    before = path.read_bytes()
+
+    class InvalidTeacher:
+        def transcribe(self, waves, language):
+            return response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pseudo_label, "build_transcriber", lambda *args: InvalidTeacher())
+    with pytest.raises(ValueError, match="transcriber"):
+        label_with_teacher(TEACHER, utterances[:2])
+    assert path.read_bytes() == before
+    use_teacher(monkeypatch, ["나"])
+    assert label_with_teacher(TEACHER, utterances[:2]) == {"u0": "", "u1": "나"}
+
+
+def test_generated_invalid_id_cannot_publish_teacher_cache(monkeypatch, utterances):
+    use_teacher(monkeypatch, ["가"])
+    invalid = Utterance("", "정답", utterances[0].audio_path, 1.0)
+    with pytest.raises(ValueError, match=r"a2-.*\.json"):
+        label_with_teacher(TEACHER, [invalid])
+    assert not teacher_labels_path(TEACHER).exists()

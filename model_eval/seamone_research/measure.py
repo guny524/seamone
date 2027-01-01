@@ -36,7 +36,7 @@ from seamone_research.hypotheses import (
 from seamone_research.memory import device_allocated_mib, peak_process_mib
 from seamone_research.models import MODEL_SPECS, ModelSpec
 from seamone_research.paths import hypothesis_dir, hypothesis_path
-from seamone_research.transcribe import Transcriber, build_transcriber
+from seamone_research.transcribe import Transcriber, build_transcriber, validated_batch_texts
 
 
 class LazyTranscriber:
@@ -75,19 +75,9 @@ def batched(items: Sequence[Utterance], size: int) -> Iterator[Sequence[Utteranc
 
 def encode_batch(batch: Sequence[Utterance], texts: object) -> str:
     """Validate the complete model response before saving any row from this batch."""
-    if not isinstance(texts, list):
-        message = "transcriber response must be a list of strings"
-        raise ValueError(message)
-    if len(texts) != len(batch):
-        message = f"transcriber returned {len(texts)} texts for {len(batch)} utterances"
-        raise ValueError(message)
-    for index, text in enumerate(texts):
-        if not isinstance(text, str):
-            message = f"transcriber response at batch index {index} must be a string"
-            raise ValueError(message)
     return "".join(
         encode_row(utterance.id, utterance.reference, text, utterance.seconds)
-        for utterance, text in zip(batch, texts, strict=True)
+        for utterance, text in zip(batch, validated_batch_texts(texts, len(batch)), strict=True)
     )
 
 
