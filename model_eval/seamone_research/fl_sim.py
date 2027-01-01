@@ -313,7 +313,7 @@ def run(methods: Sequence[str], config: SimConfig) -> None:
     init_state = student.lora_state()
     for method in methods:
         run_method(method, student, clients, teacher_labels, config, init_state)
-        release_memory()
+        release_memory(STUDENT_DEVICE)
 
 
 def parse_arguments(argv: Sequence[str] | None = None) -> tuple[list[str], SimConfig, bool]:

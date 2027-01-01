@@ -57,13 +57,14 @@ class WhisperTranscriber:
 
     def close(self) -> None:
         del self._model
-        release_memory()
+        release_memory(self._device)
 
 
 class QwenAsrTranscriber:
     def __init__(self, model_path: str, device: str, dtype: torch.dtype, batch_size: int) -> None:
         from qwen_asr import Qwen3ASRModel
 
+        self._device = device
         self._model = Qwen3ASRModel.from_pretrained(
             model_path,
             dtype=dtype,
@@ -82,7 +83,7 @@ class QwenAsrTranscriber:
 
     def close(self) -> None:
         del self._model
-        release_memory()
+        release_memory(self._device)
 
 
 def build_transcriber(spec: ModelSpec, device: str, dtype: str) -> Transcriber:

@@ -6,12 +6,22 @@ import resource
 import torch
 
 BYTES_PER_MIB = 1024 * 1024
+AUTOMATIC_DEVICE_MAPS = frozenset({"auto", "balanced", "balanced_low_0", "sequential"})
 
 
-def release_memory() -> None:
+def release_memory(device: str) -> None:
     gc.collect()
-    if torch.backends.mps.is_available():
+    if device in AUTOMATIC_DEVICE_MAPS:
+        backends = {"mps", "cuda"}
+    else:
+        try:
+            backends = {torch.device(device).type}
+        except RuntimeError:
+            return
+    if "mps" in backends and torch.backends.mps.is_available():
         torch.mps.empty_cache()
+    if "cuda" in backends and torch.cuda.is_initialized() and torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def peak_process_mib() -> float:
