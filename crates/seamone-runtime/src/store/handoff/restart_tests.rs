@@ -105,7 +105,7 @@ fn confirm(store: &mut Store, segment: &Segment) -> Segment {
 fn assert_erased(fixture: &Fixture) {
     let root = fixture.root.join("outbox");
     assert!(root.join("7.closed").exists());
-    for kind in ["drawn", "sample", "sealed"] {
+    for kind in ["drawn", "sample", "seal_started", "sealed"] {
         assert!(!root.join(format!("7.{kind}")).exists());
     }
 }
@@ -122,6 +122,20 @@ fn an_unchanged_library_gets_its_first_request_back_without_new_noise() {
     }
     let stored = fs::read(fixture.root.join("outbox/7.sample")).unwrap();
     assert_eq!(stored, noise);
+}
+
+#[test]
+fn a_current_library_cannot_resume_with_a_lost_request() {
+    let fixture = Fixture::new();
+    let (segment, noise) = stopped(&fixture);
+    let root = fixture.root.join("outbox");
+    fs::remove_file(root.join("7.sealed")).unwrap();
+    assert_eq!(
+        restart(&fixture, &segment.id, DEADLINE - 1),
+        Err(Refusal::Storage(std::io::ErrorKind::InvalidData))
+    );
+    assert_eq!(fs::read(root.join("7.sample")).unwrap(), noise);
+    assert!(!root.join("7.sealed").exists());
 }
 
 #[test]

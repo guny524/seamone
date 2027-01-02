@@ -207,6 +207,8 @@ impl Outbox {
 
     /// Store the first protected request and return it. Later calls return the
     /// first request whatever they pass, because the server may already have it.
+    /// The reservation is persisted first: if the request file is then lost, this
+    /// device refuses to replace it.
     /// # Errors
     /// Refuses rounds without the stored noise of an evaluated change, empty
     /// requests, closed, expired or replaced rounds and storage failures.
@@ -215,14 +217,14 @@ impl Outbox {
         if self.stored_sample()?.is_none() {
             return Err(Refusal::Unevaluated);
         }
-        let path = self.path("sealed");
-        if let Some(first) = read(&path)? {
+        if let Some(first) = self.read_sealed()? {
             return Ok(first);
         }
         if request.is_empty() {
             return Err(Refusal::Storage(io::ErrorKind::InvalidInput));
         }
-        self.publish(&path, request)?;
+        self.publish(&self.path(SEAL_STARTED), &[])?;
+        self.publish(&self.path("sealed"), request)?;
         Ok(request.to_vec())
     }
 
@@ -232,7 +234,22 @@ impl Outbox {
     pub fn sealed(&self, now: u64) -> Result<Option<Vec<u8>>, Refusal> {
         let _guard = self.enter(now)?;
         self.stored_sample()?;
-        Ok(read(&self.path("sealed"))?)
+        self.read_sealed()
+    }
+
+    fn read_sealed(&self) -> Result<Option<Vec<u8>>, Refusal> {
+        let mark = self.path(SEAL_STARTED);
+        let started = mark.try_exists()?;
+        match read(&self.path("sealed"))? {
+            Some(bytes) if !bytes.is_empty() => {
+                if !started {
+                    self.publish(&mark, &[])?;
+                }
+                Ok(Some(bytes))
+            }
+            None if !started => Ok(None),
+            _ => Err(Refusal::Storage(io::ErrorKind::InvalidData)),
+        }
     }
 
     fn enter(&self, now: u64) -> Result<File, Refusal> {
@@ -310,7 +327,12 @@ impl Outbox {
         let drawn = self.path("drawn").try_exists()?;
         let bytes = match read(&self.path("sample"))? {
             Some(bytes) if drawn => bytes,
-            None if !drawn && !self.path("sealed").try_exists()? => return Ok(None),
+            None if !drawn
+                && !self.path(SEAL_STARTED).try_exists()?
+                && !self.path("sealed").try_exists()? =>
+            {
+                return Ok(None);
+            }
             _ => return Err(damaged),
         };
         let Some(bytes) = bytes.strip_prefix(self.active.as_slice()) else {
@@ -363,9 +385,12 @@ impl Outbox {
     }
 }
 
-/// What a round leaves until it is closed: the mark that its noise was drawn, the
-/// noise itself and the first request.
-const KINDS: [&str; 3] = ["drawn", "sample", "sealed"];
+/// Persisted before the first request, so a lost request cannot be replaced.
+/// Legacy nonempty requests acquire this mark before their bytes are returned.
+const SEAL_STARTED: &str = "seal_started";
+
+/// What a round leaves until it is closed: noise and request reservations and their bytes.
+const KINDS: [&str; 4] = ["drawn", "sample", SEAL_STARTED, "sealed"];
 
 /// What the directory last recorded, compared with the round being opened.
 enum Recorded {

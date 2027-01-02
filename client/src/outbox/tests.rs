@@ -221,7 +221,13 @@ fn a_new_round_erases_an_unfinished_one() {
     assert_eq!(expired.err(), Some(Refusal::Expired));
     assert_eq!(
         fixture.files(),
-        names(["active", "8.drawn", "8.sample", "8.sealed"])
+        names([
+            "active",
+            "8.drawn",
+            "8.sample",
+            "8.seal_started",
+            "8.sealed"
+        ])
     );
     Outbox::begin(&fixture.0, MODEL, next, SEAT, EVIDENCE, 1).unwrap();
     assert_eq!(fixture.files(), names(["active"]));
@@ -343,7 +349,10 @@ fn lost_noise_after_a_request_ends_the_round_instead_of_drawing_again() {
     assert_eq!(outbox.sampled(1).err(), lost);
     assert_eq!(outbox.seal(b"other", 1).err(), lost);
     assert_eq!(outbox.sealed(1).err(), lost);
-    assert_eq!(fixture.files(), names(["active", "8.drawn", "8.sealed"]));
+    assert_eq!(
+        fixture.files(),
+        names(["active", "8.drawn", "8.seal_started", "8.sealed"])
+    );
 }
 
 #[test]
@@ -432,7 +441,13 @@ fn a_stop_while_writing_or_erasing_is_finished_on_the_next_start() {
     outbox.seal(b"request", 1).unwrap();
     assert_eq!(
         fixture.files(),
-        names(["active", "8.drawn", "8.sample", "8.sealed"])
+        names([
+            "active",
+            "8.drawn",
+            "8.sample",
+            "8.seal_started",
+            "8.sealed"
+        ])
     );
 }
 
@@ -446,7 +461,92 @@ fn only_the_owner_can_read_the_stored_noise_and_request() {
     Outbox::begin(&root, MODEL, OFFER, SEAT, EVIDENCE, 1).unwrap();
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&root), 0o700);
-    for name in ["active", "lock", "8.drawn", "8.sample", "8.sealed"] {
+    for name in [
+        "active",
+        "lock",
+        "8.drawn",
+        "8.sample",
+        "8.seal_started",
+        "8.sealed",
+    ] {
         assert_eq!(mode(&fixture.0.join(name)), 0o600);
     }
+}
+
+#[test]
+fn losing_the_first_request_never_permits_a_replacement() {
+    let fixture = Fixture::sent();
+    fs::remove_file(fixture.0.join("8.sealed")).unwrap();
+    let outbox = fixture.begin(2).unwrap();
+    let damaged = Err(Refusal::Storage(io::ErrorKind::InvalidData));
+    assert_eq!(outbox.seal(b"different request", 2), damaged);
+    assert!(!fixture.0.join("8.sealed").exists());
+    assert_eq!(
+        outbox.sealed(2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+}
+
+#[test]
+fn a_truncated_first_request_is_not_a_request_or_an_invitation_to_seal_again() {
+    let fixture = Fixture::sent();
+    fs::write(fixture.0.join("8.sealed"), []).unwrap();
+    let outbox = fixture.begin(2).unwrap();
+    assert_eq!(
+        outbox.sealed(2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+    assert_eq!(
+        outbox.seal(b"different request", 2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+    assert_eq!(fs::read(fixture.0.join("8.sealed")).unwrap(), [] as [u8; 0]);
+}
+
+#[test]
+fn a_restart_between_reserving_and_publishing_a_request_cannot_seal_again() {
+    let fixture = Fixture::sampled();
+    fs::write(fixture.0.join("8.seal_started"), []).unwrap();
+    let outbox = fixture.begin(2).unwrap();
+    assert_eq!(
+        outbox.sealed(2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+    assert_eq!(
+        outbox.seal(b"request", 2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+    assert!(!fixture.0.join("8.sealed").exists());
+}
+
+#[test]
+fn an_existing_legacy_request_is_reserved_before_returning_its_bytes() {
+    let fixture = Fixture::sent();
+    let mark = fixture.0.join("8.seal_started");
+    if mark.exists() {
+        fs::remove_file(&mark).unwrap();
+    }
+    let outbox = fixture.begin(2).unwrap();
+    assert_eq!(outbox.sealed(2).unwrap().unwrap(), b"first request");
+    assert!(mark.exists());
+    assert_eq!(outbox.seal(b"other", 2).unwrap(), b"first request");
+    fs::remove_file(fixture.0.join("8.sealed")).unwrap();
+    assert_eq!(
+        outbox.seal(b"other", 2),
+        Err(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
+}
+
+#[test]
+fn a_seal_reservation_without_the_noise_record_never_draws_again() {
+    let fixture = Fixture::new();
+    let outbox = fixture.begin(1).unwrap();
+    fs::write(fixture.0.join("8.seal_started"), []).unwrap();
+    let result = outbox.sample_once(evaluated(MODEL, &[1.0, 1.0]), 2, |_| {
+        panic!("must not draw noise again")
+    });
+    assert_eq!(
+        result.err(),
+        Some(Refusal::Storage(io::ErrorKind::InvalidData))
+    );
 }
