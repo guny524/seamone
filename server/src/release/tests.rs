@@ -831,3 +831,83 @@ fn a_changed_evaluation_set_cannot_approve_a_release() {
     let version = releases.apply(&approved, &mut device).unwrap();
     assert_eq!(version.adapter_version, 8);
 }
+
+fn installed_fixture() -> Fixture {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let mut device = Device::default();
+    let first = approve(&releases, 0, 8, &[3_000, 3_000]);
+    releases.apply(&first, &mut device).unwrap();
+    let second = approve(&releases, 8, 10, &[30, 30]);
+    releases.apply(&second, &mut device).unwrap();
+    fixture
+}
+
+fn replace_predecessor(fixture: &Fixture, base: u64) {
+    let path = fixture.0.join(candidate_name(10));
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[..8].copy_from_slice(&base.to_le_bytes());
+    fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn installed_adapter_rejects_an_impossible_persisted_predecessor() {
+    for base in [10, 11, u64::MAX] {
+        let fixture = installed_fixture();
+        replace_predecessor(&fixture, base);
+        assert_eq!(fixture.open().installed().err(), Some(DAMAGED));
+    }
+}
+
+#[test]
+fn a_new_round_cannot_start_from_a_release_with_an_impossible_predecessor() {
+    let fixture = installed_fixture();
+    replace_predecessor(&fixture, 10);
+    let reopened = fixture.open();
+    assert_eq!(
+        reopened.propose(&sum(offer(10, 12), &[30, 30])).err(),
+        Some(DAMAGED)
+    );
+    assert!(!fixture.0.join(candidate_name(12)).exists());
+}
+
+#[test]
+fn recovery_does_not_reinstall_a_release_with_an_impossible_predecessor() {
+    let fixture = installed_fixture();
+    let releases = fixture.open();
+    let next = approve(&releases, 10, 12, &[30, 30]);
+    let mut device = Device {
+        failures: vec![10, 12],
+        ..Device::default()
+    };
+    assert_eq!(
+        releases.apply(&next, &mut device),
+        Err(Refusal::Interrupted)
+    );
+    drop(releases);
+    let marker = fixture.0.join("installing");
+    let before = fs::read(&marker).unwrap();
+    replace_predecessor(&fixture, 11);
+    let mut recovering = Device::default();
+    assert_eq!(fixture.open().recover(&mut recovering), Err(DAMAGED));
+    assert_eq!(recovering.version, None);
+    assert_eq!(recovering.loaded, Vec::<f32>::new());
+    assert_eq!(fs::read(marker).unwrap(), before);
+}
+
+#[test]
+fn a_valid_nonconsecutive_predecessor_survives_restart_and_allows_the_next_round() {
+    let fixture = installed_fixture();
+    let reopened = fixture.open();
+    let installed = reopened.installed().unwrap();
+    assert_eq!(installed.key.adapter_version, 10);
+    let expected = 1_010.0 / f64::from(UNITS);
+    assert_close(&installed.coefficients, &[expected, expected]);
+    let next = approve(&reopened, 10, 12, &[30, 30]);
+    let mut device = Device::default();
+    assert_eq!(
+        reopened.apply(&next, &mut device).unwrap().adapter_version,
+        12
+    );
+    assert_eq!(device.version, Some(12));
+}

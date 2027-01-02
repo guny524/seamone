@@ -195,7 +195,9 @@ impl Releases {
         }
         let _guard = self.directory.lock()?;
         let installed = self.current()?;
-        if offer.key.model != installed.key || offer.key.round <= installed.key.adapter_version {
+        if offer.key.model != installed.key
+            || !follows(offer.key.round, installed.key.adapter_version)
+        {
             return Err(Refusal::Scope);
         }
         let coefficients = installed
@@ -436,7 +438,11 @@ impl Releases {
         let stored = self
             .directory
             .read(&candidate_name(version), 8 + self.size * 4)?;
-        let coefficients: Vec<_> = stored[8..]
+        let (predecessor, payload) = stored.split_first_chunk::<8>().ok_or(DAMAGED)?;
+        if !follows(version, u64::from_le_bytes(*predecessor)) {
+            return Err(DAMAGED);
+        }
+        let coefficients: Vec<_> = payload
             .as_chunks::<4>()
             .0
             .iter()
@@ -465,6 +471,10 @@ const DAMAGED: Refusal = Refusal::Storage(io::ErrorKind::InvalidData);
 const PASSED: &str = "passed";
 const REGRESSED: &str = "regressed";
 const UNMEASURED: &str = "unmeasured";
+
+const fn follows(version: u64, predecessor: u64) -> bool {
+    version > predecessor
+}
 
 fn candidate_name(round: u64) -> String {
     format!("{round}.candidate")
