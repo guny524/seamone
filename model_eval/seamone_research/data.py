@@ -434,11 +434,22 @@ def cache_is_valid(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> bool
     return audio_dir_is_valid(eval_audio_dir(set_name), spec, ids)
 
 
+def eval_limit_problem(limit: object, count: int) -> str | None:
+    """평가할 발화 수는 1 이상 고정 표본 수 이하의 정수다.
+
+    슬라이스가 표본을 조용히 줄이거나 비우지 않게 한다.
+    """
+    if type(limit) is not int or not 1 <= limit <= count:
+        return f"평가할 발화 수 {limit!r} 이 1 이상 {count} 이하의 정수가 아니다"
+    return None
+
+
 def _eval_set_problem(set_name: str, limit: int, saved: Mapping[str, dict]) -> str | None:
     spec = EVAL_SETS[set_name]
     ids = saved[set_name]["ids"]
-    if not 1 <= limit <= len(ids):
-        return f"평가할 발화 수 {limit} 이 1 이상 {len(ids)} 이하가 아니다"
+    problem = eval_limit_problem(limit, len(ids))
+    if problem:
+        return problem
     if not cache_is_valid(set_name, spec, ids):
         return (
             f"{eval_audio_dir(set_name)} 의 음성이나 정답이 없거나 깨졌거나 고정한 표본과 다르다, "
@@ -493,6 +504,9 @@ def _build_audio(set_name: str, spec: EvalSetSpec, ids: Sequence[str]) -> None:
 def load_eval_set(set_name: str, limit: int | None = None) -> list[Utterance]:
     """eval_ids.json 의 순서대로 앞에서 limit 개(없으면 전부)를 돌려준다."""
     ids = load_eval_ids()["sets"][set_name]["ids"]
+    if limit is not None and (problem := eval_limit_problem(limit, len(ids))):
+        message = f"{set_name}: {problem}"
+        raise ValueError(message)
     selected = ids if limit is None else ids[:limit]
     out_dir = eval_audio_dir(set_name)
     references = json.loads(_references_path(set_name).read_text(encoding="utf-8"))
