@@ -797,3 +797,37 @@ fn two_trained_factors_must_be_multiplied_before_they_are_averaged() {
     let scale = f64::from(STEPS) / f64::from(UNITS);
     assert_close(&candidate, &reference.map(|weight| weight * scale));
 }
+
+struct ChangingAnswers(Answers);
+
+impl Evaluator for ChangingAnswers {
+    fn set_version(&self) -> [u8; 32] {
+        [if self.0.available == 0 { 8 } else { 7 }; 32]
+    }
+
+    fn measure(&mut self, adapter: &[f32]) -> Result<Vec<Measurement>, Unavailable> {
+        self.0.measure(adapter)
+    }
+}
+
+#[test]
+fn a_changed_evaluation_set_cannot_approve_a_release() {
+    let fixture = Fixture::new();
+    let releases = fixture.open();
+    let round = offer(0, 8);
+    let summed = sum(round, &[3 * 1024, 6 * 1024]);
+    let candidate = releases.propose(&summed).unwrap();
+    let result = releases.judge(candidate, &mut ChangingAnswers(answers()));
+    let Err(Refusal::Rejected(judgement)) = result else {
+        panic!("a changed set approved a release");
+    };
+    assert_eq!(*judgement.outcome(), Outcome::Unmeasured);
+    assert_eq!(releases.installed().unwrap().key.adapter_version, 0);
+
+    let candidate = releases.propose(&summed).unwrap();
+    let approved = releases.judge(candidate, &mut answers()).unwrap();
+    assert_eq!(*approved.judgement().outcome(), Outcome::Passed);
+    let mut device = Device::default();
+    let version = releases.apply(&approved, &mut device).unwrap();
+    assert_eq!(version.adapter_version, 8);
+}
