@@ -1,8 +1,10 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
 ## 다음 세션에서 먼저 읽을 내용
-- **제품 목표 ([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다))**: 앞단에서는 Typeless 및 Claude Quick Write처럼 어느 앱의 커서와 드래그 선택 텍스트 위에서 바로 받아쓰기·편집·번역·초안 요청을 처리하고, 백그라운드에서는 사용자들의 로컬 확인 자료를 오픈 연합학습(FL)으로 모아 STT와 LLM 모델 성능을 지속적으로 업그레이드한다.
-- **다음 최우선 계획**: [이슈 #91 (Quick Write UX와 백그라운드 오픈 FL 모델 업그레이드)](0091-2027_01_02-quick_write_and_open_fl/issue_board.md)에 Phase 1~5 구현 계획과 미결정 항목(D1~D4)을 정리해 두었다. 다음 세션을 열면 D1~D4를 먼저 확인한 뒤 Phase 1(커서·드래그 문맥 캡처와 보안 경계)부터 착수한다.
+- **제품 목표 ([PD29](project_decision.md#pd29-2모드-음성-키보드받아쓰기요청-실행-buadive식-화면-맥락-슬라이딩-윈도우-화자-인식과-오픈-fl로-확장한다))**: 번역은 제외하고 딱 2모드(`Dictate` 음성 받아쓰기, `Request` 드래그 텍스트 + BUADive식 실시간 화면 맥락 기반 요청 실행->텍스트 출력)로 가며, Silero VAD + CAM++ 고정 앵커/슬라이딩 윈도우 화자 인식과 마이크 옆 `[내 목소리만]`/`[다른 사람 포함]` 토글을 차별점으로 삼고, 백그라운드에서는 오픈 연합학습(FL)으로 모델을 지속 업그레이드한다.
+- **다음 최우선 계획 2건**:
+  1. [이슈 #91 (2모드 음성 키보드, BUADive식 화면 맥락, 슬라이딩 윈도우 화자 인식과 오픈 FL)](0091-2027_01_02-quick_write_and_open_fl/issue_board.md): Astra 6.3 Extra High 공동 설계 반영 완료. 다음 세션 시작 시 미결정 3건(D1 화면 범위, D2 타인 음성 저장 전 제거, D3 다자 녹음 FL 제외)을 확인한 뒤 Phase 1부터 착수.
+  2. [이슈 #92 (최신 오픈소스 STT/ASR 시작 체크포인트 재리서치)](0092-2027_01_02-stt_checkpoint_reresearch/issue_board.md): 기존 Qwen3-ASR/Whisper 외 신규 후보(TinyASR, Cohere Transcribe 2 Nano, Nemotron 3.5 ASR, VibeVoice-ASR, KoASR + 사용자 추가 후보) 재평가 및 `model_eval` 어댑터 분리.
 - **2026-12-31 ~ 2027-01-02 `develop` 현황**: W1~W9 전체 병합 완료(`ebf730e` 이후 `14f5c46`까지 추가 품질 PR도 반영, 최근 `develop` CI 연속 통과). GitHub에 진행 중인 소규모 결함 이슈 `#71`(PR `#72`), `#89`(Draft PR `#90`)가 열려 있다.
 - **남은 작업 (열린 이슈 유지)**:
   - `#1`, `#3`, `#5`, `#40`, `none-2026_12_17-personal_voice_keyboard`: 실제 기기(macOS 별도 기기, Windows, Linux, Android, iOS) 설치·마이크·단축키·Wi-Fi 전송 시험 및 후속 기능(실제 LLM 정리기 모델 연결, 실제 CAM++ 화자 구분 연결, 휴대폰 기기 내 전사 엔진).
@@ -23,7 +25,7 @@
 - [프로젝트 결정 기록](project_decision.md)에 제품 범위, 학습 자료, 두 모델의 역할과 품질 평가 기준을 둔다
 
 ## 2. 사용자 지시 원문
-- 2027-01-02 19:31 KST 제품 방향 확장([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다), [이슈 #91](0091-2027_01_02-quick_write_and_open_fl/issue_board.md)): Typeless 및 Claude Desktop Quick Write([참고 영상](https://www.youtube.com/watch?v=jSAOzxGd-hQ))처럼 별도 앱이 아닌 커서와 드래그 선택 텍스트 위에서 받아쓰기뿐 아니라 요청 해결(편집·번역·초안)까지 지원하되, 백그라운드에서 다른 사람들의 FL 클라이언트 업데이트를 오픈으로 모아 모델을 지속 업그레이드하는 방향을 Seamone의 강점으로 삼는다. 지금은 이슈와 `project_manage/`에 계획만 정리하고 다음 세션에서 이어서 진행한다.
+- 2027-01-02 19:31 / 20:19 KST 제품 방향 확정([PD29](project_decision.md#pd29-2모드-음성-키보드받아쓰기요청-실행-buadive식-화면-맥락-슬라이딩-윈도우-화자-인식과-오픈-fl로-확장한다), [이슈 #91](0091-2027_01_02-quick_write_and_open_fl/issue_board.md), [이슈 #92](0092-2027_01_02-stt_checkpoint_reresearch/issue_board.md)): 번역은 제외하고 (1) 음성 받아쓰기, (2) 요청 실행->텍스트 출력 2모드로 고정. 드래그 텍스트 + BUADive 참고 실시간 화면 캡처 맥락(Astra 6.3 Extra High 공동 설계: OS 네이티브 캡처 + `cv_watch` + 키프레임 링, WebRTC 제외), 사용자 목소리 등록 + 슬라이딩 윈도우 업데이트 + 마이크 옆 `[내 목소리만]`/`[다른 사람 포함]` 토글 버튼, 백그라운드 오픈 FL 지속 업그레이드, 그리고 최신 STT/ASR 시작 체크포인트 재리서치(사용자 추가 후보 포함)를 기록한다.
 - 2026-12-30 밤샘 자율 실행(2026-12-30 22:10 ~ 2026-12-31 09:00 KST, 크론 간격 없이 연속 persistent 유지)
   - 워커: Claude Opus 5.6 Extra High 3개 병렬. 5시간 한도(`5h`)가 주간 한도(`weekly`)보다 먼저 0%가 될 것 같으면 Claude Fable 5.2 Extra High를 적절히 섞어 주간 한도가 다 소진되게 조절한다.
   - 구조·계획·모델링 조언과 검토: Codex Astra 6.3 Extra High가 모델링과 구조·계획의 메인을 맡아 조언하고, Claude 워커가 그대로 구현했는지(사보타주·꼼수가 없는지) 검토한다.
@@ -229,11 +231,16 @@
 - 상태: 완료(`develop` 병합). `make check-imports`와 `make check-architecture`로 앱과 연합학습 폴더 간 의존 방향과 경계를 강제한다.
 - 폴더: `project_manage/_done_0041-2026_12_02-repo_pstack_component_guards`, [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
 
-### #91 Quick Write(커서·드래그 인식, 음성·텍스트 지시) UX와 백그라운드 오픈 FL 모델 업그레이드 아키텍처
-- 상태: 계획 정리 완료, 다음 세션 구현 대기([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다))
+### #91 2모드 음성 키보드(받아쓰기·요청 실행), BUADive식 화면 맥락, 슬라이딩 윈도우 화자 인식과 오픈 FL
+- 상태: Astra 6.3 Extra High 공동 설계 완료, 다음 세션 구현 대기([PD29](project_decision.md#pd29-2모드-음성-키보드받아쓰기요청-실행-buadive식-화면-맥락-슬라이딩-윈도우-화자-인식과-오픈-fl로-확장한다))
 - 폴더: `project_manage/0091-2027_01_02-quick_write_and_open_fl`, [이슈 #91](https://github.com/guny524/seamone/issues/91)
-- 선행: `develop`의 macOS 접근성 삽입(`insert/macos.rs`), 단축키 상태 막대(`dictation.rs`), `client/`·`server/` FL 뼈대
-- 다음 행동: 다음 세션에서 미결정 4건(D1 로컬 LLM 백엔드, D2 선택적 BYOK/로컬 서버, D3 접근성 미지원 앱 폴백, D4 3모드 단축키)을 확인한 뒤 Phase 1(`TargetContext`와 드래그 텍스트 캡처, 비밀번호칸 차단)부터 착수한다.
+- 선행: `develop`의 macOS 접근성 삽입(`insert/macos.rs`), 단축키 상태 막대(`dictation.rs`), Silero+CAM++(`speech.rs`), `client/`·`server/` FL 뼈대
+- 다음 행동: 다음 세션에서 미결정 3건(D1 화면 관측 범위, D2 `내 목소리만` 타인 음성 저장 전 제거, D3 다자 녹음 FL 제외)을 확인한 뒤 Phase 1(`InputMode`, `TargetContext`, 드래그 텍스트 캡처와 보안 경계)부터 착수한다.
+
+### #92 최신 오픈소스 STT/ASR 시작 체크포인트 재리서치 및 다중 모델 평가 어댑터 분리
+- 상태: 초기 후보 5종 및 평가 기준 정리 완료, 사용자 추가 후보 취합·벤치마크 대기
+- 폴더: `project_manage/0092-2027_01_02-stt_checkpoint_reresearch`, [이슈 #92](https://github.com/guny524/seamone/issues/92)
+- 다음 행동: 사용자 추가 모델 후보와 웹 리서치를 취합하고 `model_eval` 어댑터(`transcribe.py`, `lora_probe.py`, `fl_train.py`)를 모델별로 분리한 뒤 데스크톱용·휴대폰용·증류 교사용 시작 체크포인트를 선정한다.
 
 ### none 받아쓰기 키보드: 사용자의 말을 잘 받아쓰는 받아쓰기 키보드에 라벨링을 붙인다 (PD21의 제품 컨셉)
 - 상태: 진행 중, 기록을 만들었다(2026-12-17 13:14), GitHub 이슈는 없다

@@ -982,3 +982,9 @@
 - 로컬 `develop`을 `origin/develop`(`14f5c46`)으로 fast-forward 동기화하고, 사용자 지시에 따라 [PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다)를 확정 기록했다.
 - GitHub 이슈 `#91`과 `project_manage/0091-2027_01_02-quick_write_and_open_fl/`(`issue_board.md`, `issue_decision.md`, `issue_log.md`)에 현재 Seamone 코드 구조 진단, 목표 아키텍처, Phase 1~5 구현 계획, 다음 세션 시작 전 확인할 결정 4건(D1~D4)을 정리했다.
 - 사용자 지시에 따라 코드 변경 없이 기록 정리만 마치고 `develop`에 반영한다.
+
+
+## 2027-01-02 20:35 Astra 6.3 Extra High 공동 설계 반영 (PD29 개정, #91 갱신, #92 신설)
+- 사용자 세부 지시에 따라 번역 기능을 제외하고 2모드(`Dictate`, `Request`), 드래그+모니터 화면 맥락(BUADive 원본 확인 후 WebRTC 제외·OS 네이티브 캡처+`cv_watch`+발화 동기화 키프레임 링 채택), 고정 앵커+슬라이딩 윈도우 화자 인식 및 마이크 옆 `[내 목소리만]`/`[다른 사람 포함]` 토글 버튼, 최신 STT/ASR 시작 체크포인트 재리서치를 Codex Astra 6.3 Extra High와 논의해 확정했다.
+- GitHub 이슈 `#91` 본문을 갱신하고, 최신 STT/ASR 재리서치 이슈 `#92`와 `project_manage/0092-2027_01_02-stt_checkpoint_reresearch/` 폴더를 신설했다.
+- 임시 자문 파일(`.tmp/conductor/`)을 정리하고 `develop`에 커밋·push했다.
