@@ -30,6 +30,21 @@ class Transcriber(Protocol):
     def close(self) -> None: ...
 
 
+def validated_batch_texts(texts: object, expected_count: int) -> list[str]:
+    """Admit the complete model response before any caller persists a batch."""
+    if not isinstance(texts, list):
+        message = "transcriber response must be a list of strings"
+        raise ValueError(message)
+    if len(texts) != expected_count:
+        message = f"transcriber returned {len(texts)} texts for {expected_count} utterances"
+        raise ValueError(message)
+    for index, text in enumerate(texts):
+        if not isinstance(text, str):
+            message = f"transcriber response at batch index {index} must be a string"
+            raise ValueError(message)
+    return texts
+
+
 class WhisperTranscriber:
     def __init__(self, model_path: str, device: str, dtype: torch.dtype) -> None:
         self._device = device

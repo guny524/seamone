@@ -1,0 +1,7 @@
+## 2027-01-02 08:41 KST dot (Codex)
+- 기준 develop 104a1466628a6e61aa7235bc8bea0ae276f96db0. #84 Claude 통합, 실제 CI 53214346052 네 job 53 steps 전부 성공; 각 job 로그의 integration SHA 일치 (Linux 164790212636, macOS 164790212918, domain 164790212928, research 164790212932; 972 passed). #72 data.py 별도 Draft, #14 legacy JSONL 미수정.
+- A2 교사 라벨 캐시가 config 일치 후 JSON의 객체·문자열 값·중복 키를 확인하지 않음. 합성 정상 config를 사용한 null, 숫자, 배열, 요청 밖 bool, 빈 ID, 중복 ID, 배열 root 7건 중 6건 잘못 승인 또는 1건 늦은 TypeError. 생성 batch에서 문자열·tuple·None·정수 4건 잘못 공개, 길이 2건은 기존 zip이 거절하지만 공용 진단 없음. 생성 빈 ID 1건 잘못 공개. 기존 코드 14 fail/13 pass.
+- 이미 쓰는 unique_fields로 JSON 중복을 검사하고 _checked_labels에서 읽기/쓰기를 동일하게 승인한다. transcribe.validated_batch_texts에 기존 #76 측정 batch 검사를 옮겨 A2와 측정에서 같이 적용한다. 정상 빈 전사 허용, 잘못된 cache 원본 및 완료 batch 유지, 수정 뒤 올바른 재개를 대조했다. 기존 해시·config 인정 조건을 낮추지 않았다. 실제 teacher 정확도·학습 효과·다중 프로세스 쓰기·데이터 ID 출처를 새로 보장하는 것은 아니다.
+- 집중 pseudo_label/measure_resume/fl_sim 72/72, 전체 make -C model_eval test 986/986, Ruff·삭제 정책19, UV/HF offline/no-sync (isolated network namespace는 사용하지 않음). 합성 fixture만, 실제 대규모 모델·데이터 다운로드·학습·CER·제품·기기 미실행.
+- 기존 CI develop push / build main push 및 수동 조건 유지. Draft 교차 리뷰, no Ready/self merge/manual CI.
+- 최종 소스의 make check-architecture 157+19/19, make check-domain (locked wasm32v1-none) 및 git diff --check 통과. #72 exact head bea5e780의 data.py/test_eval_limit.py를 현재 develop 연구 코드와 합친 별도 검토에서 80/80 집중·985/985 전체 pytest, Ruff 통과; review comment 8293973576. 초기 사본의 Makefile 누락 5건을 보완해 재실행했다. #72는 Draft 유지, 전체 repo lint/test·병합은 미실행.

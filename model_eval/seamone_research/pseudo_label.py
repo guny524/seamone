@@ -10,14 +10,16 @@ import argparse
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+from seamone_research.bench_inputs import unique_fields
 from seamone_research.cer import corpus_counts, normalize
 from seamone_research.data import Utterance, _write_json_atomically, read_audio
 from seamone_research.fl_data import DEVICES, SOURCE, TRAIN_FILE, UTTS_PER_DEVICE, load_clients
 from seamone_research.measure import ensure_same_config
 from seamone_research.models import MODEL_SPECS
 from seamone_research.paths import teacher_labels_path
-from seamone_research.transcribe import build_transcriber
+from seamone_research.transcribe import build_transcriber, validated_batch_texts
 
 RELIABLE_THRESHOLD = 0.9
 TEACHER = "whisper-large-v3-turbo"
@@ -68,7 +70,22 @@ def saved_teacher_labels(model_key: str) -> dict[str, str]:
     if not path.exists():
         return {}
     ensure_same_teacher(model_key, has_labels=True)
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        labels = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except ValueError as error:
+        message = f"{path}: invalid teacher label JSON"
+        raise ValueError(message) from error
+    return _checked_labels(labels, path)
+
+
+def _checked_labels(labels: object, path: Path) -> dict[str, str]:
+    if not isinstance(labels, dict) or any(
+        not isinstance(id_, str) or not id_.strip() or not isinstance(text, str)
+        for id_, text in labels.items()
+    ):
+        message = f"{path}: teacher labels must map non-blank utterance IDs to strings"
+        raise ValueError(message)
+    return labels
 
 
 def load_teacher_labels(model_key: str, utterances: Sequence[Utterance]) -> dict[str, str]:
@@ -95,8 +112,13 @@ def label_with_teacher(model_key: str, utterances: Sequence[Utterance]) -> dict[
             for start in range(0, len(todo), spec.batch_size):
                 batch = todo[start : start + spec.batch_size]
                 texts = transcriber.transcribe([read_audio(u) for u in batch], "ko")
-                labels.update({u.id: text for u, text in zip(batch, texts, strict=True)})
-                _write_json_atomically(teacher_labels_path(model_key), labels)
+                labels.update(
+                    zip(
+                        (u.id for u in batch), validated_batch_texts(texts, len(batch)), strict=True
+                    )
+                )
+                path = teacher_labels_path(model_key)
+                _write_json_atomically(path, _checked_labels(labels, path))
                 print(f"  정답 달기 {start + len(batch)}/{len(todo)}", flush=True)
         finally:
             transcriber.close()
