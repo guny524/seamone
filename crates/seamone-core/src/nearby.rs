@@ -6,7 +6,10 @@
 //! and no audio leaves the phone until the desktop answers the [`Offer`].
 
 use crate::{
-    handoff::{AudioIdentity, BundleLayout, Error, TransferManifest, is_valid_title},
+    handoff::{
+        AudioIdentity, BundleLayout, Error, TransferManifest, check_transcript_count,
+        is_valid_title,
+    },
     review::RecordingInfo,
 };
 use alloc::string::String;
@@ -108,11 +111,12 @@ impl Offer {
     }
 
     /// # Errors
-    /// Rejects a title, audio length or total length that no valid bundle can have.
+    /// Rejects a title, transcript count, audio length or total length that no valid bundle can have.
     pub fn layout(&self) -> Result<BundleLayout, Error> {
         if !is_valid_title(&self.title) {
             return Err(Error::InvalidTitle);
         }
+        check_transcript_count(self.lines)?;
         BundleLayout::from_content_length(self.audio, self.content_length)
     }
 
@@ -313,6 +317,44 @@ mod tests {
         let mut endless = valid;
         endless.audio.samples = u64::MAX;
         assert_eq!(endless.layout(), Err(Error::InvalidAudio));
+    }
+
+    #[test]
+    fn offers_reject_line_counts_that_no_valid_manifest_can_carry() {
+        let valid = offer();
+        for lines in [10_001, usize::MAX] {
+            let impossible = Offer {
+                lines,
+                ..valid.clone()
+            };
+            assert_eq!(impossible.layout(), Err(Error::TranscriptTooLarge));
+        }
+    }
+
+    #[test]
+    fn offers_keep_zero_and_the_maximum_valid_transcript_count() {
+        let mut manifest = manifest();
+        for lines in [0, 10_000] {
+            manifest.transcript.resize(
+                lines,
+                crate::handoff::TranscriptLine {
+                    range: crate::review::SampleRange { start: 0, end: 1 },
+                    text: "x".into(),
+                    timing: None,
+                },
+            );
+            assert!(manifest.check_metadata().is_ok());
+            let manifest_bytes =
+                u32::try_from(serde_json::to_vec(&manifest).unwrap().len()).unwrap();
+            let layout = BundleHeader::new(manifest_bytes)
+                .unwrap()
+                .with_audio(manifest.audio)
+                .unwrap();
+            let announced = Offer::new(&manifest, layout);
+            assert_eq!(announced.lines, lines);
+            assert_eq!(announced.layout(), Ok(layout));
+            assert!(announced.describes(&manifest));
+        }
     }
 
     #[test]
