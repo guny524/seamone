@@ -136,3 +136,28 @@ fn a_change_too_small_to_send_or_of_another_shape_is_not_measured() {
     assert_eq!(result.err(), Some(Exclusion::Shape));
     assert_eq!(signs.seen, Vec::<Vec<f32>>::new());
 }
+
+struct ChangingSigns(Signs);
+
+impl Evaluator for ChangingSigns {
+    fn set_version(&self) -> [u8; 32] {
+        [if self.0.seen.is_empty() { 6 } else { 7 }; 32]
+    }
+
+    fn measure(&mut self, adapter: &[f32]) -> Result<Vec<Measurement>, Unavailable> {
+        self.0.measure(adapter)
+    }
+}
+
+#[test]
+fn a_device_cannot_join_when_the_evaluation_set_changes() {
+    let values = [1.0];
+    let local = LocalUpdate::check(MODEL, values.len(), &values).unwrap();
+    let mut evaluator = ChangingSigns(signs());
+    let result = local.evaluate(&[1.0], &TRAINED, &WITHHELD, &mut evaluator);
+    let Err(Exclusion::Quality(judgement)) = result else {
+        panic!("a different set approved the local change");
+    };
+    assert_eq!(*judgement.outcome(), Outcome::Unmeasured);
+    assert_eq!(evaluator.0.seen.len(), 1);
+}

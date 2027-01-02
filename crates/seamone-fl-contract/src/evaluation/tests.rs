@@ -139,3 +139,58 @@ fn a_record_names_the_versions_the_counts_and_the_reason() {
     .join("\n");
     assert_eq!(judgement.to_string(), expected);
 }
+
+struct ChangingSet {
+    calls: u8,
+    changes_after: u8,
+}
+
+impl Evaluator for ChangingSet {
+    fn set_version(&self) -> [u8; 32] {
+        [if self.calls >= self.changes_after {
+            2
+        } else {
+            1
+        }; 32]
+    }
+
+    fn measure(&mut self, _: &[f32]) -> Result<Vec<Measurement>, Unavailable> {
+        self.calls += 1;
+        Ok(vec![count("ko", Metric::Word, 1, 5)])
+    }
+}
+
+fn assert_changed_set_is_unmeasured(changes_after: u8) {
+    let mut evaluator = ChangingSet {
+        calls: 0,
+        changes_after,
+    };
+    let judgement = Judgement::compare(MODEL, &[0.0], &[1.0], &mut evaluator);
+    assert_eq!(*judgement.outcome(), Outcome::Unmeasured);
+    assert_eq!(judgement.set_version(), [1; 32]);
+    assert!(!judgement.to_string().contains("ko word"));
+    assert_eq!(evaluator.calls, changes_after);
+}
+
+#[test]
+fn a_set_change_during_base_measurement_invalidates_the_comparison() {
+    assert_changed_set_is_unmeasured(1);
+}
+
+#[test]
+fn a_set_change_during_candidate_measurement_invalidates_the_comparison() {
+    assert_changed_set_is_unmeasured(2);
+}
+
+#[test]
+fn a_stable_reported_set_keeps_the_same_measurements() {
+    let mut evaluator = ChangingSet {
+        calls: 0,
+        changes_after: 3,
+    };
+    let judgement = Judgement::compare(MODEL, &[0.0], &[1.0], &mut evaluator);
+    assert_eq!(*judgement.outcome(), Outcome::Passed);
+    assert_eq!(judgement.set_version(), [1; 32]);
+    assert!(judgement.to_string().contains("ko word 1 -> 1 of 5"));
+    assert_eq!(evaluator.calls, 2);
+}

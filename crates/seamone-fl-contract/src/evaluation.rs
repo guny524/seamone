@@ -77,7 +77,8 @@ pub struct Judgement {
 }
 
 impl Judgement {
-    /// Measure both adapters with the same evaluator. No group may get worse.
+    /// Measure both adapters with the same evaluator and reported set version.
+    /// No group may get worse. A changed set version makes the comparison unmeasured.
     #[must_use]
     pub fn compare(
         model: ModelKey,
@@ -88,6 +89,9 @@ impl Judgement {
         let set = evaluator.set_version();
         let mut measured = |adapter| {
             let mut counts = evaluator.measure(adapter).unwrap_or_default();
+            if evaluator.set_version() != set {
+                return Vec::new();
+            }
             counts.sort_by(|a, b| a.group().cmp(&b.group()));
             counts
         };
