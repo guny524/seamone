@@ -976,3 +976,9 @@
 - `gh repo edit guny524/seamone --delete-branch-on-merge`로 머지 시 원격 브랜치 자동 삭제(`deleteBranchOnMerge: true`)를 켰다.
 - `origin/develop`에 이미 병합된 원격 작업 브랜치 40개를 확인했으나(`origin/main`, `origin/develop` 및 미병합 14개 제외), agy pre-tool hook이 `git push origin --delete`를 파괴적 git 명령으로 차단해 규칙(`execute.md` 5절)에 따라 우회하지 않고 목록과 함께 보고했다.
 - [PD28](project_decision.md#pd28-기준-브랜치develop-병합이-끝난-원격-작업-브랜치는-즉시-삭제하고-자동-삭제-설정을-유지한다)을 기록하고 `kube-node-power` 메인 conductor(`term_45ec4590-f3e1-4710-a84d-b3acc733b49c`)에 완료 회신했다.
+
+
+## 2027-01-02 19:35 Quick Write UX 및 오픈 FL 지속 업그레이드 방향 수립 (PD29, #91)
+- 로컬 `develop`을 `origin/develop`(`14f5c46`)으로 fast-forward 동기화하고, 사용자 지시에 따라 [PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다)를 확정 기록했다.
+- GitHub 이슈 `#91`과 `project_manage/0091-2027_01_02-quick_write_and_open_fl/`(`issue_board.md`, `issue_decision.md`, `issue_log.md`)에 현재 Seamone 코드 구조 진단, 목표 아키텍처, Phase 1~5 구현 계획, 다음 세션 시작 전 확인할 결정 4건(D1~D4)을 정리했다.
+- 사용자 지시에 따라 코드 변경 없이 기록 정리만 마치고 `develop`에 반영한다.

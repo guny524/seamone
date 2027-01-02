@@ -1,8 +1,9 @@
 # seamone 프로젝트 board
 (이 파일: 기준 브랜치 develop 의 `project_manage/project_board.md`, 같은 곳에 `project_decision.md`, `project_log.md`, 자리와 이름은 rule `project_convention.md`, 형식은 `project-issue-conductor` skill 의 `references/record-format.md`)
 ## 다음 세션에서 먼저 읽을 내용
-- **제품 목표**는 사용자가 단축키로 말하면 기기에서 받아쓰고, 말뜻을 보존하며 정리한 글을 입력칸에 넣는 것이다. 음성과 원문, 정리본은 기기에 두고 사람이 확인한 자료로 받아쓰기 모델과 정리 모델을 각각 학습한다. [제품과 학습 범위](project_decision.md#pd21-사용자가-쓰는-언어로-그-사람의-말을-잘-받아쓰는-받아쓰기-키보드에-라벨링을-붙인다)
-- **2026-12-31 전체 통합 완료 (`develop`)**: 밤샘 및 오전 마무리 작업으로 W1+W8+W9(PD26, PD27, `#15`, `#39`, `#41`, 정적 검사 6건), W2+W5(PD18 `model_eval/`, `#4`), W4(`#3`, `#5`, 받아쓰기 키보드 정리기 폴백과 다중 화자 오류 표시), W3(기기 재시작 안전 outbox, 2단계 평가, `SecureSum`, SecAgg+), W7(`#40` 휴대폰 읽기 전용 전송 스트림과 LAN 발견, TLS 1.3 6자리 번호 확인, `Ready`/`Keep` 2단계 저장 확정)을 모두 Astra 6.3 Extra High 검토를 거쳐 `develop`에 병합하고 작업 worktree 5개(24.2 GB)를 전부 정리했다. 상세는 [통합 마감 보고](project_log.md#2026-12-31-1320-미병합-브랜치-전체-마무리-및-develop-통합-완료).
+- **제품 목표 ([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다))**: 앞단에서는 Typeless 및 Claude Quick Write처럼 어느 앱의 커서와 드래그 선택 텍스트 위에서 바로 받아쓰기·편집·번역·초안 요청을 처리하고, 백그라운드에서는 사용자들의 로컬 확인 자료를 오픈 연합학습(FL)으로 모아 STT와 LLM 모델 성능을 지속적으로 업그레이드한다.
+- **다음 최우선 계획**: [이슈 #91 (Quick Write UX와 백그라운드 오픈 FL 모델 업그레이드)](0091-2027_01_02-quick_write_and_open_fl/issue_board.md)에 Phase 1~5 구현 계획과 미결정 항목(D1~D4)을 정리해 두었다. 다음 세션을 열면 D1~D4를 먼저 확인한 뒤 Phase 1(커서·드래그 문맥 캡처와 보안 경계)부터 착수한다.
+- **2026-12-31 ~ 2027-01-02 `develop` 현황**: W1~W9 전체 병합 완료(`ebf730e` 이후 `14f5c46`까지 추가 품질 PR도 반영, 최근 `develop` CI 연속 통과). GitHub에 진행 중인 소규모 결함 이슈 `#71`(PR `#72`), `#89`(Draft PR `#90`)가 열려 있다.
 - **남은 작업 (열린 이슈 유지)**:
   - `#1`, `#3`, `#5`, `#40`, `none-2026_12_17-personal_voice_keyboard`: 실제 기기(macOS 별도 기기, Windows, Linux, Android, iOS) 설치·마이크·단축키·Wi-Fi 전송 시험 및 후속 기능(실제 LLM 정리기 모델 연결, 실제 CAM++ 화자 구분 연결, 휴대폰 기기 내 전사 엔진).
   - `#4`, `none-2026_12_21-device_training_fl`: 공개 한국어 외 다국어/대규모 실측, 앱-서버 실제 네트워크 전송 및 배포 버전 설치 UI.
@@ -22,6 +23,7 @@
 - [프로젝트 결정 기록](project_decision.md)에 제품 범위, 학습 자료, 두 모델의 역할과 품질 평가 기준을 둔다
 
 ## 2. 사용자 지시 원문
+- 2027-01-02 19:31 KST 제품 방향 확장([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다), [이슈 #91](0091-2027_01_02-quick_write_and_open_fl/issue_board.md)): Typeless 및 Claude Desktop Quick Write([참고 영상](https://www.youtube.com/watch?v=jSAOzxGd-hQ))처럼 별도 앱이 아닌 커서와 드래그 선택 텍스트 위에서 받아쓰기뿐 아니라 요청 해결(편집·번역·초안)까지 지원하되, 백그라운드에서 다른 사람들의 FL 클라이언트 업데이트를 오픈으로 모아 모델을 지속 업그레이드하는 방향을 Seamone의 강점으로 삼는다. 지금은 이슈와 `project_manage/`에 계획만 정리하고 다음 세션에서 이어서 진행한다.
 - 2026-12-30 밤샘 자율 실행(2026-12-30 22:10 ~ 2026-12-31 09:00 KST, 크론 간격 없이 연속 persistent 유지)
   - 워커: Claude Opus 5.6 Extra High 3개 병렬. 5시간 한도(`5h`)가 주간 한도(`weekly`)보다 먼저 0%가 될 것 같으면 Claude Fable 5.2 Extra High를 적절히 섞어 주간 한도가 다 소진되게 조절한다.
   - 구조·계획·모델링 조언과 검토: Codex Astra 6.3 Extra High가 모델링과 구조·계획의 메인을 맡아 조언하고, Claude 워커가 그대로 구현했는지(사보타주·꼼수가 없는지) 검토한다.
@@ -226,6 +228,12 @@
 ### #41 레포 전용 pstack 검사로 앱과 연합학습 폴더의 import 방향을 강제한다
 - 상태: 완료(`develop` 병합). `make check-imports`와 `make check-architecture`로 앱과 연합학습 폴더 간 의존 방향과 경계를 강제한다.
 - 폴더: `project_manage/_done_0041-2026_12_02-repo_pstack_component_guards`, [레포 전용 pstack 검사 (#41)](https://github.com/guny524/seamone/issues/41)
+
+### #91 Quick Write(커서·드래그 인식, 음성·텍스트 지시) UX와 백그라운드 오픈 FL 모델 업그레이드 아키텍처
+- 상태: 계획 정리 완료, 다음 세션 구현 대기([PD29](project_decision.md#pd29-앞단-ux는-quick-write커서드래그-인식과-음성텍스트-지시로-확장하고-백그라운드는-오픈-fl로-모델을-지속-업그레이드한다))
+- 폴더: `project_manage/0091-2027_01_02-quick_write_and_open_fl`, [이슈 #91](https://github.com/guny524/seamone/issues/91)
+- 선행: `develop`의 macOS 접근성 삽입(`insert/macos.rs`), 단축키 상태 막대(`dictation.rs`), `client/`·`server/` FL 뼈대
+- 다음 행동: 다음 세션에서 미결정 4건(D1 로컬 LLM 백엔드, D2 선택적 BYOK/로컬 서버, D3 접근성 미지원 앱 폴백, D4 3모드 단축키)을 확인한 뒤 Phase 1(`TargetContext`와 드래그 텍스트 캡처, 비밀번호칸 차단)부터 착수한다.
 
 ### none 받아쓰기 키보드: 사용자의 말을 잘 받아쓰는 받아쓰기 키보드에 라벨링을 붙인다 (PD21의 제품 컨셉)
 - 상태: 진행 중, 기록을 만들었다(2026-12-17 13:14), GitHub 이슈는 없다
