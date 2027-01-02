@@ -1,0 +1,6 @@
+# #89 휴대폰 전달 offer 전사 수 승인 — 2027-01-02 16:41 KST dot
+
+- 기존 `TransferManifest`는 10,000행보다 큰 전사를 거부하지만 `Offer::layout`이 누락하여 실제 loopback receiver가 10,001행을 수신할 수 있는 사용자 승인 화면으로 `Offered` 처리했다. core도 `Ok(BundleLayout)`을 반환. 실제 음성/사람 없음. 정상 0/10,000행 실제 JSON manifest→layout 대조는 기존 통과.
+- 기존 10,000행 한도를 `check_transcript_count` 한곳으로 묶고 sender `for_recording`(할당 전), receiver manifest `check_metadata`, `Offer::layout`(사용자 승인 전) 모두 사용한다. 10,001 및 `usize::MAX` 거절, 0과 10,000행 동일 wire length 유지. wire/format/학습 권한/개인정보 정책 변경 없음. 선언된 count와 실제 manifest 일치의 기존 최종 검사는 유지. 받은 모든 manifest/실제 데이터가 맞음을 앞단 검사만으로 보증하지 않는다.
+- 기존 집중 core 1 실패/1 통과 및 runtime loopback 1 실패(Offered vs Failed). 수정 후 core 전체 97 unit +3 integration +8 compile-fail docs =108 통과, runtime nearby 41 통과, full runtime --lib 234 통과/1 ignored(실물 음성 출력), 장시간 합성 2h+ test 실제 완료(총 66.95s). `cargo clippy --locked -p seamone-core -p seamone-runtime --lib --tests -- -D warnings`, `make check-architecture` (157+19), `make lint-runtime-minimal`, `make check-domain lint-format` 모두 통과, `git diff --check` 통과. 전체 workspace·실제 휴대폰/LAN 기기·사용자 녹음·학습/모델/CER 미검증.
+- 기준 develop `14f5c46ce08337677690e76bdba8923dde21b9ca`. #88 실제 통합 CI 53264827115 attempt1 4 jobs/53 steps 성공, 4 exact SHA 로그 확인; research 986 및 browser 81 통과. #72 기존 검토 유지; #60 오래된 handoff 이전 판 추가, 해당 브랜치·상태 미변경. Draft, 새 hosted CI 시작 금지.

@@ -765,6 +765,33 @@ fn a_damaged_or_swapped_bundle_is_refused_and_the_phone_is_told() {
 }
 
 #[test]
+fn impossible_transcript_count_never_reaches_desktop_confirmation() {
+    let room = Room::new();
+    let (offer, _) = room.bundle();
+    for lines in [10_001, usize::MAX] {
+        let invalid = Offer {
+            lines,
+            ..offer.clone()
+        };
+        let (link, _) = room.act_as_phone(&invalid);
+        let visit = room.visit("offer admission", |step| {
+            matches!(
+                step,
+                ReceiveStep::Offered { .. } | ReceiveStep::Failed { .. }
+            )
+        });
+        assert_eq!(
+            visit.step,
+            ReceiveStep::Failed {
+                reason: Stop::Confused.reason().into(),
+            }
+        );
+        room.assert_desktop_is_empty();
+        drop(link);
+    }
+}
+
+#[test]
 fn lengths_that_disagree_with_the_offer_never_become_a_recording() {
     let room = Room::new();
     let (offer, mut bytes) = room.bundle();

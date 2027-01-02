@@ -120,6 +120,13 @@ pub(crate) fn is_valid_title(title: &str) -> bool {
         && !title.chars().any(char::is_control)
 }
 
+pub(crate) fn check_transcript_count(lines: usize) -> Result<(), Error> {
+    if lines > MAX_TRANSCRIPT_LINES {
+        return Err(Error::TranscriptTooLarge);
+    }
+    Ok(())
+}
+
 /// Identifies the complete normalized mono PCM16 WAV by its byte digest and 16 kHz sample count.
 /// A receiver calculates these values from the actual WAV before validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,9 +246,7 @@ impl TransferManifest {
         if audio.samples != recording.samples || !audio.matches_sha256(stored_sha256) {
             return Err(PrepareError::AudioIdentityMismatch);
         }
-        if segments.len() > MAX_TRANSCRIPT_LINES {
-            return Err(PrepareError::InvalidManifest(Error::TranscriptTooLarge));
-        }
+        check_transcript_count(segments.len()).map_err(PrepareError::InvalidManifest)?;
         let transcript = segments
             .iter()
             .map(|segment| {
@@ -289,9 +294,7 @@ impl TransferManifest {
             return Err(Error::InvalidTitle);
         }
         self.audio.wav_bytes()?;
-        if self.transcript.len() > MAX_TRANSCRIPT_LINES {
-            return Err(Error::TranscriptTooLarge);
-        }
+        check_transcript_count(self.transcript.len())?;
         let mut previous_start = 0;
         let mut text_bytes = 0;
         for line in &self.transcript {
